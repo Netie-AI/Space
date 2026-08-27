@@ -1,0 +1,49 @@
+name: CI
+
+# STATUS named "No CI". A missing workflow is a skipped test (R-0002).
+# This job must be able to go red: it runs real xUnit assertions, not
+# `dotnet test` against a solution with zero test projects (exit 0).
+on:
+  push:
+    branches: [main, feat/document-chat-and-cortex-sync]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: dotnet test (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # Local machines without an SDK should skip (scripts/ci-test.ps1).
+      # GitHub installs the SDK above. Skipping this job after that would
+      # be vacuous green (R-0009). Missing SDK here is a failed setup.
+      # `Get-Command dotnet` is not enough: this laptop has the host and
+      # zero SDKs, so `--list-sdks` is the check that can fail.
+      - name: SDK must be present
+        shell: pwsh
+        run: |
+          $sdks = & dotnet --list-sdks
+          if (-not $sdks) {
+            Write-Error "dotnet host is present but --list-sdks is empty after setup-dotnet. Do not skip."
+            exit 1
+          }
+          dotnet --info
+
+      - name: Unit tests (can fail)
+        run: dotnet test tests/NetieSpace.Tests/NetieSpace.Tests.csproj --nologo --verbosity minimal
+
+      - name: Coverage this job does not provide
+        shell: pwsh
+        run: |
+          Write-Output "NOT A PRODUCT-GREEN STAMP. This job compiles the WPF app"
+          Write-Output "  as a test reference and asserts EnvLoader.MaskSecret plus"
+          Write-Output "  the DPAPI path name. It does not boot NetieSpace.exe,"
+          Write-Output "  does not hit OpenVault, and does not merge PR #2."
