@@ -3,7 +3,7 @@
 **Purpose:** Implement against this file next session. Covers DeepSeek-style context ditching, WASM safety, hosting, dual-brain, and Space↔AirGPT↔Cortex.
 
 **Repos:**  
-- Space: `D:\Netie Space`  
+- Space: `D:\Space`  
 - Cortex: `D:\Cortex` (or peer Cortex tree)  
 - AirGPT: `D:\AirGPT`
 - OpenVault: `D:\OpenVault`

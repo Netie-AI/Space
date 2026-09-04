@@ -1,6 +1,6 @@
 # Cursor vs mission GPU / inference (honest map)
 
-Canonical workspace: `D:\Netie Space`.
+Canonical workspace: `D:\Space`.
 
 ## What Cursor gives you
 
@@ -15,11 +15,11 @@ Canonical workspace: `D:\Netie Space`.
 ## Why Task/subagents “don’t run”
 
 1. Parent must be in **Agent** mode (not Ask) for Task spawn.
-2. Open folder must be **`D:\Netie Space`** (not the stale C: copy).
+2. Open folder must be **`D:\Space`** (not the stale C: copy).
 3. Plan/model must allow the subagent model; Max Mode / team policy can block.
 4. `subagentStart` hooks that `deny` (or invalid `ask`) kill spawn.
 5. Cloud subagents need GitHub/GitLab + paid plan — they do **not** see local `D:\` unless the repo is pushed.
-6. Git `safe.directory` for `D:/Netie Space` if “dubious ownership” breaks Bash/git tools.
+6. Git `safe.directory` for `D:/Space` if “dubious ownership” breaks Bash/git tools.
 7. Subagents often have **no .NET SDK** in their sandbox — they write code; **this machine builds**.
 
 ## Internal mission path (training + inference)
@@ -32,7 +32,7 @@ Canonical workspace: `D:\Netie Space`.
 ```bash
 # Example: programmatic coding agent (NOT model training)
 npm install @cursor/sdk
-# Agent.create({ apiKey: process.env.CURSOR_API_KEY, local: { cwd: "D:\\Netie Space" } })
+# Agent.create({ apiKey: process.env.CURSOR_API_KEY, local: { cwd: "D:\\Space" } })
 ```
 
 Do not plan on Cursor granting “GPU access for Grok training.” Use Cursor for agents; use your cloud for weights.

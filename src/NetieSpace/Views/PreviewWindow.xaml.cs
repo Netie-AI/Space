@@ -65,6 +65,9 @@ public partial class PreviewWindow : Window
     private CancellationTokenSource? _stampAutosaveCts;
     private readonly Stack<List<(TimeSpan Start, TimeSpan End)>> _videoUndo = new();
     private bool _allowClose;
+    private bool _closingInProgress;
+    /// <summary>Single in-flight PDF bake — autosave and close join this, never two writes.</summary>
+    private Task<bool>? _pdfFlushTask;
     private bool _bladeMode;
     private TimelineDragMode _timelineDrag = TimelineDragMode.None;
     private CancellationTokenSource? _cts;
@@ -79,7 +82,6 @@ public partial class PreviewWindow : Window
     private bool _timelineLayoutPending;
     private CancellationTokenSource? _exportCts;
     private bool _exportDetached;
-    private bool _captionDetached;
     /// <summary>True when focus is inside an editable field in WebView2 (search, page #, contenteditable).</summary>
     private bool _webViewTyping;
     /// <summary>Serializes arrow/Home/End travel so LoadFileAsync never stacks.</summary>
@@ -95,7 +97,6 @@ public partial class PreviewWindow : Window
     private bool _convertTargetsAvailable = true;
     /// <summary>Marquee ("Select area") armed in the PDF viewer.</summary>
     private bool _regionMode;
-    private string? _activeSheetName;
     private const double SummaryRailWidth = 268;
     private const double ChatPanelWidth = 380;
 
@@ -183,30 +184,59 @@ public partial class PreviewWindow : Window
 
     public void PositionOnOwnerMonitor(IntPtr ownerHwnd)
     {
+        PositionOnOwnerMonitor(ownerHwnd, pageWidthPt: null, pageHeightPt: null);
+    }
+
+    /// <summary>
+    /// Size the floating preview. Optional PDF page points size the chrome to the page aspect
+    /// (letterbox OK). Caps to work area — never auto-expand to 70% ultrawide for a portrait file.
+    /// </summary>
+    public void PositionOnOwnerMonitor(IntPtr ownerHwnd, double? pageWidthPt, double? pageHeightPt)
+    {
         var hwnd = ownerHwnd != IntPtr.Zero ? ownerHwnd : _ownerHwnd;
-        // Win32 monitor rects are physical pixels; WPF Left/Top are DIPs — convert or the
-        // window lands off-center on scaled displays.
         var dpi = VisualTreeHelper.GetDpi(this);
         var sx = dpi.DpiScaleX <= 0 ? 1.0 : dpi.DpiScaleX;
         var sy = dpi.DpiScaleY <= 0 ? 1.0 : dpi.DpiScaleY;
 
+        double workLeft, workTop, workWidth, workHeight;
         if (!Win32Api.TryGetMonitorWorkArea(hwnd, out var work))
         {
-            var wa = SystemParameters.WorkArea; // already DIPs
-            Width = Math.Min(980, wa.Width * 0.70);
-            Height = Math.Min(680, wa.Height * 0.72);
-            Left = wa.Left + (wa.Width - Width) / 2;
-            Top = wa.Top + (wa.Height - Height) / 2;
-            return;
+            var wa = SystemParameters.WorkArea;
+            workLeft = wa.Left;
+            workTop = wa.Top;
+            workWidth = wa.Width;
+            workHeight = wa.Height;
+        }
+        else
+        {
+            workLeft = work.Left / sx;
+            workTop = work.Top / sy;
+            workWidth = (work.Right - work.Left) / sx;
+            workHeight = (work.Bottom - work.Top) / sy;
         }
 
-        var workLeft = work.Left / sx;
-        var workTop = work.Top / sy;
-        var workWidth = (work.Right - work.Left) / sx;
-        var workHeight = (work.Bottom - work.Top) / sy;
+        const double chromeH = 120; // title + status strips
+        const double chromeW = 140; // thumbs + padding
+        var maxW = Math.Max(MinWidth, workWidth - 48);
+        var maxH = Math.Max(MinHeight, workHeight - 48);
 
-        Width = Math.Clamp(workWidth * 0.70, MinWidth, Math.Max(MinWidth, workWidth - 64));
-        Height = Math.Clamp(workHeight * 0.72, MinHeight, Math.Max(MinHeight, workHeight - 64));
+        if (pageWidthPt is double pw and > 1 && pageHeightPt is double ph and > 1)
+        {
+            // Fit page aspect into work area with chrome; allow gutters (letterbox).
+            var availW = Math.Max(200, maxW - chromeW);
+            var availH = Math.Max(200, maxH - chromeH);
+            var scale = Math.Min(availW / pw, availH / ph);
+            scale = Math.Clamp(scale, 0.35, 1.35);
+            Width = Math.Clamp(pw * scale + chromeW, MinWidth, maxW);
+            Height = Math.Clamp(ph * scale + chromeH, MinHeight, maxH);
+        }
+        else
+        {
+            // Non-PDF / unknown: modest default, not 70% of the monitor.
+            Width = Math.Clamp(Math.Min(860, workWidth * 0.55), MinWidth, maxW);
+            Height = Math.Clamp(Math.Min(720, workHeight * 0.70), MinHeight, maxH);
+        }
+
         Left = workLeft + (workWidth - Width) / 2;
         Top = workTop + (workHeight - Height) / 2;
     }
@@ -215,7 +245,29 @@ public partial class PreviewWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
         if (PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource src)
+        {
             src.AddHook(ImageHorizontalWheelHook);
+            src.AddHook(TopmostGuardHook);
+        }
+        EnsureTopmostNoActivate();
+    }
+
+    private IntPtr TopmostGuardHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Win32Api.WmWindowposchanged)
+            EnsureTopmostNoActivate();
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Re-assert HWND_TOPMOST without Activate (acrylic/WebView2 drops it).</summary>
+    public void EnsureTopmostNoActivate()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            Win32Api.EnsureTopmostNoActivate(hwnd);
+        }
+        catch { /* ignore */ }
     }
 
     private IntPtr ImageHorizontalWheelHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -238,7 +290,6 @@ public partial class PreviewWindow : Window
         if (!string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase))
             ClearStampSession();
         _currentFilePath = filePath;
-        _activeSheetName = null;
         // Binding does a synchronous JSON read + full bubble rebuild. Only pay it when the panel is
         // actually visible — a closed panel rebinds lazily in OpenChatPanel, so arrow-key browsing
         // between files never touches the chat store.
@@ -298,13 +349,14 @@ public partial class PreviewWindow : Window
 
             var aiLabel = _ai.IsConfigured ? _ai.ActiveProvider : "no AI key";
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
+            ConvertStatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
             ProviderButton.Content = $"AI: {aiLabel}";
             if (_summaryBarEnabled)
             {
                 // First-run consent is modal — showing it inside the load path pinned the loading
                 // overlay behind the dialog. Defer it so the preview paints first, then prompt.
                 if (!UserPrefs.EmbeddingConsentPrompted)
-                    _ = Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background,
                         new Action(() => { try { EmbeddingConsentWindow.EnsurePrompted(); } catch { } }));
                 _ = LoadSummaryAsync(_content, ct);
             }
@@ -458,9 +510,6 @@ public partial class PreviewWindow : Window
 
             if (_editMode)
             {
-                if (ActualHeight < 720)
-                    Height = Math.Max(ActualHeight, Math.Min(900, SystemParameters.WorkArea.Height * 0.85));
-
                 ConvertStatusText.Text = _content?.Kind == PreviewKind.Video
                     ? "Video editor — all tools ready from the first frame."
                     : "PDF editor — Organize · Sign · Fill · Comment";
@@ -481,6 +530,14 @@ public partial class PreviewWindow : Window
 
                 // Defer canvas rebuild off this click/layout pass (prevents InvalidOperationException crash)
                 ScheduleTimelineLayout();
+
+                // PDF: re-apply Fit only when user prefers Fit (0%) — no Height bump, no 80ms jump.
+                if (_content?.Kind == PreviewKind.Pdf)
+                {
+                    UpdateLayout();
+                    if (UserPrefs.PdfZoomPercent <= 0)
+                        PostPdfViewerZoomOrFit();
+                }
             }
             else
             {
@@ -592,10 +649,28 @@ public partial class PreviewWindow : Window
             _editMode = false;
             try
             {
+                // Size chrome to page aspect before the viewer paints (letterbox OK).
+                try
+                {
+                    var (pw, ph) = _pdfEdit.GetFirstPageSize(content.FilePath);
+                    PositionOnOwnerMonitor(_ownerHwnd, pw, ph);
+                }
+                catch { /* keep prior size */ }
+
                 await NavigatePdfJsAsync(content.FilePath);
                 SummaryText.Text = "PDF preview — press Edit for full Netie PDF tools (merge, sign, organize).";
                 UpdateActionButtons(PreviewKind.Pdf);
-                ApplyZoom();
+                // Do not ApplyZoom here — that stacked WebView/setZoom over Fit and soft-blurred pages.
+                try
+                {
+                    PreviewWebView.ZoomFactor = 1.0;
+                    if (PreviewWebView.CoreWebView2 is { } zc)
+                    {
+                        try { zc.Settings.IsZoomControlEnabled = false; } catch { /* older */ }
+                        try { zc.Settings.IsPinchZoomEnabled = false; } catch { /* older */ }
+                    }
+                }
+                catch { /* ignore */ }
             }
             catch (Exception ex)
             {
@@ -824,8 +899,7 @@ public partial class PreviewWindow : Window
                         ConvertStatusText.Text = "Copy text first (Ctrl+C), then Look Up.";
                         return;
                     }
-                    var (word, ctx) = await TryGetLookupPayloadAsync(text);
-                    await RunLookupAsync(string.IsNullOrWhiteSpace(word) ? text : word, ctx);
+                    await RunLookupAsync(text);
                 };
 
                 var addChat = menuEnv.CreateContextMenuItem(addLabel, null, CoreWebView2ContextMenuItemKind.Command);
@@ -873,39 +947,12 @@ public partial class PreviewWindow : Window
         var text = await TryGetPreviewSelectionAsync();
         if (string.IsNullOrWhiteSpace(text))
             text = Clipboard.GetText()?.Trim() ?? "";
-
-        // Excel Look Up with no selection → active sheet digest (Add = whole workbook)
-        if (string.IsNullOrWhiteSpace(text) &&
-            _content?.Kind == PreviewKind.Office &&
-            !string.IsNullOrWhiteSpace(_currentFilePath) &&
-            (IoPath.GetExtension(_currentFilePath).Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ||
-             IoPath.GetExtension(_currentFilePath).Equals(".xlsm", StringComparison.OrdinalIgnoreCase)))
-        {
-            var sheet = _activeSheetName;
-            var digest = string.IsNullOrWhiteSpace(sheet)
-                ? OfficePreviewService.XlsxDigest(_currentFilePath!)
-                : OfficePreviewService.XlsxSheetDigest(_currentFilePath!, sheet!);
-            if (!_chatOpen) OpenChatPanel();
-            ChatPanel.StagePackedContext(
-                string.IsNullOrWhiteSpace(sheet) ? "Workbook" : $"Sheet: {sheet}",
-                digest,
-                string.IsNullOrWhiteSpace(sheet) ? "workbook look up" : $"sheet · {sheet}");
-            await RunLookupAsync(string.IsNullOrWhiteSpace(sheet)
-                ? "Summarise the active workbook sheet structure and key columns."
-                : $"Explain sheet '{sheet}' — columns, sample rows, and notable values.");
-            ConvertStatusText.Text = string.IsNullOrWhiteSpace(sheet)
-                ? "Look Up · workbook digest"
-                : $"Look Up · sheet {sheet}";
-            return;
-        }
-
         if (string.IsNullOrWhiteSpace(text))
         {
             ConvertStatusText.Text = "Highlight text in the preview (or Ctrl+C), then Look Up.";
             return;
         }
-        var (word, ctx) = await TryGetLookupPayloadAsync(text);
-        await RunLookupAsync(string.IsNullOrWhiteSpace(word) ? text : word, ctx);
+        await RunLookupAsync(text);
     }
 
     private async void AddChatClipButton_Click(object sender, RoutedEventArgs e)
@@ -921,28 +968,7 @@ public partial class PreviewWindow : Window
                 if (!string.IsNullOrWhiteSpace(shot))
                 {
                     ChatPanel.StageImage(shot!);
-                    try
-                    {
-                        var ocr = await ImageOcrService.RecognizeAsync(shot!);
-                        if (ocr.Ok && ocr.Text.Trim().Length >= 20)
-                        {
-                            ChatPanel.StagePackedContext(
-                                $"OCR · {IoPath.GetFileName(shot)}",
-                                ocr.Text,
-                                $"OCR · {ocr.Engine}");
-                            ConvertStatusText.Text = $"Added image + OCR · {ocr.Engine}";
-                        }
-                        else
-                        {
-                            ConvertStatusText.Text = ocr.Engine == "none"
-                                ? $"Added image · {IoPath.GetFileName(shot)} (no OCR)"
-                                : $"Added image · OCR light ({ocr.Error ?? "empty"})";
-                        }
-                    }
-                    catch
-                    {
-                        ConvertStatusText.Text = $"Added image · {IoPath.GetFileName(shot)}";
-                    }
+                    ConvertStatusText.Text = $"Added image · {IoPath.GetFileName(shot)}";
                     return;
                 }
             }
@@ -955,49 +981,15 @@ public partial class PreviewWindow : Window
                 if (!string.IsNullOrWhiteSpace(shot))
                 {
                     ChatPanel.StageImage(shot);
-                    try
-                    {
-                        var ocr = await ImageOcrService.RecognizeAsync(shot);
-                        if (ocr.Ok && ocr.Text.Trim().Length >= 20)
-                        {
-                            ChatPanel.StagePackedContext("OCR · page", ocr.Text, $"OCR · {ocr.Engine}");
-                            ConvertStatusText.Text = $"Added page screenshot + OCR · {ocr.Engine}";
-                        }
-                        else
-                            ConvertStatusText.Text = "Added page screenshot (thin text layer — parse/OCR light)";
-                    }
-                    catch
-                    {
-                        ConvertStatusText.Text = "Added page screenshot (thin text layer — parse/OCR light)";
-                    }
+                    ConvertStatusText.Text = "Added page screenshot (thin text layer — parse/OCR light)";
                     return;
                 }
             }
 
             if (!string.IsNullOrWhiteSpace(raw) && raw.Length > 8)
             {
-                var ext = IoPath.GetExtension(_currentFilePath);
-                if (_content.Kind == PreviewKind.Office &&
-                    (ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ||
-                     ext.Equals(".xlsm", StringComparison.OrdinalIgnoreCase)))
-                {
-                    // Add to Chat = whole workbook structured digest
-                    var digest = OfficePreviewService.XlsxDigest(_currentFilePath!);
-                    var pack = DocumentContextPacker.PackRaw(digest, PreviewKind.Office);
-                    ChatPanel.StagePackedContext(
-                        $"Workbook · {_content.FileName}",
-                        pack.Text,
-                        pack.Detail);
-                    ConvertStatusText.Text = $"Added workbook · {pack.Detail}";
-                    return;
-                }
-
-                var packed = DocumentContextPacker.Pack(_content);
-                ChatPanel.StagePackedContext(
-                    _content.FileName ?? IoPath.GetFileName(_currentFilePath)!,
-                    packed.Text,
-                    packed.Detail);
-                ConvertStatusText.Text = $"Added to chat · {packed.Detail}";
+                ChatPanel.StageDocumentContext(_content.FileName ?? IoPath.GetFileName(_currentFilePath)!, raw);
+                ConvertStatusText.Text = $"Added file to chat · {_content.RawText!.Length:N0} chars parsed";
                 return;
             }
         }
@@ -1111,116 +1103,6 @@ public partial class PreviewWindow : Window
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// Selection plus nearby tokens / page for Look Up. Falls back to plain selection.
-    /// </summary>
-    private async Task<(string Word, string? Context)> TryGetLookupPayloadAsync(string? fallbackWord = null)
-    {
-        string? word = null;
-        string? nearby = null;
-        string? location = null;
-
-        try
-        {
-            if (PreviewWebView.Visibility == Visibility.Visible && PreviewWebView.CoreWebView2 is not null)
-            {
-                var fwJson = System.Text.Json.JsonSerializer.Serialize(fallbackWord ?? "");
-                var raw = UnquoteJsString(await PreviewWebView.CoreWebView2.ExecuteScriptAsync(
-                    "(async function(fw){try{" +
-                    "if(typeof window.netieGetLookupContextAsync==='function')" +
-                    "return await window.netieGetLookupContextAsync(100,fw);" +
-                    "if(typeof window.netieGetLookupContext==='function'){" +
-                    "var o=JSON.parse(window.netieGetLookupContext(100));" +
-                    "if((!o.word||!o.word.trim())&&fw)o.word=fw;" +
-                    "return JSON.stringify(o);}" +
-                    "return JSON.stringify({word:(window.getSelection&&window.getSelection().toString())||fw||''});" +
-                    "}catch(e){return JSON.stringify({word:fw||''});}})(" + fwJson + ")"));
-
-                if (!string.IsNullOrWhiteSpace(raw) && raw.TrimStart().StartsWith('{'))
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(raw);
-                    var root = doc.RootElement;
-                    word = root.TryGetProperty("word", out var w) ? w.GetString() : null;
-                    nearby = root.TryGetProperty("nearby", out var n) ? n.GetString() : null;
-                    location = root.TryGetProperty("location", out var loc) ? loc.GetString() : null;
-                    if (string.IsNullOrWhiteSpace(location) &&
-                        root.TryGetProperty("page", out var p) && p.TryGetInt32(out var page))
-                        location = $"page {page}";
-                }
-                else if (!string.IsNullOrWhiteSpace(raw))
-                {
-                    word = raw.Trim();
-                }
-            }
-        }
-        catch
-        {
-            /* fall through */
-        }
-
-        if (string.IsNullOrWhiteSpace(word))
-            word = fallbackWord;
-        if (string.IsNullOrWhiteSpace(word))
-            word = await TryGetPreviewSelectionAsync();
-        if (string.IsNullOrWhiteSpace(word))
-            return ("", null);
-
-        word = word.Trim();
-        var ctx = BuildLookupSurroundingContext(word, nearby, location);
-        return (word, ctx);
-    }
-
-    private string? BuildLookupSurroundingContext(string word, string? nearby, string? location)
-    {
-        var sb = new System.Text.StringBuilder();
-        var fileName = _content?.FileName
-                       ?? (string.IsNullOrWhiteSpace(_currentFilePath)
-                           ? null
-                           : IoPath.GetFileName(_currentFilePath));
-        if (!string.IsNullOrWhiteSpace(fileName))
-            sb.Append("File: ").Append(fileName).Append('\n');
-        if (!string.IsNullOrWhiteSpace(location))
-            sb.Append("Location: ").Append(location.Trim()).Append('\n');
-
-        var summary = SummaryText.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(summary) &&
-            summary.Length > 12 &&
-            !summary.StartsWith("Generating", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Could not", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Summary hidden", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Playing", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("PDF preview", StringComparison.OrdinalIgnoreCase))
-        {
-            var clip = summary.Length > 420 ? summary[..420] + "…" : summary;
-            sb.Append("Summary: ").Append(clip).Append('\n');
-        }
-
-        if (!string.IsNullOrWhiteSpace(nearby))
-        {
-            sb.Append("Nearby tokens: …").Append(nearby.Trim()).Append('…');
-        }
-        else if (_content?.RawText is { Length: > 20 } raw)
-        {
-            // Office / HTML / text: locate selection in RawText when PDF JS context is absent
-            var idx = raw.IndexOf(word, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0 && word.Length >= 4)
-            {
-                // Soft match first token against raw excerpt
-                var excerpt = raw.Length > 8000 ? raw[..8000] : raw;
-                idx = excerpt.IndexOf(word.Trim(), StringComparison.OrdinalIgnoreCase);
-            }
-            if (idx >= 0)
-            {
-                var start = Math.Max(0, idx - 100);
-                var end = Math.Min(raw.Length, idx + word.Length + 100);
-                sb.Append("Nearby tokens: …").Append(raw.AsSpan(start, end - start).ToString().Trim()).Append('…');
-            }
-        }
-
-        var built = sb.ToString().Trim();
-        return built.Length > 0 ? built : null;
     }
 
     private string? CaptureImagePanelPng()
@@ -1666,6 +1548,24 @@ public partial class PreviewWindow : Window
         }
     }
 
+    /// <summary>Apply remembered PDF zoom (0 = Fit). Keeps WebView ZoomFactor at 1.</summary>
+    private void PostPdfViewerZoomOrFit()
+    {
+        var core = PreviewWebView.CoreWebView2;
+        if (core is null) return;
+        try { PreviewWebView.ZoomFactor = 1.0; } catch { /* ignore */ }
+
+        var pct = UserPrefs.PdfZoomPercent;
+        if (pct <= 0)
+        {
+            core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = "fitPage" }));
+            return;
+        }
+
+        var scale = Math.Clamp(pct / 100.0, 0.25, 4.0);
+        core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = "setZoom", scale }));
+    }
+
     private void PreviewWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
@@ -1680,12 +1580,6 @@ public partial class PreviewWindow : Window
             if (type == "netieTyping")
             {
                 _webViewTyping = root.TryGetProperty("typing", out var ty) && ty.ValueKind == System.Text.Json.JsonValueKind.True;
-                return;
-            }
-
-            if (type == "activeSheet")
-            {
-                _activeSheetName = root.TryGetProperty("name", out var nm) ? nm.GetString() : null;
                 return;
             }
 
@@ -1844,11 +1738,10 @@ public partial class PreviewWindow : Window
 
                 EnsureStampBaseLocked(_currentFilePath!);
                 _pdfDirty = true;
-                // Quiet strip while typing — heavy "autosaving…" spam caused demo lag feel.
                 ConvertStatusText.Text = _pendingFillTexts.Count == 0
-                    ? ""
-                    : $"{_pendingFillTexts.Count} text box(es)";
-                ScheduleStampAutosave(fillHeavy: true);
+                    ? "Text cleared — autosaving…"
+                    : $"{_pendingFillTexts.Count} text box(es) — autosaving…";
+                ScheduleStampAutosave();
             }
             else if (type == "flushReady")
             {
@@ -1868,12 +1761,26 @@ public partial class PreviewWindow : Window
             }
             else if (type == "ready")
             {
-                // Keep status quiet for demos — long hint text was noisy and overlapped the strip.
                 ConvertStatusText.Text = _pdfDirty
-                    ? $"{_pendingStamps.Count + _pendingFillTexts.Count} edit(s) pending"
-                    : "";
+                    ? $"PDF ready — {_pendingStamps.Count} unsaved stamp(s)"
+                    : "PDF ready — Sign → place · Save on close";
                 if (!string.IsNullOrWhiteSpace(_currentFilePath))
                     PostFormFieldsToViewer(_currentFilePath);
+                // Restore last zoom % (0 = Fit). Viewer already Fit on load; override if remembered.
+                PostPdfViewerZoomOrFit();
+            }
+            else if (type == "zoom")
+            {
+                var fit = root.TryGetProperty("fit", out var fitEl) &&
+                          fitEl.ValueKind == System.Text.Json.JsonValueKind.True;
+                if (fit)
+                {
+                    UserPrefs.PdfZoomPercent = 0;
+                }
+                else if (root.TryGetProperty("scale", out var scEl) && scEl.TryGetDouble(out var sc))
+                {
+                    UserPrefs.PdfZoomPercent = (int)Math.Round(Math.Clamp(sc, 0.25, 4.0) * 100);
+                }
             }
         }
         catch (Exception ex)
@@ -1932,21 +1839,16 @@ public partial class PreviewWindow : Window
         }
     }
 
-    /// <param name="fillHeavy">
-    /// Fill typing posts often; debounce longer so we do not rewrite the whole PDF every keystroke pause
-    /// (that was lagging / quitting demos). Stamp place/move stays snappy at 250ms.
-    /// </param>
-    private void ScheduleStampAutosave(bool fillHeavy = false)
+    private void ScheduleStampAutosave()
     {
         _stampAutosaveCts?.Cancel();
         var cts = new CancellationTokenSource();
         _stampAutosaveCts = cts;
-        var delayMs = fillHeavy ? 1600 : 250;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(delayMs, cts.Token);
+                await Task.Delay(250, cts.Token);
                 await Dispatcher.InvokeAsync(async () =>
                 {
                     // Still flush when dirty with 0 stamps (last stamp deleted → restore clean base)
@@ -1959,7 +1861,57 @@ public partial class PreviewWindow : Window
         });
     }
 
+    /// <summary>Wait for in-flight bake; if still dirty, flush once more. No Save/Discard dialog.</summary>
+    private async Task<bool> EnsurePdfSavedForCloseAsync()
+    {
+        try
+        {
+            await RequestViewerFlushAsync();
+            _stampAutosaveCts?.Cancel();
+
+            if (_pdfFlushTask is { IsCompleted: false } inflight)
+            {
+                var okInflight = await inflight;
+                if (!okInflight)
+                    return false;
+            }
+
+            if (!_pdfDirty && _pendingStamps.Count == 0 && _pendingFillTexts.Count == 0)
+                return true;
+
+            // Bake without viewer reload — we are about to close anyway.
+            return await FlushPendingPdfStampsAsync(keepOverlaysEditable: true);
+        }
+        catch (Exception ex)
+        {
+            ConvertStatusText.Text = $"Save before close failed: {ex.Message}";
+            return false;
+        }
+    }
+
     private async Task<bool> FlushPendingPdfStampsAsync(bool keepOverlaysEditable = false)
+    {
+        // Serialize: never two bakes (close + autosave race was the save/close bug).
+        while (_pdfFlushTask is { IsCompleted: false } inflight)
+        {
+            try { await inflight; }
+            catch { /* prior failure reported in status */ }
+        }
+
+        var run = FlushPendingPdfStampsCoreAsync(keepOverlaysEditable);
+        _pdfFlushTask = run;
+        try
+        {
+            return await run;
+        }
+        finally
+        {
+            if (ReferenceEquals(_pdfFlushTask, run))
+                _pdfFlushTask = null;
+        }
+    }
+
+    private async Task<bool> FlushPendingPdfStampsCoreAsync(bool keepOverlaysEditable)
     {
         if (string.IsNullOrWhiteSpace(_currentFilePath))
         {
@@ -2005,9 +1957,7 @@ public partial class PreviewWindow : Window
         var originalPath = _currentFilePath!;
         try
         {
-            // Live overlay path must not flash a loading veil — that felt like the app was quitting mid-type.
-            if (!keepOverlaysEditable)
-                SetLoading(true, "Saving stamps into file…");
+            SetLoading(true, keepOverlaysEditable ? "Autosaving signature…" : "Saving stamps into file…");
             EnsureStampBaseLocked(originalPath);
             var basePath = (!string.IsNullOrWhiteSpace(_pdfStampBasePath) && IoFile.Exists(_pdfStampBasePath))
                 ? _pdfStampBasePath!
@@ -2097,14 +2047,15 @@ public partial class PreviewWindow : Window
                 // the visual truth while the session is open — no reload, no flicker,
                 // no page jump, no ghost. Disk already holds the baked copy, re-baked
                 // from the clean base on every change.
-                ConvertStatusText.Text = "";
+                ConvertStatusText.Text =
+                    $"Saved · {IoPath.GetFileName(path)} — keep dragging or typing";
             }
             else
             {
                 // Final save: session ends, show the flattened file.
                 ClearStampSession();
                 await LoadFileAsync(path);
-                ConvertStatusText.Text = $"Saved · {IoPath.GetFileName(path)}";
+                ConvertStatusText.Text = $"Saved in place · {IoPath.GetFileName(path)}";
             }
 
             return true;
@@ -3057,74 +3008,38 @@ public partial class PreviewWindow : Window
             $"Fade set on clip {_videoEdit.SelectedIndex + 1}: in={clip.FadeIn.TotalSeconds:0.#}s out={clip.FadeOut.TotalSeconds:0.#}s (applied on Export timeline).";
     }
 
-    private void ApplyCaptionsFromBackground(string srtPath, int cueCount)
-    {
-        _timeline.SubtitleBurnPath = srtPath;
-        LoadCaptionCuesFromSrt(srtPath);
-        ScheduleTimelineLayout();
-        ConvertStatusText.Text =
-            $"Captions ready · {cueCount} cues · continues after Space · burns on Export";
-    }
-
     private async void AutoCaptionsButton_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_currentFilePath))
             return;
-
-        if (WhisperSubtitleService.FindWhisperCli() is null || WhisperSubtitleService.FindModel() is null)
-        {
-            ConvertStatusText.Text = "Captions need whisper.cpp — run scripts\\download-whisper.ps1";
-            return;
-        }
-
-        if (BackgroundExportService.Instance.IsCaptionGenerating)
-        {
-            ConvertStatusText.Text = "Caption generation already running…";
-            return;
-        }
-
-        var videoPath = _currentFilePath;
-        _captionDetached = false;
         ConvertStatusText.Text = "Generating local captions (whisper.cpp)…";
-        SetLoading(true, "Generating captions…", showProgress: true, percent: 8);
-
-        var progress = new Progress<ExportProgressReport>(r =>
-        {
-            SetLoading(true, r.Message, showProgress: true, percent: r.Percent);
-        });
-
+        SetLoading(true, "Generating captions…", showProgress: true, percent: 12);
         try
         {
-            var result = await BackgroundExportService.Instance.RunCaptionAsync(
-                videoPath,
-                _ffmpeg,
-                progress,
-                CancellationToken.None);
-
-            if (_captionDetached)
-                return;
-
-            if (!result.Success)
+            var svc = new WhisperSubtitleService(_ffmpeg);
+            var srt = await svc.GenerateSrtAsync(_currentFilePath);
+            if (srt is null)
             {
-                ConvertStatusText.Text = result.Error
+                ConvertStatusText.Text = svc.LastError
                     ?? "Captions need whisper.cpp — run scripts\\download-whisper.ps1";
                 return;
             }
 
-            ApplyCaptionsFromBackground(result.SrtPath!, result.CueCount);
+            _timeline.SubtitleBurnPath = srt;
+            LoadCaptionCuesFromSrt(srt);
+            ScheduleTimelineLayout();
+            ConvertStatusText.Text =
+                $"Captions ready · {_captionCues.Count} cues · continues after Space · burns on Export";
+            ToastHud.Show($"Captions ready ({_captionCues.Count} cues)", IoPath.GetDirectoryName(srt) ?? "");
         }
         catch (Exception ex)
         {
-            if (!_captionDetached)
-            {
-                AppLogger.Error(ex, "AutoCaptions");
-                ConvertStatusText.Text = $"Captions failed: {ex.Message}";
-            }
+            AppLogger.Error(ex, "AutoCaptions");
+            ConvertStatusText.Text = $"Captions failed: {ex.Message}";
         }
         finally
         {
-            if (!_captionDetached)
-                SetLoading(false);
+            SetLoading(false);
         }
     }
 
@@ -4010,23 +3925,12 @@ public partial class PreviewWindow : Window
             return null;
 
         var dir = IoPath.GetDirectoryName(_currentFilePath) ?? "";
-        var srcExt = IoPath.GetExtension(_currentFilePath).ToLowerInvariant();
-        var defaultExt = srcExt is ".mp4" or ".m4v" or ".webm" or ".mkv" or ".mov" ? srcExt : ".mp4";
-        var name = $"{IoPath.GetFileNameWithoutExtension(_currentFilePath)}_{tag}_{DateTime.Now:HHmmss}{defaultExt}";
+        var name = $"{IoPath.GetFileNameWithoutExtension(_currentFilePath)}_{tag}_{DateTime.Now:HHmmss}.mp4";
         var dlg = new SaveFileDialog
         {
             Title = "Save video as",
-            Filter =
-                "MP4 video|*.mp4|MPEG-4|*.m4v|WebM video|*.webm|Matroska|*.mkv|QuickTime|*.mov|All files|*.*",
-            DefaultExt = defaultExt.TrimStart('.'),
-            FilterIndex = defaultExt switch
-            {
-                ".m4v" => 2,
-                ".webm" => 3,
-                ".mkv" => 4,
-                ".mov" => 5,
-                _ => 1
-            },
+            Filter = "MP4 video|*.mp4|All files|*.*",
+            DefaultExt = ".mp4",
             AddExtension = true,
             FileName = name,
             InitialDirectory = dir,
@@ -4104,8 +4008,11 @@ public partial class PreviewWindow : Window
 
     private void SetPdfToolMode(string mode)
     {
-        // Toggle off if same mode pressed again
-        if (string.Equals(_pdfToolMode, mode, StringComparison.OrdinalIgnoreCase))
+        // Toggle off if same mode pressed again — except Sign while a stamp is armed
+        // (toggling off would post exitStampMode and leave Sign looking broken).
+        var armedStamp = !string.IsNullOrWhiteSpace(_pendingStampImage) && IoFile.Exists(_pendingStampImage);
+        if (string.Equals(_pdfToolMode, mode, StringComparison.OrdinalIgnoreCase) &&
+            !(mode == "sign" && armedStamp))
             mode = "";
         _pdfToolMode = mode ?? "";
 
@@ -4113,8 +4020,18 @@ public partial class PreviewWindow : Window
 
         void show(Border? b, bool on)
         {
-            if (b is not null)
-                b.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (b is null) return;
+            if (on)
+            {
+                if (b.Visibility != Visibility.Visible)
+                    AnimationHelper.PopIn(b, Math.Max(160, _animationMs - 40));
+                else
+                    b.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                b.Visibility = Visibility.Collapsed;
+            }
         }
 
         show(PdfOrganizePanel, _pdfToolMode == "organize");
@@ -4137,7 +4054,9 @@ public partial class PreviewWindow : Window
             PdfRibbonHint.Text = _pdfToolMode switch
             {
                 "organize" => "Page tools below",
-                "sign" => "New signature · then click the page to place",
+                "sign" => armedStamp
+                    ? "Click the white page to place"
+                    : "New signature · then click the page to place",
                 "fill" => "Click a cell · type · Save",
                 "comment" => "Drag to highlight",
                 _ => "Pick a mode · tweaks appear below"
@@ -4157,10 +4076,51 @@ public partial class PreviewWindow : Window
 
     private void PdfModeOrganize_Click(object sender, RoutedEventArgs e) => SetPdfToolMode("organize");
 
-    private void PdfModeSign_Click(object sender, RoutedEventArgs e)
+    private async void PdfModeSign_Click(object sender, RoutedEventArgs e)
     {
-        SetPdfToolMode("sign");
-        ConvertStatusText.Text = "Sign — New signature, library, or stamp image · then click the page";
+        if (string.IsNullOrWhiteSpace(_currentFilePath))
+            return;
+
+        // Enter sign without toggle-off when already in sign (SetPdfToolMode guards armed case).
+        if (_pdfToolMode != "sign")
+            SetPdfToolMode("sign");
+        else
+        {
+            EnsurePdfSignFontsLoaded();
+            if (PdfSignPanel is not null && PdfSignPanel.Visibility != Visibility.Visible)
+                AnimationHelper.PopIn(PdfSignPanel, Math.Max(160, _animationMs - 40));
+        }
+
+        await ArmSignPlacementAsync();
+    }
+
+    /// <summary>Arm ghost stamp: reuse pending PNG, else library, else open SignatureDialog.</summary>
+    private async Task ArmSignPlacementAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_pendingStampImage) && IoFile.Exists(_pendingStampImage))
+        {
+            await PushStampToViewerAsync(_pendingStampImage);
+            ConvertStatusText.Text = "Click the white page to place your signature";
+            EnsureTopmostNoActivate();
+            return;
+        }
+
+        var entries = _sigLibrary.List();
+        var first = entries.FirstOrDefault(x =>
+            !string.IsNullOrWhiteSpace(x.ImagePath) && IoFile.Exists(x.ImagePath));
+        if (first is not null)
+        {
+            _pendingStampImage = first.ImagePath;
+            _pendingStampName = first.Label;
+            _pendingStampFont = first.Font;
+            await PushStampToViewerAsync(first.ImagePath!);
+            ConvertStatusText.Text = $"Using “{first.Label}” — click the white page to place";
+            EnsureTopmostNoActivate();
+            return;
+        }
+
+        // No library — open create dialog
+        PdfSignType_Click(this, new RoutedEventArgs());
     }
 
     private void PdfModeFill_Click(object sender, RoutedEventArgs e)
@@ -4181,125 +4141,6 @@ public partial class PreviewWindow : Window
             return;
         btn.ContextMenu.PlacementTarget = btn;
         btn.ContextMenu.IsOpen = true;
-    }
-
-    private void PdfExportAsMenu_Click(object sender, RoutedEventArgs e) =>
-        ShareExportAs_Click(sender, e);
-
-    private async void PdfWatermark_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequirePdf(out var path))
-            return;
-        var text = PromptDialog.Ask(this, "Watermark", "Text to stamp across every page:", "DRAFT");
-        if (string.IsNullOrWhiteSpace(text))
-            return;
-        var outPath = SiblingPdf(path, "watermarked");
-        await RunPdfOpAsync("Watermark", outPath,
-            ct => _conversion.PdfWatermarkAsync(path, outPath, text.Trim(), ct: ct));
-    }
-
-    private async void PdfProtect_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequirePdf(out var path))
-            return;
-        var password = PromptDialog.Ask(this, "Protect PDF", "Password to open this PDF:", "");
-        if (string.IsNullOrWhiteSpace(password))
-            return;
-        var outPath = SiblingPdf(path, "protected");
-        await RunPdfOpAsync("Protect", outPath,
-            ct => _conversion.PdfProtectAsync(path, outPath, password, ct: ct));
-    }
-
-    private async void PdfUnlock_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequirePdf(out var path))
-            return;
-        var password = PromptDialog.Ask(this, "Unlock PDF", "Password for this PDF:", "");
-        if (string.IsNullOrWhiteSpace(password))
-            return;
-        var outPath = SiblingPdf(path, "unlocked");
-        await RunPdfOpAsync("Unlock", outPath,
-            ct => _conversion.PdfUnlockAsync(path, outPath, password, ct: ct));
-    }
-
-    private async void PdfOcr_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequirePdf(out var path))
-            return;
-        var outPath = SiblingPdf(path, "ocr");
-        await RunPdfOpAsync("OCR", outPath,
-            ct => _conversion.PdfOcrAsync(path, outPath, ct: ct));
-    }
-
-    private bool TryRequirePdf(out string path)
-    {
-        path = _currentFilePath ?? "";
-        if (string.IsNullOrWhiteSpace(path) || !IoFile.Exists(path))
-        {
-            ConvertStatusText.Text = "Open a PDF first.";
-            return false;
-        }
-        if (!IoPath.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
-        {
-            ConvertStatusText.Text = "These tools work on PDF files.";
-            return false;
-        }
-        return true;
-    }
-
-    private static string SiblingPdf(string sourcePath, string tag)
-    {
-        var dir = IoPath.GetDirectoryName(sourcePath) ?? ".";
-        var stem = IoPath.GetFileNameWithoutExtension(sourcePath);
-        var dest = IoPath.Combine(dir, $"{stem}_{tag}.pdf");
-        var i = 1;
-        while (IoFile.Exists(dest))
-        {
-            dest = IoPath.Combine(dir, $"{stem}_{tag}_{i}.pdf");
-            i++;
-        }
-        return dest;
-    }
-
-    private async Task RunPdfOpAsync(string label, string outputPath, Func<CancellationToken, Task<ConversionResult>> work)
-    {
-        if (_busy)
-            return;
-        _busy = true;
-        SetLoading(true, $"{label}…");
-        ConvertStatusText.Text = $"{label}…";
-        try
-        {
-            var result = await work(_cts?.Token ?? CancellationToken.None);
-            if (result.Success && !string.IsNullOrWhiteSpace(result.OutputPath))
-            {
-                ConvertStatusText.Text =
-                    $"{label} → {IoPath.GetFileName(result.OutputPath)} via {result.Tool} · {FormatSize(result.Bytes)}";
-                var open = GlassChoiceDialog.Show(this, label,
-                    $"Saved beside the original:\n{result.OutputPath}",
-                    [
-                        ("open", "Open it", true),
-                        ("ok", "Done", false)
-                    ]);
-                if (open == "open")
-                    await LoadFileAsync(result.OutputPath!);
-            }
-            else
-            {
-                ConvertStatusText.Text = string.IsNullOrWhiteSpace(result.Error)
-                    ? $"{label} failed."
-                    : $"{label}: {result.Error}";
-            }
-        }
-        catch (Exception ex)
-        {
-            ConvertStatusText.Text = $"{label} failed: {ex.Message}";
-        }
-        finally
-        {
-            _busy = false;
-            SetLoading(false);
-        }
     }
 
     private void PdfSignFontCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -4333,8 +4174,7 @@ public partial class PreviewWindow : Window
         ConvertStatusText.Text = "Text boxes — use viewer “Text boxes” for the page you’re on.";
     }
 
-    /// <summary>Probe native text layer (not full OCR). Kept for diagnostics.</summary>
-    private void PdfOcrProbe_Click(object sender, RoutedEventArgs e)
+    private void PdfOcr_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_currentFilePath)) return;
         try
@@ -4343,11 +4183,11 @@ public partial class PreviewWindow : Window
             if (boxes.Count > 0)
             {
                 PostTextBoxesToViewer(_currentFilePath!, 1);
-                ConvertStatusText.Text = $"Native text layer · {boxes.Count} boxes (page 1). Use More → Scan & OCR for searchable PDF.";
+                ConvertStatusText.Text = $"Native text layer · {boxes.Count} boxes (page 1). Scanned OCR coming via Windows OCR.";
             }
             else
             {
-                ConvertStatusText.Text = "No text layer — page looks scanned. Use More → Scan & OCR (needs Tesseract).";
+                ConvertStatusText.Text = "No text layer — page looks scanned. Windows OCR integration is next.";
             }
         }
         catch (Exception ex)
@@ -4491,7 +4331,8 @@ public partial class PreviewWindow : Window
             _pendingStampName = dlg.SignatureName;
             _pendingStampFont = font;
             await PushStampToViewerAsync(tempPng);
-            ConvertStatusText.Text = "Click the PDF page to place your signature";
+            ConvertStatusText.Text = "Click the white page to place your signature";
+            EnsureTopmostNoActivate();
         }
         catch (Exception ex)
         {
@@ -4517,7 +4358,8 @@ public partial class PreviewWindow : Window
         _pendingStampImage = dlg.FileName;
         _pendingStampName = null;
         await PushStampToViewerAsync(dlg.FileName);
-        ConvertStatusText.Text = "Click the PDF page to place the stamp";
+        ConvertStatusText.Text = "Click the white page to place the stamp";
+        EnsureTopmostNoActivate();
     }
 
     private async void PdfSignLibrary_Click(object sender, RoutedEventArgs e)
@@ -4572,7 +4414,8 @@ public partial class PreviewWindow : Window
         _pendingStampName = entry.Label;
         _pendingStampFont = entry.Font;
         await PushStampToViewerAsync(entry.ImagePath);
-        ConvertStatusText.Text = $"Using “{entry.Label}” — click the page to place";
+        ConvertStatusText.Text = $"Using “{entry.Label}” — click the white page to place";
+        EnsureTopmostNoActivate();
     }
 
     private void PdfCommentHighlight_Click(object sender, RoutedEventArgs e)
@@ -4965,10 +4808,6 @@ public partial class PreviewWindow : Window
             formats && _content?.Kind is PreviewKind.Office or PreviewKind.Html or PreviewKind.Markdown
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-        ShareExportAsLabel.Visibility = formats ? Visibility.Visible : Visibility.Collapsed;
-        ShareExportAsRow.Visibility = formats ? Visibility.Visible : Visibility.Collapsed;
-        if (formats && !string.IsNullOrWhiteSpace(_currentFilePath))
-            ShareExportAsHint.Text = DescribeExportFormats(_currentFilePath, _content?.Kind);
 
         SharePopup.IsOpen = true;
 
@@ -4980,152 +4819,6 @@ public partial class PreviewWindow : Window
         ShareSelectionHint.Text = string.IsNullOrWhiteSpace(selection)
             ? haveFile ? "Nothing highlighted — copies the parsed text instead" : "Nothing highlighted"
             : Ellipsize(selection.Replace('\n', ' ').Replace('\r', ' '), 46);
-    }
-
-    private async void ShareExportAs_Click(object sender, RoutedEventArgs e)
-    {
-        SharePopup.IsOpen = false;
-        if (!TryRequireFile(out var path))
-            return;
-        if (!_conversion.IsAvailable)
-        {
-            ConvertStatusText.Text = "Conversion engine not found. Ensure tools/convert_engine.py exists.";
-            return;
-        }
-
-        var (filter, defaultExt, filterIndex, defaultName) = BuildExportAsDialog(path, _content?.Kind);
-        var dir = IoPath.GetDirectoryName(path) ?? "";
-        var dlg = new SaveFileDialog
-        {
-            Title = "Export as",
-            Filter = filter,
-            DefaultExt = defaultExt,
-            FilterIndex = filterIndex,
-            AddExtension = true,
-            FileName = defaultName,
-            InitialDirectory = dir,
-            OverwritePrompt = true
-        };
-        if (dlg.ShowDialog(this) != true)
-            return;
-
-        await RunExportAsAsync(dlg.FileName);
-    }
-
-    private static string DescribeExportFormats(string sourcePath, PreviewKind? kind)
-    {
-        var ext = IoPath.GetExtension(sourcePath).ToLowerInvariant();
-        return ext switch
-        {
-            ".docx" or ".doc" or ".odt" or ".rtf" => "PDF, Word, ODT, HTML…",
-            ".xlsx" or ".xls" or ".ods" or ".csv" => "PDF, Excel, ODS, HTML…",
-            ".pptx" or ".ppt" or ".odp" => "PDF, PowerPoint, HTML…",
-            ".pdf" => "PDF, JPG, PNG, Word, HTML…",
-            ".md" or ".markdown" => "PDF, Markdown, HTML, Word…",
-            _ when kind == PreviewKind.Image => "JPG, PNG, WEBP, GIF, PDF…",
-            _ when kind == PreviewKind.Video => "MP4, MOV, MKV, WEBM, GIF, MP3…",
-            ".html" or ".htm" => "HTML, PDF, Word…",
-            _ => "PDF, HTML, Word…"
-        };
-    }
-
-    private static (string filter, string defaultExt, int filterIndex, string defaultName) BuildExportAsDialog(
-        string sourcePath, PreviewKind? kind)
-    {
-        var ext = IoPath.GetExtension(sourcePath).ToLowerInvariant();
-        var stem = IoPath.GetFileNameWithoutExtension(sourcePath);
-
-        // Prefer keeping the source type as the first SaveFileDialog filter when exporting images.
-        var imageDefaultExt = ext.TrimStart('.') switch
-        {
-            "jpeg" => "jpg",
-            "tif" => "tif",
-            "jpg" or "png" or "webp" or "gif" or "bmp" or "ico" => ext.TrimStart('.'),
-            _ => "jpg"
-        };
-        var imageFilterIndex = imageDefaultExt switch
-        {
-            "jpg" => 1,
-            "png" => 2,
-            "webp" => 3,
-            "gif" => 4,
-            "bmp" => 5,
-            "tif" or "tiff" => 6,
-            "ico" => 7,
-            _ => 1
-        };
-
-        return ext switch
-        {
-            ".docx" or ".doc" or ".odt" or ".rtf" => (
-                "PDF document|*.pdf|Word document|*.docx|OpenDocument Text|*.odt|Web page|*.html|All files|*.*",
-                "pdf", 1, stem),
-            ".xlsx" or ".xls" or ".ods" or ".csv" => (
-                "PDF document|*.pdf|Excel workbook|*.xlsx|OpenDocument Spreadsheet|*.ods|Web page|*.html|All files|*.*",
-                "pdf", 1, stem),
-            ".pptx" or ".ppt" or ".odp" => (
-                "PDF document|*.pdf|PowerPoint presentation|*.pptx|Web page|*.html|All files|*.*",
-                "pdf", 1, stem),
-            ".pdf" => (
-                "PDF document|*.pdf|JPG image|*.jpg|PNG image|*.png|Word document|*.docx|Web page|*.html|All files|*.*",
-                "pdf", 1, stem),
-            ".md" or ".markdown" => (
-                "PDF document|*.pdf|Markdown|*.md|Web page|*.html|Word document|*.docx|All files|*.*",
-                "pdf", 1, stem),
-            ".html" or ".htm" => (
-                "Web page|*.html|PDF document|*.pdf|Word document|*.docx|All files|*.*",
-                "html", 1, stem),
-            _ when kind == PreviewKind.Image => (
-                "JPG image|*.jpg|PNG image|*.png|WEBP image|*.webp|GIF image|*.gif|BMP image|*.bmp|TIFF image|*.tif|Icon|*.ico|PDF document|*.pdf|All files|*.*",
-                imageDefaultExt, imageFilterIndex, stem),
-            _ when kind == PreviewKind.Video => (
-                "MP4 video|*.mp4|MOV video|*.mov|MKV video|*.mkv|WEBM video|*.webm|Animated GIF|*.gif|MP3 audio|*.mp3|All files|*.*",
-                "mp4", 1, stem),
-            _ => (
-                "PDF document|*.pdf|Web page|*.html|Word document|*.docx|Markdown|*.md|All files|*.*",
-                "pdf", 1, stem)
-        };
-    }
-
-    private async Task RunExportAsAsync(string outputPath)
-    {
-        if (_busy || string.IsNullOrWhiteSpace(_currentFilePath))
-            return;
-
-        _busy = true;
-        ShareButton.IsEnabled = false;
-        var label = IoPath.GetExtension(outputPath).TrimStart('.').ToUpperInvariant();
-        SetLoading(true, $"Exporting as {label}…");
-        ConvertStatusText.Text = $"Exporting as {label}…";
-
-        try
-        {
-            var result = await _conversion.ExportAsAsync(
-                _currentFilePath,
-                outputPath,
-                _cts?.Token ?? CancellationToken.None);
-            if (result.Success && !string.IsNullOrWhiteSpace(result.OutputPath))
-            {
-                ConvertStatusText.Text =
-                    $"Exported {IoPath.GetFileName(outputPath)} via {result.Tool} · {FormatSize(result.Bytes)}";
-            }
-            else
-            {
-                ConvertStatusText.Text = string.IsNullOrWhiteSpace(result.Error)
-                    ? "Export failed."
-                    : result.Error;
-            }
-        }
-        catch (Exception ex)
-        {
-            ConvertStatusText.Text = $"Export failed: {ex.Message}";
-        }
-        finally
-        {
-            _busy = false;
-            ShareButton.IsEnabled = true;
-            SetLoading(false);
-        }
     }
 
     private void ShareClose_Click(object sender, RoutedEventArgs e) => SharePopup.IsOpen = false;
@@ -5419,7 +5112,7 @@ public partial class PreviewWindow : Window
 
     private void OnAddToChatRequested(string text) => AddSelectionToChat(text);
 
-    private async Task RunLookupAsync(string word, string? surroundingContext = null)
+    private async Task RunLookupAsync(string word)
     {
         if (!_ai.IsConfigured)
         {
@@ -5427,31 +5120,18 @@ public partial class PreviewWindow : Window
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(word))
-            return;
-
         if (!_chatOpen) OpenChatPanel();
-
-        // Enrich when host only passed the bare word (asset tray / legacy)
-        if (string.IsNullOrWhiteSpace(surroundingContext) &&
-            !word.StartsWith("[image]", StringComparison.OrdinalIgnoreCase))
-        {
-            var (_, ctx) = await TryGetLookupPayloadAsync(word);
-            surroundingContext = ctx;
-        }
 
         ChatPanel.SetBusy(true);
         ChatPanel.AddUserMessage($"Look up: {word}");
 
         try
         {
-            var definition = await _ai.LookupWordAsync(word, surroundingContext);
-            var clean = LocalSummaryService.LooksLikeProviderFailure(definition)
-                ? LocalSummaryService.FriendlyChatFailure(definition)
-                : definition;
-            ChatPanel.AddAssistantMessage(clean);
-            if (!LocalSummaryService.LooksLikeProviderFailure(definition))
-                ChatPanel.AddNote($"📌 Look up: {word}\n\n{clean}");
+            var definition = await _ai.LookupWordAsync(word);
+            ChatPanel.AddAssistantMessage(
+                LocalSummaryService.LooksLikeProviderFailure(definition)
+                    ? LocalSummaryService.FriendlyChatFailure(definition)
+                    : definition);
             ProviderButton.Content = $"AI: {_ai.ActiveProvider}";
         }
         catch (Exception ex)
@@ -5474,23 +5154,21 @@ public partial class PreviewWindow : Window
     {
         _chatOpen = true;
         ChatPanel.Visibility = Visibility.Visible;
-        ChatPanel.RenderTransform = null;
+        ChatPanel.RenderTransform = null; // clear any leftover slide from a prior open
         ChatPanel.BeginAnimation(OpacityProperty, null);
-        // Start from current opacity if mid-close (interruptible reopen)
-        if (ChatPanel.Opacity < 0.05)
-            ChatPanel.Opacity = 0;
+        ChatPanel.Opacity = 0;
 
         _chatAnimating = true;
-        // Sheet response — from live column width (gesture / re-open safe)
-        AnimationHelper.AnimateColumn(ChatColumn, ChatColumn.Width.Value, ChatPanelWidth,
-            AppleMotion.SheetResponseMs + 20,
+        AnimationHelper.AnimateColumn(ChatColumn, ChatColumn.Width.Value, ChatPanelWidth, _animationMs + 20,
             completed: () =>
             {
                 _chatAnimating = false;
-                UpdateCornerMasks();
+                UpdateCornerMasks(); // one authoritative rebuild once the width settles
             });
-        AppleMotion.SpringDouble(ChatPanel, OpacityProperty, 1.0, AppleMotion.SheetResponseMs,
-            fromOverride: ChatPanel.Opacity);
+        ChatPanel.BeginAnimation(OpacityProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(0, 1,
+                TimeSpan.FromMilliseconds(Math.Max(80, _animationMs)))
+            { EasingFunction = AnimationHelper.Decel });
 
         if (!string.IsNullOrWhiteSpace(_currentFilePath))
             ChatPanel.BindToDocument(_currentFilePath);
@@ -5498,16 +5176,16 @@ public partial class PreviewWindow : Window
 
     private void CloseChatPanel()
     {
+        // Persist first — if the window closes mid-slide the save must already be on disk.
         try { ChatPanel.Persist(); } catch { /* ignore */ }
         _chatOpen = false;
         _chatAnimating = true;
 
-        // Symmetric path: sheet exits the way it entered (width → 0). Interruptible if reopened.
-        AnimationHelper.AnimateColumn(ChatColumn, ChatColumn.Width.Value, 0, AppleMotion.SheetResponseMs,
+        AnimationHelper.AnimateColumn(ChatColumn, ChatColumn.Width.Value, 0, _animationMs,
             completed: () =>
             {
                 _chatAnimating = false;
-                if (!_chatOpen)
+                if (!_chatOpen) // a reopen may have landed mid-flight
                 {
                     ChatPanel.Visibility = Visibility.Collapsed;
                     ChatPanel.BeginAnimation(OpacityProperty, null);
@@ -5516,9 +5194,11 @@ public partial class PreviewWindow : Window
                 }
                 UpdateCornerMasks();
             });
-        AppleMotion.SpringDouble(ChatPanel, OpacityProperty, 0.0,
-            AppleMotion.SheetResponseMs - 40,
-            fromOverride: ChatPanel.Opacity);
+        ChatPanel.BeginAnimation(OpacityProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(ChatPanel.Opacity, 0,
+                TimeSpan.FromMilliseconds(Math.Max(60, _animationMs - 60)))
+            { EasingFunction = new System.Windows.Media.Animation.CubicEase
+                { EasingMode = System.Windows.Media.Animation.EasingMode.EaseIn } });
     }
 
     private void ContinueChatButton_Click(object sender, RoutedEventArgs e)
@@ -5586,29 +5266,72 @@ public partial class PreviewWindow : Window
         // Re-center after DPI/layout is final (first Position may run pre-Show)
         PositionOnOwnerMonitor(_ownerHwnd);
         UpdateCornerMasks();
+        EnsureTopmostNoActivate();
         AnimationHelper.AnimateOpen(RootBorder, _animationMs);
     }
 
-    private async void CloseButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Shared close path for X / Esc / Space: wait for PDF flush, then fade-close.
+    /// Fail keeps the window open with status text.
+    /// </summary>
+    public async Task RequestCloseAsync()
     {
-        if (!await PromptSavePendingPdfAsync())
+        if (_closingInProgress)
             return;
+        _closingInProgress = true;
+        try
+        {
+            if (_content?.Kind == PreviewKind.Pdf)
+            {
+                ConvertStatusText.Text = "Saving before close…";
+                var ok = await EnsurePdfSavedForCloseAsync();
+                if (!ok)
+                {
+                    _closingInProgress = false;
+                    return;
+                }
+            }
 
-        _allowClose = true;
-        _cts?.Cancel();
-        StopVideo();
-        await AnimationHelper.AnimateCloseAsync(RootBorder, _animationMs - 40);
-        Close();
+            _allowClose = true;
+            _cts?.Cancel();
+            StopVideo();
+            await AnimationHelper.AnimateCloseAsync(RootBorder, _animationMs - 40);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            _closingInProgress = false;
+            ConvertStatusText.Text = $"Close failed: {ex.Message}";
+            AppLogger.Warn($"RequestCloseAsync: {ex.Message}");
+        }
     }
+
+    private async void CloseButton_Click(object sender, RoutedEventArgs e) =>
+        await RequestCloseAsync();
 
     private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (!_allowClose && _content?.Kind == PreviewKind.Pdf)
         {
             e.Cancel = true;
-            if (!await PromptSavePendingPdfAsync())
-                return;
+            // Route through RequestCloseAsync so Space/Alt-F4 also wait for save.
+            if (!_closingInProgress)
+                _ = RequestCloseAsync();
+            return;
+        }
+
+        if (!_allowClose && !_closingInProgress && _content?.Kind != PreviewKind.Pdf)
+        {
+            // Non-PDF: still fade if user hit the system close without our path
+            e.Cancel = true;
             _allowClose = true;
+            _cts?.Cancel();
+            StopVideo();
+            try
+            {
+                await AnimationHelper.AnimateCloseAsync(RootBorder, _animationMs - 40);
+            }
+            catch { /* ignore */ }
             Close();
             return;
         }
@@ -5617,13 +5340,6 @@ public partial class PreviewWindow : Window
         {
             _exportDetached = true;
             ConvertStatusText.Text = "Export continues in background…";
-        }
-
-        if (BackgroundExportService.Instance.IsCaptionGenerating && !_captionDetached)
-        {
-            _captionDetached = true;
-            if (!_exportDetached)
-                ConvertStatusText.Text = "Captions continue in background — toast when done.";
         }
 
         try { ChatPanel.Persist(); } catch { /* ignore */ }
@@ -5710,6 +5426,9 @@ public partial class PreviewWindow : Window
                 return true;
             if (ChatPanel.IsKeyboardFocusWithin)
                 return true;
+            // Title-bar inline rename — Space must type a space, not close.
+            if (FileNameEditBox?.Visibility == Visibility.Visible)
+                return true;
             var focused = Keyboard.FocusedElement;
             return focused is System.Windows.Controls.Primitives.TextBoxBase
                    or PasswordBox
@@ -5792,12 +5511,10 @@ public partial class PreviewWindow : Window
             if (string.IsNullOrWhiteSpace(next))
             {
                 ConvertStatusText.Text = delta > 0 ? "End of folder" : "Start of folder";
-                Activate();
                 return;
             }
 
             ConvertStatusText.Text = IoPath.GetFileName(next);
-            Activate();
             ClearPreviewStack();
             await LoadFileAsync(next);
         }
@@ -5826,13 +5543,11 @@ public partial class PreviewWindow : Window
                 string.Equals(next, _currentFilePath, StringComparison.OrdinalIgnoreCase))
             {
                 ConvertStatusText.Text = toEnd ? "End of folder" : "Start of folder";
-                Activate();
                 return;
             }
 
             _explorer.TrySelectPath(_ownerHwnd, next);
             ConvertStatusText.Text = IoPath.GetFileName(next);
-            Activate();
             ClearPreviewStack();
             await LoadFileAsync(next);
         }

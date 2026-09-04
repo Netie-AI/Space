@@ -1,7 +1,7 @@
 # Claude Code / Fable — Netie Space exec plan
 
 **Date:** 2026-07-22  
-**Repo:** `D:\Netie Space`  
+**Repo:** `D:\Space`  
 **Context:** Cursor (Grok) shipped v1 of doc-chat persist, Setup funnel, JPEG compress. You own hard polish + crop/annotate + Ult tiers.
 
 ---
@@ -130,7 +130,7 @@ Stress with scripts/pdf-stress.
 
 ```powershell
 $env:PATH = "$env:LOCALAPPDATA\Microsoft\dotnet;$env:PATH"
-cd "D:\Netie Space"
+cd "D:\Space"
 powershell -ExecutionPolicy Bypass -File scripts\publish.ps1 -NoSingleFile
 cmd /c run.bat
 ```

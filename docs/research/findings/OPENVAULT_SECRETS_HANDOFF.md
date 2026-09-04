@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-26 (updated 2026-07-27)  
 **Assign to:** Claude Code (hard / security-heavy)  
-**Canonical trees:** `D:\OpenVault` (custody SoT) · `D:\Netie Space` (thin client)  
+**Canonical trees:** `D:\OpenVault` (custody SoT) · `D:\Space` (thin client)  
 **Contract:** `D:\OpenVault\PRODUCT_ROLES.md` — Keys SoT = OpenVault; no second vault in Netie.
 
 > **Status 2026-07-27: OpenVault side delivered** — see `D:\OpenVault\docs\SECRETS_CUSTODY.md`.  

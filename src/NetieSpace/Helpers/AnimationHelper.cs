@@ -24,13 +24,11 @@ public static class AnimationHelper
     {
         element.BeginAnimation(UIElement.OpacityProperty, null);
         element.RenderTransform = null;
-        var from = element.Opacity;
-        if (from >= 0.99) element.Opacity = 0;
-        from = element.Opacity;
-        var duration = TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(80, durationMs)));
-        var fade = new DoubleAnimation(from, 1, duration)
+        element.Opacity = 0;
+        var duration = TimeSpan.FromMilliseconds(Math.Max(80, durationMs));
+        var fade = new DoubleAnimation(0, 1, duration)
         {
-            EasingFunction = AppleMotion.UiEase
+            EasingFunction = Decel
         };
         element.BeginAnimation(UIElement.OpacityProperty, fade);
     }
@@ -38,13 +36,10 @@ public static class AnimationHelper
     public static Task AnimateCloseFadeOnlyAsync(UIElement element, int durationMs = 160)
     {
         var tcs = new TaskCompletionSource();
-        var duration = TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(60, durationMs)));
-        element.BeginAnimation(UIElement.OpacityProperty, null);
+        var duration = TimeSpan.FromMilliseconds(Math.Max(60, durationMs));
         var fade = new DoubleAnimation(element.Opacity, 0, duration)
         {
-            EasingFunction = AppleMotion.PrefersReducedMotion
-                ? new QuadraticEase { EasingMode = EasingMode.EaseIn }
-                : new CubicEase { EasingMode = EasingMode.EaseIn }
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
         fade.Completed += (_, _) => tcs.TrySetResult();
         element.BeginAnimation(UIElement.OpacityProperty, fade);
@@ -62,17 +57,12 @@ public static class AnimationHelper
 
     public static void SlidePanel(UIElement panel, double fromX, double toX, int durationMs = 260)
     {
-        // Interruptible: if a transform is already live, start from its current X
-        var transform = panel.RenderTransform as TranslateTransform ?? new TranslateTransform(fromX, 0);
-        if (panel.RenderTransform is TranslateTransform live)
-            fromX = live.X;
+        var transform = new TranslateTransform(fromX, 0);
         panel.RenderTransform = transform;
-        transform.BeginAnimation(TranslateTransform.XProperty, null);
 
-        var animation = new DoubleAnimation(fromX, toX,
-            TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(durationMs)))
+        var animation = new DoubleAnimation(fromX, toX, TimeSpan.FromMilliseconds(durationMs))
         {
-            EasingFunction = AppleMotion.UiEase
+            EasingFunction = Decel
         };
 
         transform.BeginAnimation(TranslateTransform.XProperty, animation);
@@ -81,20 +71,12 @@ public static class AnimationHelper
     /// <summary>Slide + fade together — the panel arrives instead of appearing.</summary>
     public static void SlideFadeIn(UIElement panel, double fromX, int durationMs = 260)
     {
-        if (AppleMotion.PrefersReducedMotion)
-        {
-            AnimateOpenFadeOnly(panel, durationMs);
-            return;
-        }
-
         panel.BeginAnimation(UIElement.OpacityProperty, null);
-        var fromOpacity = panel.Opacity < 0.05 ? 0 : panel.Opacity;
-        panel.Opacity = fromOpacity;
+        panel.Opacity = 0;
         SlidePanel(panel, fromX, 0, durationMs);
-        var fade = new DoubleAnimation(fromOpacity, 1,
-            TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(80, durationMs - 40))))
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Math.Max(80, durationMs - 40)))
         {
-            EasingFunction = AppleMotion.UiEase
+            EasingFunction = Decel
         };
         panel.BeginAnimation(UIElement.OpacityProperty, fade);
     }
@@ -182,21 +164,16 @@ public static class AnimationHelper
         element.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
-    /// <summary>Animate a grid column between pixel widths — chat / summary rail.
-    /// Always starts from the live width so open/close mid-flight is interruptible.</summary>
+    /// <summary>Animate a grid column between pixel widths — used for the chat / summary rail.</summary>
     public static void AnimateColumn(ColumnDefinition column, double fromPx, double toPx, int durationMs = 240,
                                      Action? completed = null)
     {
-        var live = column.Width.IsAbsolute ? column.Width.Value : fromPx;
-        fromPx = live;
-        column.BeginAnimation(ColumnDefinition.WidthProperty, null);
-
         var animation = new GridLengthAnimation
         {
             From = new GridLength(Math.Max(0, fromPx)),
             To = new GridLength(Math.Max(0, toPx)),
-            Duration = TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(80, durationMs))),
-            EasingFunction = AppleMotion.UiEase
+            Duration = TimeSpan.FromMilliseconds(Math.Max(80, durationMs)),
+            EasingFunction = Decel
         };
 
         animation.Completed += (_, _) =>
@@ -230,29 +207,20 @@ public static class AnimationHelper
     /// <summary>Pill / chip entrance. Only safe on small chrome that is not an ancestor of a WebView2 HWND.</summary>
     public static void PopIn(FrameworkElement element, int durationMs = 220)
     {
-        if (AppleMotion.PrefersReducedMotion)
-        {
-            element.Visibility = Visibility.Visible;
-            AnimateOpenFadeOnly(element, durationMs);
-            return;
-        }
-
         element.Visibility = Visibility.Visible;
         element.BeginAnimation(UIElement.OpacityProperty, null);
         element.Opacity = 0;
 
-        var scale = new ScaleTransform(0.92, 0.92);
+        var scale = new ScaleTransform(0.86, 0.86);
         element.RenderTransformOrigin = new Point(0.5, 0.5);
         element.RenderTransform = scale;
 
-        var duration = TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(80, durationMs)));
-        // Slight overshoot only for chips (momentum-like arrival) — Amplitude kept low
-        var grow = new DoubleAnimation(0.92, 1, duration) { EasingFunction = Spring };
+        var duration = TimeSpan.FromMilliseconds(Math.Max(80, durationMs));
+        var grow = new DoubleAnimation(0.86, 1, duration) { EasingFunction = Spring };
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         element.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(AppleMotion.ResolveDuration(Math.Max(60, durationMs - 60))))
-            { EasingFunction = AppleMotion.UiEase });
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Math.Max(60, durationMs - 60))) { EasingFunction = Decel });
     }
 
     public static async Task PopOutAsync(FrameworkElement element, int durationMs = 160)

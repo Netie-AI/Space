@@ -5,8 +5,8 @@ Wrong (what happened earlier):
   → lands in C:\Users\...\AppData\Roaming\Python\Python314\  (Netie ignores this)
 
 Correct:
-  D:\Netie Space\.venv\Scripts\python.exe -m pip install ocrmypdf pytesseract
-  D:\Netie Space\.venv\Scripts\python.exe scripts\pdf-stress\test_pdf_ops.py
+  D:\Space\.venv\Scripts\python.exe -m pip install ocrmypdf pytesseract
+  D:\Space\.venv\Scripts\python.exe scripts\pdf-stress\test_pdf_ops.py
 
 Tesseract binary (separate from pip):
   winget install UB-Mannheim.TesseractOCR

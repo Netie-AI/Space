@@ -129,46 +129,122 @@ public partial class PdfOrganizeWindow : Window
 
     private void MoveUp_Click(object sender, RoutedEventArgs e)
     {
-        var i = PageList.SelectedIndex;
-        if (i <= 0) return;
-        _pages.Move(i, i - 1);
+        var targets = GetTargets().OrderBy(r => _pages.IndexOf(r)).ToList();
+        if (targets.Count == 0) return;
+        foreach (var row in targets)
+        {
+            var i = _pages.IndexOf(row);
+            if (i <= 0) continue;
+            _pages.Move(i, i - 1);
+        }
         RefreshLabels();
-        PageList.SelectedIndex = i - 1;
+        Reselect(targets);
+        StatusText.Text = $"Moved up · {targets.Count} page{(targets.Count == 1 ? "" : "s")}";
     }
 
     private void MoveDown_Click(object sender, RoutedEventArgs e)
     {
-        var i = PageList.SelectedIndex;
-        if (i < 0 || i >= _pages.Count - 1) return;
-        _pages.Move(i, i + 1);
+        var targets = GetTargets().OrderByDescending(r => _pages.IndexOf(r)).ToList();
+        if (targets.Count == 0) return;
+        foreach (var row in targets)
+        {
+            var i = _pages.IndexOf(row);
+            if (i < 0 || i >= _pages.Count - 1) continue;
+            _pages.Move(i, i + 1);
+        }
         RefreshLabels();
-        PageList.SelectedIndex = i + 1;
+        Reselect(targets);
+        StatusText.Text = $"Moved down · {targets.Count} page{(targets.Count == 1 ? "" : "s")}";
     }
 
     private void Rotate_Click(object sender, RoutedEventArgs e)
     {
-        if (PageList.SelectedItem is not PageRow row || row.IsImageInsert)
-            return;
-        row.ExtraRotateDegrees = (row.ExtraRotateDegrees + 90) % 360;
-        row.RaiseAll();
+        var targets = GetTargets().Where(r => !r.IsImageInsert).ToList();
+        if (targets.Count == 0) return;
+        foreach (var row in targets)
+        {
+            row.ExtraRotateDegrees = (row.ExtraRotateDegrees + 90) % 360;
+            row.RaiseAll();
+        }
+        StatusText.Text = $"Rotated · {targets.Count} page{(targets.Count == 1 ? "" : "s")}";
     }
 
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (PageList.SelectedItem is not PageRow row)
-            return;
-        if (_pages.Count <= 1)
+        var targets = GetTargets().ToList();
+        if (targets.Count == 0) return;
+        if (_pages.Count - targets.Count < 1)
         {
             StatusText.Text = "Keep at least one page.";
             return;
         }
 
-        var idx = PageList.SelectedIndex;
-        _pages.Remove(row);
+        foreach (var row in targets)
+            _pages.Remove(row);
         RefreshLabels();
         if (_pages.Count > 0)
-            PageList.SelectedIndex = Math.Min(idx, _pages.Count - 1);
-        StatusText.Text = $"{_pages.Count} page{(_pages.Count == 1 ? "" : "s")}";
+            PageList.SelectedIndex = 0;
+        StatusText.Text = $"{_pages.Count} page{(_pages.Count == 1 ? "" : "s")} left";
+    }
+
+    /// <summary>Ticked pages win; else current selection.</summary>
+    private IEnumerable<PageRow> GetTargets()
+    {
+        var ticked = _pages.Where(p => p.IsTicked).ToList();
+        if (ticked.Count > 0)
+            return ticked;
+        return PageList.SelectedItems.OfType<PageRow>();
+    }
+
+    private void Reselect(IReadOnlyList<PageRow> rows)
+    {
+        PageList.SelectedItems.Clear();
+        foreach (var r in rows)
+        {
+            if (_pages.Contains(r))
+                PageList.SelectedItems.Add(r);
+        }
+    }
+
+    private void GoPageBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (!int.TryParse(GoPageBox.Text?.Trim(), out var oneBased) || oneBased < 1)
+        {
+            StatusText.Text = "Type a page number (1-based).";
+            return;
+        }
+        // Prefer source page number (original PDF page), then fall back to slot index.
+        var row = _pages.FirstOrDefault(p => !p.IsImageInsert && p.SourcePageIndex + 1 == oneBased)
+                  ?? (_pages.Count >= oneBased ? _pages[oneBased - 1] : null);
+        if (row is null)
+        {
+            StatusText.Text = $"No page {oneBased}.";
+            return;
+        }
+        SelectTickAndPeek(row);
+        GoPageBox.SelectAll();
+    }
+
+    private void SelectTickAndPeek(PageRow row)
+    {
+        PageList.SelectedItems.Clear();
+        PageList.SelectedItem = row;
+        row.IsTicked = true;
+        var idx = _pages.IndexOf(row);
+        if (idx >= 0)
+        {
+            PageList.ScrollIntoView(row);
+            if (PageList.ItemContainerGenerator.ContainerFromIndex(idx) is ListBoxItem lbi)
+                lbi.BringIntoView();
+        }
+        if (row.Thumb is not null)
+        {
+            PeekImage.Source = row.Thumb;
+            PeekPopup.IsOpen = true;
+        }
+        StatusText.Text = $"Page {row.SourcePageIndex + 1} · ticked · peek open";
     }
 
     private void InsertImage_Click(object sender, RoutedEventArgs e)
@@ -366,19 +442,52 @@ public partial class PdfOrganizeWindow : Window
         _dragItem = null;
         _peekRow = null;
 
+        // Let checkbox clicks toggle without starting drag/peek.
+        if (e.OriginalSource is DependencyObject src)
+        {
+            var cur = src;
+            while (cur is not null)
+            {
+                if (cur is System.Windows.Controls.Primitives.ToggleButton)
+                    return;
+                cur = VisualTreeHelper.GetParent(cur);
+            }
+        }
+
         var item = FindRowUnder(e.GetPosition(PageList));
         if (item is null) return;
-        PageList.SelectedItem = item;
+
+        // Click = select + tick + peek (not long-press only).
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        if (!ctrl && !shift)
+        {
+            PageList.SelectedItems.Clear();
+            PageList.SelectedItem = item;
+            item.IsTicked = true;
+            _peekRow = item;
+            if (item.Thumb is not null)
+            {
+                PeekImage.Source = item.Thumb;
+                PeekPopup.IsOpen = true;
+            }
+        }
+        else
+        {
+            // Extended selection: let ListBox handle Ctrl/Shift; still arm drag.
+            if (!PageList.SelectedItems.Contains(item))
+                PageList.SelectedItems.Add(item);
+            item.IsTicked = true;
+        }
+
         _dragItem = item;
-        _peekRow = item;
-        _peekTimer.Start();
     }
 
     private void PageList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         _peekTimer.Stop();
-        PeekPopup.IsOpen = false;
         _dragItem = null;
+        // Keep peek open until next click / Esc — do not close on mouse up.
     }
 
     private void PageList_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -475,6 +584,18 @@ public partial class PdfOrganizeWindow : Window
         public ImageSource? Thumb { get; private set; }
         public string ThumbLabel { get; private set; } = "";
         public Visibility ThumbLabelVisibility { get; private set; } = Visibility.Visible;
+
+        private bool _isTicked;
+        public bool IsTicked
+        {
+            get => _isTicked;
+            set
+            {
+                if (_isTicked == value) return;
+                _isTicked = value;
+                OnPropertyChanged();
+            }
+        }
 
         public void SetThumb(ImageSource src)
         {

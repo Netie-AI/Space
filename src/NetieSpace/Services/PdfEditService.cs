@@ -645,6 +645,31 @@ public sealed class PdfEditService
         return input.PageCount;
     }
 
+    /// <summary>Page 1 size in PDF points (for preview window aspect). Falls back to Letter if unreadable.</summary>
+    public (double WidthPt, double HeightPt) GetFirstPageSize(string pdfPath)
+    {
+        try
+        {
+            using var input = PdfReader.Open(pdfPath, PdfDocumentOpenMode.Import);
+            if (input.PageCount < 1)
+                return (612, 792);
+            var page = input.Pages[0];
+            double w = page.Width;
+            double h = page.Height;
+            // Account for page Rotate so portrait stays portrait in the window.
+            var rot = Math.Abs(page.Rotate % 360);
+            if (rot is 90 or 270)
+                (w, h) = (h, w);
+            if (w < 1 || h < 1)
+                return (612, 792);
+            return (w, h);
+        }
+        catch
+        {
+            return (612, 792);
+        }
+    }
+
     /// <summary>Existing page Rotate values (degrees) for each page, length = page count.</summary>
     public int[] GetPageRotations(string pdfPath)
     {

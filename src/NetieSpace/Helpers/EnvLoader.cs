@@ -196,17 +196,13 @@ public static class EnvLoader
     public static string FindProjectRoot()
     {
         var baseDir = AppContext.BaseDirectory;
-
-        if (IoDirectory.Exists(IoPath.Combine(baseDir, "tools")) ||
-            IoFile.Exists(IoPath.Combine(baseDir, ".env")))
-            return baseDir;
-
         var dir = new System.IO.DirectoryInfo(baseDir);
         while (dir is not null)
         {
-            if (IoFile.Exists(IoPath.Combine(dir.FullName, ".env")) ||
-                IoFile.Exists(IoPath.Combine(dir.FullName, "convert_all.py")) ||
-                IoFile.Exists(IoPath.Combine(dir.FullName, "NetieSpace.sln")))
+            // Prefer the git/dev tree (sln or repo .env) over dist\tools, so a
+            // local publish still loads keys from the repo instead of "AI: none".
+            if (IoFile.Exists(IoPath.Combine(dir.FullName, "NetieSpace.sln")) ||
+                IoFile.Exists(IoPath.Combine(dir.FullName, ".env")))
                 return dir.FullName;
 
             dir = dir.Parent;

@@ -10,10 +10,20 @@ public sealed class ContentParserService
 {
     private static readonly HashSet<string> TextExtensions =
     [
-        ".txt", ".log", ".json", ".xml", ".csv", ".cs", ".js", ".ts", ".tsx", ".jsx",
-        ".py", ".java", ".cpp", ".c", ".h", ".hpp", ".rs", ".go", ".rb", ".php",
-        ".yaml", ".yml", ".toml", ".ini", ".cfg", ".sql", ".sh", ".ps1", ".bat",
-        ".html", ".htm", ".css", ".scss", ".vue", ".swift", ".kt", ".md"
+        ".txt", ".log", ".json", ".jsonc", ".json5", ".jsonl", ".ndjson", ".xml", ".csv", ".tsv",
+        ".cs", ".csx", ".fs", ".fsx", ".vb", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+        ".py", ".pyw", ".ipynb", ".java", ".kt", ".kts", ".scala", ".groovy", ".gradle",
+        ".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh", ".rs", ".go", ".rb", ".php",
+        ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".env",
+        ".sql", ".sh", ".bash", ".zsh", ".ps1", ".psm1", ".psd1", ".bat", ".cmd",
+        ".html", ".htm", ".css", ".scss", ".sass", ".less", ".vue", ".svelte", ".astro",
+        ".swift", ".m", ".mm", ".lua", ".r", ".jl", ".dart", ".zig", ".nim", ".ex", ".exs",
+        ".erl", ".hrl", ".hs", ".clj", ".cljs", ".lisp", ".el", ".proto", ".graphql", ".gql",
+        ".tf", ".hcl", ".nix", ".bzl", ".cmake", ".make", ".mk", ".ninja",
+        ".tex", ".bib", ".rst", ".adoc", ".org", ".diff", ".patch", ".map",
+        ".lock", ".mod", ".sum", ".gitignore", ".gitattributes", ".editorconfig",
+        ".dockerignore", ".npmrc", ".nvmrc", ".prettierrc", ".eslintrc",
+        ".http", ".rest", ".graphqls", ".plist"
     ];
     private static readonly HashSet<string> ImageExtensions =
     [
@@ -88,6 +98,10 @@ public sealed class ContentParserService
             return await ParsePptxPreviewAsync(filePath, fileName, fileInfo.Length, fileInfo.LastWriteTimeUtc, ct);
         if (OfficeExtensions.Contains(extension))
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
+        if (TextFindReplace.IsShortcutOrDesktopLink(extension) || TextFindReplace.IsKnownBinary(extension))
+            return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
+        if (IsWellKnownTextName(fileName) || TextFindReplace.LooksLikeText(filePath, fileInfo.Length))
+            return await ParseTextAsync(filePath, fileName, fileInfo.Length, ct);
         return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
     }
     private async Task<PreviewContent> ParseDocxPreviewAsync(
@@ -419,9 +433,18 @@ public sealed class ContentParserService
             RenderedHtml = html
         };
     }
+    private static bool IsWellKnownTextName(string fileName)
+    {
+        var n = fileName.ToLowerInvariant();
+        return n is "dockerfile" or "makefile" or "gnumakefile" or "license" or "licence"
+            or "copying" or "authors" or "contributors" or "notice" or "changelog" or "changes"
+            or "gemfile" or "procfile" or "jenkinsfile" or "vagrantfile" or "brewfile"
+            or "pipfile" or "rakefile" or "readme";
+    }
+
     private async Task<PreviewContent> ParseTextAsync(string filePath, string fileName, long size, CancellationToken ct)
     {
-        var text = await File.ReadAllTextAsync(filePath, ct);
+        var text = await Task.Run(() => TextFindReplace.ReadAll(filePath).Text, ct);
         var truncated = false;
         if (text.Length > MaxCodePreviewChars)
         {
@@ -461,16 +484,28 @@ public sealed class ContentParserService
         ".xml" => "xml",
         ".yaml" or ".yml" => "yaml",
         ".toml" => "ini",
-        ".ini" or ".cfg" => "ini",
-        ".css" or ".scss" => "css",
-        ".html" or ".htm" or ".vue" => "xml",
-        ".sh" => "bash",
-        ".ps1" => "powershell",
-        ".bat" => "dos",
+        ".ini" or ".cfg" or ".conf" or ".env" or ".properties" or ".editorconfig" => "ini",
+        ".css" or ".scss" or ".sass" or ".less" => "css",
+        ".html" or ".htm" or ".vue" or ".svelte" or ".astro" => "xml",
+        ".sh" or ".bash" or ".zsh" => "bash",
+        ".ps1" or ".psm1" or ".psd1" => "powershell",
+        ".bat" or ".cmd" => "dos",
         ".swift" => "swift",
-        ".kt" => "kotlin",
+        ".kt" or ".kts" => "kotlin",
         ".md" => "markdown",
-        ".csv" => "plaintext",
+        ".csv" or ".tsv" => "plaintext",
+        ".lua" => "lua",
+        ".r" => "r",
+        ".dart" => "dart",
+        ".ex" or ".exs" => "elixir",
+        ".hs" => "haskell",
+        ".fs" or ".fsx" => "fsharp",
+        ".vb" => "vbnet",
+        ".proto" => "protobuf",
+        ".graphql" or ".gql" => "graphql",
+        ".diff" or ".patch" => "diff",
+        ".ipynb" or ".jsonl" or ".jsonc" or ".json5" => "json",
+        ".cmake" or ".make" or ".mk" => "makefile",
         _ => "plaintext"
     };
 

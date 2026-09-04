@@ -552,12 +552,12 @@ public sealed class AiService
             groqKey != seaLionEnv)
         {
             Add("groq", groqKey, settings.BaseUrl,
-                string.IsNullOrWhiteSpace(settings.Model) ? "llama-3.1-8b-instant" : settings.Model,
+                string.IsNullOrWhiteSpace(settings.Model) ? "openai/gpt-oss-20b" : settings.Model,
                 string.IsNullOrWhiteSpace(settings.VisionModel)
                     ? "meta-llama/llama-4-scout-17b-16e-instruct"
                     : settings.VisionModel,
                 string.IsNullOrWhiteSpace(settings.SummaryModel)
-                    ? "llama-3.1-8b-instant"
+                    ? "openai/gpt-oss-20b"
                     : settings.SummaryModel);
         }
 
@@ -575,9 +575,9 @@ public sealed class AiService
         // Groq: smaller free-tier-safe defaults; Scout for vision (90b-vision decommissioned)
         Add("groq", Environment.GetEnvironmentVariable("GROQ_API_KEY"),
             "https://api.groq.com/openai/v1",
-            "llama-3.3-70b-versatile",
+            "openai/gpt-oss-20b",
             "meta-llama/llama-4-scout-17b-16e-instruct",
-            "llama-3.1-8b-instant");
+            "openai/gpt-oss-20b");
 
         // SEA-LION standard-tier: aisingapore/Qwen-SEA-LION-v4.5-27B-IT
         // (NOT sea-lion/lion-gemini-1.5-flash — causes key_model_access_denied)

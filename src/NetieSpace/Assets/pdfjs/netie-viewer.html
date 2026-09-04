@@ -16,7 +16,7 @@
       --chip: rgba(42, 49, 64, 0.72);
     }
     html, body { margin: 0; height: 100%; background: #10141c; color: var(--text);
-      font: 600 13px "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+      font: 600 13px "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
       overflow: hidden; user-select: none; }
     /* Liquid-glass scrollbars — thumb only */
     *::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -28,16 +28,6 @@
       border: 2px solid transparent; background-clip: content-box; }
     *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.36); background-clip: content-box; }
     * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.28) transparent; }
-    @media (prefers-reduced-motion: reduce) {
-      #toolbar button:active { transform: none !important; }
-      #viewer { scroll-behavior: auto !important; }
-    }
-    @media (prefers-reduced-transparency: reduce) {
-      #toolbar {
-        background: #161c26 !important;
-        backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-      }
-    }
     /* Liquid-glass toolbar — crisp chips, no glow halos */
     #toolbar {
       display: flex; gap: 6px; align-items: center; padding: 7px 12px; flex-wrap: wrap;
@@ -47,19 +37,16 @@
     #toolbar button, #toolbar input[type="number"], #toolbar input[type="search"] {
       background: var(--chip); color: var(--text); border: 1px solid var(--glass-border);
       border-radius: 12px; padding: 7px 11px; cursor: pointer;
-      font: 700 12.5px "Segoe UI Variable Display", "Segoe UI", sans-serif;
-      letter-spacing: 0.01em; box-shadow: none;
-      transition: transform 90ms ease-out, background 120ms ease-out, border-color 120ms ease-out;
-      touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-    #toolbar button:active { transform: scale(0.97); }
+      font: 600 12.5px "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
+      letter-spacing: 0.01em; box-shadow: none; }
     #toolbar button:hover { background: rgba(94, 196, 184, 0.22); border-color: rgba(94, 196, 184, 0.45); }
     #toolbar input[type="number"] {
       width: 52px; text-align: center; cursor: text; -moz-appearance: textfield;
-      padding: 6px 4px; font-weight: 700; }
+      padding: 6px 4px; font-weight: 600; }
     #toolbar input[type="number"]::-webkit-outer-spin-button,
     #toolbar input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     #toolbar input[type="search"] {
-      width: 168px; cursor: text; font-weight: 700; font-size: 13px;
+      width: 168px; cursor: text; font-weight: 600; font-size: 13px;
       border-radius: 12px; }
     #pageTotal { opacity: 0.75; font-size: 12px; min-width: 36px; font-weight: 600; }
     #toolbar button.accent { background: rgba(94, 196, 184, 0.28); border-color: rgba(94, 196, 184, 0.55); }
@@ -83,17 +70,19 @@
     #thumbs .thumb-more { opacity: .7; font-size: 11px; text-align: center; padding: 6px 2px;
       font-weight: 700; background: var(--chip); border: 1px solid var(--glass-border);
       border-radius: 10px; color: var(--text); cursor: pointer; }
-    #viewer { flex: 1; overflow: auto; text-align: center; padding: 14px 12px; position: relative;
-      cursor: default; scroll-behavior: auto; min-height: 0; background: #10141c; }
-    #viewer.fit-mode { padding: 14px 12px; }
+    #viewer { flex: 1; overflow: auto; text-align: center; padding: 10px; position: relative;
+      cursor: default; scroll-behavior: auto; min-height: 0; }
+    #viewer.fit-mode { padding: 6px; }
     #viewer.single .page-wrap { display: none; }
-    #viewer.single .page-wrap.active-page { display: block; margin: 0 auto; }
+    #viewer.single .page-wrap.active-page { display: block; }
     #viewer.stamp-mode { cursor: grabbing; }
-    #pages { position: relative; display: inline-block; text-align: center; margin: 0 auto;
-      max-width: 100%; }
-    .page-wrap { position: relative; margin: 0 auto 16px; display: block; width: fit-content;
+    /* pdf.js text/annotation layers sit over the canvas — disable so Sign clicks place */
+    #viewer.stamp-mode .textLayer,
+    #viewer.stamp-mode .annotationLayer { pointer-events: none !important; }
+    #pages { position: relative; display: inline-block; text-align: center; margin: 0 auto; }
+    .page-wrap { position: relative; margin: 0 auto 14px; display: block;
       box-shadow: 0 6px 24px #00000066; border-radius: 10px; overflow: hidden; background: #fff; }
-    .page-wrap canvas { display: block; }
+    .page-wrap canvas { display: block; image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges; }
     #stampGhost { position: absolute; pointer-events: none; display: none; z-index: 40;
       filter: drop-shadow(0 4px 12px #0008); opacity: 0.98; }
     #stampGhost img { max-width: 180px; max-height: 70px; display: block; }
@@ -160,7 +149,7 @@
       background: #5ec4b8; color: #0e1218; padding: 10px 16px; border-radius: 12px;
       font-weight: 800; z-index: 50; box-shadow: 0 4px 16px #0006; white-space: nowrap;
       width: fit-content; }
-    #status { margin-left: auto; opacity: 1; font-size: 12.5px; font-weight: 700; color: #e8ecf4;
+    #status { margin-left: auto; opacity: 1; font-size: 12.5px; font-weight: 600; color: #e8ecf4;
       max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       text-shadow: 0 1px 0 #0006; }
     .bbox { position: absolute; border: 1px solid #5ec4b888; background: #5ec4b822;
@@ -276,118 +265,6 @@
 
     function uid() { return 's' + Math.random().toString(36).slice(2, 10); }
 
-    /** Selection + nearby tokens + page for Netie Look Up (host calls via ExecuteScript). */
-    window.netieGetLookupContext = function (radius) {
-      const r = Math.max(40, Math.min(200, radius | 0 || 100));
-      let word = '';
-      try { word = (window.getSelection && window.getSelection().toString()) || ''; } catch (_) {}
-      word = (word || '').trim();
-      let page = pageNum || 1;
-      let pageText = '';
-      try {
-        const sel = window.getSelection && window.getSelection();
-        const node = sel && sel.anchorNode;
-        const wrap = node && (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.page-wrap');
-        if (wrap) {
-          const n = parseInt(wrap.dataset.page || wrap.getAttribute('data-page') || '0', 10);
-          if (n > 0) page = n;
-          const layer = wrap.querySelector('.textLayer') || wrap;
-          pageText = (layer.innerText || layer.textContent || '').replace(/\s+/g, ' ').trim();
-        }
-      } catch (_) {}
-      if (!pageText && pageMap.has(page)) {
-        try {
-          const entry = pageMap.get(page);
-          const layer = entry?.wrap?.querySelector?.('.textLayer') || entry?.wrap;
-          pageText = (layer?.innerText || layer?.textContent || '').replace(/\s+/g, ' ').trim();
-        } catch (_) {}
-      }
-      // Canvas-only PDF: use last search/extract cache if present
-      if (!pageText && window.__netiePageText && window.__netiePageText[page])
-        pageText = window.__netiePageText[page];
-      let nearby = '';
-      if (word && pageText) {
-        const lower = pageText.toLowerCase();
-        const needle = word.toLowerCase();
-        let idx = lower.indexOf(needle);
-        if (idx < 0 && needle.length >= 4) {
-          const tokens = pageText.split(/\s+/);
-          let best = -1, bestDist = 99, bestIdx = -1;
-          let cursor = 0;
-          for (let i = 0; i < tokens.length; i++) {
-            const t = tokens[i];
-            const pos = pageText.indexOf(t, cursor);
-            const dist = typeof levenshtein === 'function' ? levenshtein(t.toLowerCase(), needle) : 99;
-            const maxDist = Math.min(2, Math.floor(Math.max(needle.length, t.length) * 0.25));
-            if (dist <= maxDist && dist < bestDist) {
-              bestDist = dist; best = i; bestIdx = pos >= 0 ? pos : bestIdx;
-            }
-            if (pos >= 0) cursor = pos + t.length;
-          }
-          if (bestIdx >= 0) idx = bestIdx;
-          else if (best >= 0)
-            idx = pageText.toLowerCase().indexOf(tokens[best].toLowerCase());
-        }
-        if (idx >= 0) {
-          const start = Math.max(0, idx - r);
-          const end = Math.min(pageText.length, idx + word.length + r);
-          nearby = pageText.slice(start, end).trim();
-        }
-      }
-      if (!nearby && pageText)
-        nearby = pageText.slice(0, Math.min(pageText.length, r * 2)).trim();
-      return JSON.stringify({
-        word: word,
-        page: page,
-        nearby: nearby,
-        location: 'page ' + page
-      });
-    };
-
-    /** Async enrich: pull pdf.js text for current page into cache, then return lookup context. */
-    window.netieGetLookupContextAsync = async function (radius, fallbackWord) {
-      const page = pageNum || 1;
-      try {
-        if (pdf && (!window.__netiePageText || !window.__netiePageText[page])) {
-          window.__netiePageText = window.__netiePageText || {};
-          const p = await pdf.getPage(page);
-          const tc = await p.getTextContent();
-          window.__netiePageText[page] = (tc.items || []).map(i => i.str || '').join(' ').replace(/\s+/g, ' ').trim();
-        }
-      } catch (_) {}
-      let raw = window.netieGetLookupContext(radius);
-      try {
-        const obj = JSON.parse(raw);
-        if ((!obj.word || !obj.word.trim()) && fallbackWord)
-          obj.word = String(fallbackWord).trim();
-        if (obj.word && (!obj.nearby || !obj.nearby.trim()) && window.__netiePageText?.[page]) {
-          const pageText = window.__netiePageText[page];
-          const r = Math.max(40, Math.min(200, radius | 0 || 100));
-          const needle = obj.word.toLowerCase();
-          let idx = pageText.toLowerCase().indexOf(needle);
-          if (idx < 0 && needle.length >= 4) {
-            const tokens = pageText.split(/\s+/);
-            for (const t of tokens) {
-              if (typeof strictTokenMatch === 'function' && strictTokenMatch(t, needle)) {
-                idx = pageText.toLowerCase().indexOf(t.toLowerCase());
-                break;
-              }
-            }
-          }
-          if (idx >= 0) {
-            obj.nearby = pageText.slice(Math.max(0, idx - r), Math.min(pageText.length, idx + obj.word.length + r)).trim();
-          } else {
-            obj.nearby = pageText.slice(0, Math.min(pageText.length, r * 2)).trim();
-          }
-          obj.page = page;
-          obj.location = 'page ' + page;
-        }
-        return JSON.stringify(obj);
-      } catch (_) {
-        return raw;
-      }
-    };
-
     async function load() {
       if (!fileUrl) { status.textContent = 'No file'; return; }
       const myLoad = ++loadGen;
@@ -409,6 +286,7 @@
       thumbs.innerHTML = '';
       await buildPageStack();
       if (myLoad !== loadGen) return;
+      fitResizeSeen = false;
       await applyFit(false);
       await renderVisiblePages(true);
       if (myLoad !== loadGen) return;
@@ -758,15 +636,15 @@
     function computeFitScale() {
       const entry = pageMap.get(pageNum);
       if (!entry) return scale;
-      const pad = continuous ? 24 : 12;
+      const pad = continuous ? 16 : 12;
       const availW = Math.max(40, viewer.clientWidth - pad);
       const availH = Math.max(40, viewer.clientHeight - pad);
-      // Continuous: fit WIDTH only — pages stay centered, stack for multi-page scroll.
-      // One-page mode: fit entire page in the viewport (letterbox, no stretch).
-      if (continuous) {
-        return Math.max(0.25, Math.min(4, availW / entry.widthPt));
-      }
+      // Fit entire page in view — letterbox only (no stretch, no CSS downscale blur)
       return Math.max(0.25, Math.min(4, Math.min(availW / entry.widthPt, availH / entry.heightPt)));
+    }
+
+    function postZoom() {
+      post({ type: 'zoom', scale, fit: !!fitMode });
     }
 
     async function applyFit(recalcOnly) {
@@ -782,9 +660,8 @@
       }
       scrollToPage(pageNum, false);
       document.getElementById('zoomLabel').textContent = Math.round(scale * 100) + '%';
-      status.textContent = continuous
-        ? 'Fit width — pages centered · scroll for more'
-        : 'Fit — full page · sharp · resizes with window';
+      status.textContent = 'Fit — full page · sharp · resizes with window';
+      postZoom();
     }
 
     function syncPageFromScroll() {
@@ -1807,6 +1684,7 @@
       layoutAllOverlays();
       layoutAllFillFields();
       paintAllSearchHits();
+      postZoom();
     }
 
     // Button-mashing / key-autorepeat used to stack one full invalidate+rasterize per step.
@@ -1829,10 +1707,16 @@
       await applyFit(false);
     };
 
-    // Keep Fit locked to the window — expand → page grows, still fully visible
+    // Fit: first resize after load applies immediately; later resizes debounce (no second-jump feel).
     let fitResizeTimer = 0;
+    let fitResizeSeen = false;
     const ro = new ResizeObserver(() => {
       if (!fitMode || !pdf) return;
+      if (!fitResizeSeen) {
+        fitResizeSeen = true;
+        applyFit(false);
+        return;
+      }
       clearTimeout(fitResizeTimer);
       fitResizeTimer = setTimeout(() => applyFit(false), 80);
     });

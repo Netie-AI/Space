@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using NetieSpace.Helpers;
@@ -29,7 +28,6 @@ public partial class ChatPanel : UserControl
     private readonly DocumentChatStore _store = new();
     private bool _suppressPersist;
     private readonly DispatcherTimer _persistTimer;
-    private Border? _thinkingBubble;
 
     public event Action<string>? SendRequested;
     public event Action<string>? LookupRequested;
@@ -143,27 +141,14 @@ public partial class ChatPanel : UserControl
         });
     }
 
-    public void StageDocumentContext(string fileName, string parsedText, PreviewKind kind = PreviewKind.Text)
+    public void StageDocumentContext(string fileName, string parsedText)
     {
-        var pack = DocumentContextPacker.PackRaw(parsedText, kind);
         AddAsset(new ChatAsset
         {
             Kind = ChatAssetKind.File,
             Title = fileName,
-            Detail = pack.Detail,
-            Text = pack.Text
-        });
-    }
-
-    /// <summary>Stage an already-packed digest (Excel sheet / workbook helpers).</summary>
-    public void StagePackedContext(string title, string packedText, string detail)
-    {
-        AddAsset(new ChatAsset
-        {
-            Kind = ChatAssetKind.File,
-            Title = title,
-            Detail = detail,
-            Text = packedText
+            Detail = $"{parsedText.Length:N0} chars parsed",
+            Text = parsedText
         });
     }
 
@@ -304,7 +289,7 @@ public partial class ChatPanel : UserControl
         textStack.Children.Add(new TextBlock
         {
             Text = asset.Title,
-            FontFamily = new FontFamily("Bahnschrift, Segoe UI Variable Text, Segoe UI"),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             Foreground = new SolidColorBrush(Color.FromRgb(242, 244, 248)),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
@@ -313,7 +298,7 @@ public partial class ChatPanel : UserControl
         textStack.Children.Add(new TextBlock
         {
             Text = asset.Detail,
-            FontFamily = new FontFamily("Bahnschrift, Segoe UI Variable Text, Segoe UI"),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             Foreground = new SolidColorBrush(Color.FromRgb(160, 168, 184)),
             FontSize = 10.5,
             TextTrimming = TextTrimming.CharacterEllipsis
@@ -458,95 +443,7 @@ public partial class ChatPanel : UserControl
         _busy = busy;
         InputBox.IsEnabled = !busy;
         NoteButton.IsEnabled = !busy;
-        if (busy) ShowCortexThinking();
-        else HideCortexThinking();
         UpdateSendAffordance();
-    }
-
-    /// <summary>AirGPT-style in-thread thinking indicator — materialize, no pop icon.</summary>
-    private void ShowCortexThinking()
-    {
-        HideCortexThinking();
-
-        var frost = AppleMotion.PrefersReducedTransparency
-            ? Color.FromArgb(220, 28, 34, 44)
-            : Color.FromArgb(120, 255, 255, 255);
-
-        var border = new Border
-        {
-            Background = new SolidColorBrush(frost),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(18),
-            Padding = new Thickness(14, 12, 14, 12),
-            Margin = new Thickness(6, 0, 34, 12),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            MaxWidth = ResolveBubbleMaxWidth(),
-            Tag = "cortex-thinking",
-            Opacity = 0
-        };
-
-        var stack = new StackPanel();
-        stack.Children.Add(new TextBlock
-        {
-            Text = "Netie Cortex · thinking…",
-            FontSize = 11.5,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = new SolidColorBrush(Color.FromRgb(168, 176, 192)),
-            Margin = new Thickness(0, 0, 0, 8)
-        });
-
-        var dots = new StackPanel { Orientation = Orientation.Horizontal };
-        for (var i = 0; i < 3; i++)
-        {
-            var dot = new System.Windows.Shapes.Ellipse
-            {
-                Width = 6,
-                Height = 6,
-                Fill = new SolidColorBrush(Color.FromRgb(242, 244, 248)),
-                Margin = new Thickness(0, 0, 5, 0),
-                Opacity = 0.35
-            };
-            if (!AppleMotion.PrefersReducedMotion)
-            {
-                var anim = new DoubleAnimation(0.35, 1.0, new Duration(TimeSpan.FromMilliseconds(420)))
-                {
-                    AutoReverse = true,
-                    RepeatBehavior = RepeatBehavior.Forever,
-                    BeginTime = TimeSpan.FromMilliseconds(i * 160)
-                };
-                dot.BeginAnimation(OpacityProperty, anim);
-            }
-            else
-            {
-                dot.Opacity = 0.7;
-            }
-            dots.Children.Add(dot);
-        }
-        stack.Children.Add(dots);
-        border.Child = stack;
-
-        MessagesPanel.Children.Add(border);
-        _thinkingBubble = border;
-        AnimationHelper.SlideFadeIn(border, 12, AppleMotion.SheetResponseMs);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MessagesScroll.ScrollToEnd()));
-    }
-
-    private void HideCortexThinking()
-    {
-        if (_thinkingBubble is null) return;
-        var bubble = _thinkingBubble;
-        _thinkingBubble = null;
-        // Interruptible dismiss from current opacity — no hard cut
-        _ = AnimationHelper.AnimateCloseFadeOnlyAsync(bubble, AppleMotion.PressMs + 40)
-            .ContinueWith(_ => Dispatcher.Invoke(() => MessagesPanel.Children.Remove(bubble)));
-    }
-
-    private double ResolveBubbleMaxWidth()
-    {
-        // Phone-scale companion vs desktop: keep bubbles readable, never edge-to-edge
-        var w = ActualWidth > 40 ? ActualWidth : 360;
-        return Math.Clamp(w * 0.82, 220, 320);
     }
 
     public void FocusInput()
@@ -601,10 +498,6 @@ public partial class ChatPanel : UserControl
                 ? Color.FromArgb(140, 80, 110, 220)
                 : Color.FromArgb(90, 255, 255, 255);
 
-        var fg = new SolidColorBrush(isNote
-            ? Color.FromRgb(14, 18, 24)
-            : Color.FromRgb(242, 244, 248));
-
         var border = new Border
         {
             Background = new SolidColorBrush(bg),
@@ -617,7 +510,7 @@ public partial class ChatPanel : UserControl
                 ? new Thickness(34, 0, 6, 12)
                 : new Thickness(6, 0, 34, 12),
             HorizontalAlignment = isUser || isNote ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-            MaxWidth = ResolveBubbleMaxWidth()
+            MaxWidth = 300
         };
 
         var stack = new StackPanel();
@@ -633,81 +526,25 @@ public partial class ChatPanel : UserControl
             });
         }
 
-        // Assistant: Markdig + mermaid fences. User/note: plain text.
-        if (!isUser && !isNote)
-            stack.Children.Add(ChatMarkdownRenderer.BuildBody(content, fg));
-        else
+        stack.Children.Add(new TextBlock
         {
-            stack.Children.Add(new TextBlock
-            {
-                Text = content,
-                TextWrapping = TextWrapping.Wrap,
-                FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, SF Pro Text, Helvetica Neue"),
-                Foreground = fg,
-                FontSize = 13.5,
-                LineHeight = 19
-            });
-        }
-
-        // Reserved footer — opacity only on hover (no layout shift).
-        if (!isUser && !isNote)
-        {
-            var copyBtn = new Button
-            {
-                Content = "⧉",
-                Width = 22,
-                Height = 22,
-                Padding = new Thickness(0),
-                FontSize = 11,
-                Opacity = 0,
-                IsHitTestVisible = false,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                ToolTip = "Copy",
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Foreground = new SolidColorBrush(Color.FromRgb(200, 208, 220)),
-                Tag = content
-            };
-            copyBtn.Click += (_, _) =>
-            {
-                try
-                {
-                    Clipboard.SetText(ChatMarkdownRenderer.CollectCopyText(content));
-                    copyBtn.ToolTip = "Copied";
-                }
-                catch { /* ignore clipboard races */ }
-            };
-
-            // Fixed-height footer always present so hover never reflows the bubble.
-            var footer = new Grid { Height = 22, Margin = new Thickness(0, 4, 0, 0) };
-            footer.Children.Add(copyBtn);
-            stack.Children.Add(footer);
-
-            border.MouseEnter += (_, _) =>
-            {
-                copyBtn.Opacity = 0.85;
-                copyBtn.IsHitTestVisible = true;
-            };
-            border.MouseLeave += (_, _) =>
-            {
-                copyBtn.Opacity = 0;
-                copyBtn.IsHitTestVisible = false;
-                copyBtn.ToolTip = "Copy";
-            };
-        }
+            Text = content,
+            TextWrapping = TextWrapping.Wrap,
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, SF Pro Text, Helvetica Neue"),
+            Foreground = new SolidColorBrush(isNote
+                ? Color.FromRgb(14, 18, 24)
+                : Color.FromRgb(242, 244, 248)),
+            FontSize = 13.5,
+            LineHeight = 19
+        });
 
         border.Child = stack;
         MessagesPanel.Children.Add(border);
 
-        if (animate && !AppleMotion.PrefersReducedMotion)
+        if (animate)
         {
-            AnimationHelper.SlideFadeIn(border, isUser || isNote ? 18 : -18, AppleMotion.SheetResponseMs);
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MessagesScroll.ScrollToEnd()));
-        }
-        else if (animate)
-        {
-            AnimationHelper.AnimateOpenFadeOnly(border, 160);
+            AnimationHelper.SlideFadeIn(border, isUser || isNote ? 18 : -18, 220);
+            // Let the bubble land in layout before scrolling, or ScrollToEnd measures the old extent.
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => MessagesScroll.ScrollToEnd()));
         }
         else
@@ -757,23 +594,7 @@ public partial class ChatPanel : UserControl
 
     private void InputBox_KeyDown(object sender, KeyEventArgs e)
     {
-        // Kept for XAML binding; send/newline handled in PreviewKeyDown
-    }
-
-    private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-
-        if (Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            e.Handled = true;
-            var caret = InputBox.CaretIndex;
-            InputBox.Text = InputBox.Text.Insert(caret, Environment.NewLine);
-            InputBox.CaretIndex = caret + Environment.NewLine.Length;
-            return;
-        }
-
-        if (Keyboard.Modifiers == ModifierKeys.None)
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
         {
             e.Handled = true;
             Submit(forceNote: _notesOnly);
@@ -907,89 +728,9 @@ public partial class ChatPanel : UserControl
         });
         _history.Clear();
         MessagesPanel.Children.Clear();
-        _thinkingBubble = null;
         ClearAssets(animate: false);
         TitleText.Text = next.Title;
         ShowWelcome();
-        Persist();
-    }
-
-    private void History_Click(object sender, RoutedEventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(_boundFilePath))
-        {
-            MessageBox.Show("Open a file first — history is saved per document.",
-                "History", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var archives = _store.ListArchives(_boundFilePath!);
-        if (archives.Count == 0)
-        {
-            MessageBox.Show(
-                "No previous threads yet. Press New to archive the current chat, then History to restore it.",
-                "History", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var menu = new ContextMenu();
-        foreach (var info in archives.Take(24))
-        {
-            var label = $"{info.Title} · {info.MessageCount} msg · {info.UpdatedUtc.ToLocalTime():MMM d HH:mm}";
-            var item = new MenuItem { Header = label, Tag = info.ArchivePath };
-            item.Click += (_, _) => RestoreArchive(info.ArchivePath);
-            menu.Items.Add(item);
-        }
-
-        menu.PlacementTarget = sender as UIElement;
-        menu.IsOpen = true;
-    }
-
-    private void RestoreArchive(string archivePath)
-    {
-        if (string.IsNullOrWhiteSpace(_boundFilePath)) return;
-        var archived = _store.LoadArchiveFile(archivePath);
-        if (archived is null)
-        {
-            MessageBox.Show("Could not open that archive.", "History",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        // Archive current active thread first so nothing is lost
-        if (_history.Count > 0)
-        {
-            _store.StartNew(_boundFilePath!, new DocumentChatThread
-            {
-                Title = TitleText.Text,
-                Messages = _history.ToList()
-            });
-        }
-
-        _suppressPersist = true;
-        try
-        {
-            _history.Clear();
-            MessagesPanel.Children.Clear();
-            _thinkingBubble = null;
-            ClearAssets(animate: false);
-
-            foreach (var m in archived.Messages)
-            {
-                _history.Add(m);
-                AppendBubble(m.Content, isUser: m.Role is "user" or "note", isNote: m.Role == "note", animate: false);
-            }
-
-            TitleText.Text = string.IsNullOrWhiteSpace(archived.Title)
-                ? "Restored chat"
-                : archived.Title;
-            UpdateChrome();
-        }
-        finally
-        {
-            _suppressPersist = false;
-        }
-
         Persist();
     }
 
@@ -1007,7 +748,6 @@ public partial class ChatPanel : UserControl
         _store.Clear(_boundFilePath!);
         _history.Clear();
         MessagesPanel.Children.Clear();
-        _thinkingBubble = null;
         ClearAssets(animate: false);
         TitleText.Text = "Notes & chat";
         ShowWelcome();

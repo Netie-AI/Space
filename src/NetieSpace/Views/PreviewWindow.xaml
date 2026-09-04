@@ -152,7 +152,7 @@
                         <Button x:Name="SetupHelpButton" Content="&#xE713;"
                                 Style="{StaticResource IconGhostButton}" Margin="0,0,8,0"
                                 Click="SetupHelpButton_Click"
-                                ToolTip="Settings — Netie plan · BYO keys · vault · FreeRoute tips"/>
+                                ToolTip="Settings — Netie plan · BYO keys · vault · OpenFree tips"/>
                         <StackPanel x:Name="ZoomStrip" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,8,0">
                             <Button x:Name="ZoomOutButton" Content="−" Style="{StaticResource GhostButton}"
                                     Margin="0,0,4,0" Padding="10,4" Click="ZoomOutButton_Click"/>
@@ -308,26 +308,6 @@
                                                    Foreground="{StaticResource TextBrush}" FontSize="13"/>
                                     </DockPanel>
                                 </Button>
-
-                                <Border Height="1" Background="#1FFFFFFF" Margin="10,7"/>
-
-                                <TextBlock x:Name="ShareExportAsLabel" Text="Export as…"
-                                           Foreground="{StaticResource MutedBrush}" FontSize="10.5"
-                                           FontWeight="SemiBold" Margin="12,0,0,4"/>
-
-                                <Button x:Name="ShareExportAsRow" Style="{StaticResource ShareRowButton}" Click="ShareExportAs_Click">
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="⇩" FontSize="14" FontWeight="Bold" Foreground="#D8FFF8"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="Pick format &amp; save…" Foreground="{StaticResource TextBrush}" FontSize="13"/>
-                                            <TextBlock x:Name="ShareExportAsHint" Text="PDF, Word, Excel, HTML…"
-                                                       Foreground="{StaticResource MutedBrush}" FontSize="10.5"/>
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Button>
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -354,11 +334,11 @@
                                 <Button x:Name="OpenExternallyButton" Content="Open externally" Visibility="Collapsed"
                                         Style="{StaticResource GhostButton}" Margin="0,0,8,0" Padding="10,4"
                                         Click="OpenExternallyButton_Click"/>
-                                <TextBlock x:Name="StatusText" VerticalAlignment="Center"
+                                <TextBlock x:Name="StatusText" Visibility="Collapsed"
                                            Foreground="{StaticResource Accent2Brush}" FontSize="11.5" FontWeight="Medium"/>
                                 <TextBlock x:Name="ConvertStatusText" Margin="14,0,0,0" VerticalAlignment="Center"
                                            Foreground="#E8ECF4" FontSize="12.5" FontWeight="SemiBold"
-                                           TextTrimming="CharacterEllipsis" MaxWidth="330"/>
+                                           TextTrimming="CharacterEllipsis" MaxWidth="520"/>
                             </StackPanel>
                         </Border>
 
@@ -437,17 +417,8 @@
                                                 <Separator/>
                                                 <MenuItem Header="Compress…" IsEnabled="False"
                                                           ToolTip="Coming soon — not a fake rewrite"/>
-                                                <MenuItem Header="Export as…" Click="PdfExportAsMenu_Click"
-                                                          ToolTip="Pick another format via the Share export picker"/>
-                                                <Separator/>
-                                                <MenuItem Header="Watermark…" Click="PdfWatermark_Click"
-                                                          ToolTip="Stamp text across pages (pymupdf)"/>
-                                                <MenuItem Header="Protect…" Click="PdfProtect_Click"
-                                                          ToolTip="AES-256 password lock"/>
-                                                <MenuItem Header="Unlock…" Click="PdfUnlock_Click"
-                                                          ToolTip="Remove password (needs the password)"/>
-                                                <MenuItem Header="Scan &amp; OCR…" Click="PdfOcr_Click"
-                                                          ToolTip="Make a scanned PDF searchable (needs Tesseract)"/>
+                                                <MenuItem Header="Export…" IsEnabled="False"/>
+                                                <MenuItem Header="Protect…" IsEnabled="False"/>
                                             </ContextMenu>
                                         </Button.ContextMenu>
                                     </Button>

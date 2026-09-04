@@ -87,11 +87,11 @@ try {
 $common = @('-InstallDir', $DotNetRoot, '-Channel', '8.0', '-Quality', 'ga', '-Architecture', 'x64')
 
 switch ($Install) {
-    'sdk'      { & $InstallScript @common -InstallType 'sdk' }
+    'sdk'      { & $InstallScript @common }
     'runtime'  { & $InstallScript @common -Runtime 'dotnet' }
     'desktop'  { & $InstallScript @common -Runtime 'windowsdesktop' }
     'all'      {
-        if (-not $hasSdk)     { & $InstallScript @common -InstallType 'sdk' }
+        if (-not $hasSdk)     { & $InstallScript @common }
         if (-not $hasCore)    { & $InstallScript @common -Runtime 'dotnet' }
         if (-not $hasDesktop) { & $InstallScript @common -Runtime 'windowsdesktop' }
     }

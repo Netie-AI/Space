@@ -128,7 +128,10 @@ public sealed class LocalEmbeddingBrain
             catch { /* rebuild */ }
         }
 
-        var emb = RustEmbedBridge.TryEncode(text) ?? ManagedSparseEmbed.Encode(text, dims: 256);
+        // In-process C# hash. Do not spawn netie-embed.exe: process start is 50-200ms
+        // for work that is <1ms here. A future in-process Rust cdylib needs a measured
+        // win plus a DR; the CLI sidecar is not that win.
+        var emb = ManagedSparseEmbed.Encode(text, dims: 256);
         emb.Fingerprint = fingerprint;
         emb.FileName = content.FileName;
         emb.Kind = content.Kind.ToString();

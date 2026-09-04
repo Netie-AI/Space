@@ -85,11 +85,11 @@ public sealed class AiSettings
     public string ApiKey { get; set; } = string.Empty;
     public string BaseUrl { get; set; } = "https://api.groq.com/openai/v1";
     /// <summary>Default chat model (Groq free-tier safe).</summary>
-    public string Model { get; set; } = "llama-3.1-8b-instant";
+    public string Model { get; set; } = "openai/gpt-oss-20b";
     /// <summary>Vision-capable model (llama-3.2-90b-vision-preview is decommissioned).</summary>
     public string VisionModel { get; set; } = "meta-llama/llama-4-scout-17b-16e-instruct";
     /// <summary>Preferred for summaries / huge docs (lower TPM pressure).</summary>
-    public string SummaryModel { get; set; } = "llama-3.1-8b-instant";
+    public string SummaryModel { get; set; } = "openai/gpt-oss-20b";
     public int MaxTokens { get; set; } = 1024;
     public string SummaryPrompt { get; set; } = string.Empty;
     public List<AiProviderSettings> Fallbacks { get; set; } = [];

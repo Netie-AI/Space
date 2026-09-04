@@ -22,6 +22,7 @@ public static class ShellInfoPreview
         long size = 0;
         string typeLabel;
         string extra = "";
+        string folderDigest = "";
 
         if (isDir)
         {
@@ -29,42 +30,8 @@ public static class ShellInfoPreview
             created = di.CreationTime;
             modified = di.LastWriteTime;
             typeLabel = "Folder";
-            try
-            {
-                var entries = di.EnumerateFileSystemInfos()
-                    .OrderByDescending(e => e is DirectoryInfo)
-                    .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-                    .Take(400)
-                    .ToList();
-                var files = entries.Count(e => e is FileInfo);
-                var dirs = entries.Count(e => e is DirectoryInfo);
-                long shallow = 0;
-                foreach (var f in entries.OfType<FileInfo>().Take(200))
-                    shallow += f.Length;
-                extra = $"Items (shallow): {files} files, {dirs} folders<br/>Approx. size (first 200 files): {FormatSize(shallow)}";
-                size = shallow;
-
-                var list = new StringBuilder();
-                list.Append("<div class='folder-list'><div class='folder-hint'>Double-click or press Enter on a row to preview · Space backs out</div>");
-                foreach (var e in entries)
-                {
-                    var isSubDir = e is DirectoryInfo;
-                    var childSize = e is FileInfo fi ? FormatSize(fi.Length) : "Folder";
-                    var full = System.Net.WebUtility.HtmlEncode(e.FullName.Replace('\\', '/'));
-                    var label = System.Net.WebUtility.HtmlEncode(e.Name);
-                    list.Append(
-                        $"<button type='button' class='folder-item' data-path=\"{full}\">" +
-                        $"<span class='folder-ico'>{(isSubDir ? "📁" : "📄")}</span>" +
-                        $"<span class='folder-name'>{label}</span>" +
-                        $"<span class='folder-meta'>{childSize}</span></button>");
-                }
-                list.Append("</div>");
-                extra += list.ToString();
-            }
-            catch (Exception ex)
-            {
-                extra = System.Net.WebUtility.HtmlEncode(ex.Message);
-            }
+            extra = BuildFolderInsideHtml(di, out size, out var digest);
+            folderDigest = digest;
         }
         else
         {
@@ -87,8 +54,6 @@ public static class ShellInfoPreview
                         bits.Add("Product: " + System.Net.WebUtility.HtmlEncode(vi.ProductName));
                     if (!string.IsNullOrWhiteSpace(vi.FileVersion))
                         bits.Add("Version: " + System.Net.WebUtility.HtmlEncode(vi.FileVersion));
-                    if (!string.IsNullOrWhiteSpace(vi.CompanyName))
-                        bits.Add("Company: " + System.Net.WebUtility.HtmlEncode(vi.CompanyName));
                     extra = string.Join("<br/>", bits);
                 }
                 catch
@@ -110,9 +75,9 @@ public static class ShellInfoPreview
               <p class="muted">{System.Net.WebUtility.HtmlEncode(typeLabel)}</p>
               <dl>
                 <dt>Location</dt><dd>{System.Net.WebUtility.HtmlEncode(path)}</dd>
-                <dt>Created</dt><dd>{created:yyyy-MM-dd HH:mm}</dd>
+                {(isDir ? "" : $"<dt>Created</dt><dd>{created:yyyy-MM-dd HH:mm}</dd>")}
                 <dt>Modified</dt><dd>{modified:yyyy-MM-dd HH:mm}</dd>
-                <dt>Size</dt><dd>{(isDir ? "—" : FormatSize(size))}</dd>
+                <dt>Size</dt><dd>{(isDir ? FormatSize(size) + " (visible files)" : FormatSize(size))}</dd>
               </dl>
               {(string.IsNullOrWhiteSpace(extra) ? "" : $"<div class='extra'>{extra}</div>")}
             </div>
@@ -138,6 +103,9 @@ public static class ShellInfoPreview
               dd{margin:4px 0 0;word-break:break-all}
               .extra{margin-top:20px;text-align:left;color:#c5cad6;font-size:13px;
                 padding:14px 18px;border-radius:12px;background:rgba(255,255,255,.03)}
+              .inside-sum{margin-top:16px;text-align:left;padding:12px 14px;border-radius:12px;
+                background:rgba(94,196,184,.10);border:1px solid rgba(94,196,184,.22);font-size:13px}
+              .inside-types{margin-top:6px;color:#8a93a6;font-size:12px}
               .folder-list{margin-top:16px;max-height:42vh;overflow:auto;text-align:left;
                 border-radius:12px;border:1px solid rgba(255,255,255,.1);padding:6px}
               .folder-hint{font-size:11px;color:#8a93a6;padding:6px 8px 10px}
@@ -175,10 +143,110 @@ public static class ShellInfoPreview
             FileName = name,
             Kind = PreviewKind.ShellInfo,
             FileSizeBytes = size,
-            RawText = $"{name}\n{typeLabel}\n{path}",
+            RawText = isDir && !string.IsNullOrWhiteSpace(folderDigest)
+                ? folderDigest
+                : $"{name}\n{typeLabel}\n{path}",
             RenderedHtml = html
         };
     }
+
+    private static string BuildFolderInsideHtml(DirectoryInfo di, out long size, out string digest)
+    {
+        size = 0;
+        digest = $"# Folder {di.Name}\n";
+        try
+        {
+            var shown = new List<FileSystemInfo>(400);
+            var extCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var fileCount = 0;
+            var dirCount = 0;
+            var scanned = 0;
+            const int scanCap = 4000;
+
+            foreach (var e in di.EnumerateFileSystemInfos())
+            {
+                scanned++;
+                if (e is DirectoryInfo)
+                    dirCount++;
+                else
+                {
+                    fileCount++;
+                    var ext = e.Extension;
+                    if (string.IsNullOrEmpty(ext))
+                        ext = "(no ext)";
+                    extCounts[ext] = extCounts.GetValueOrDefault(ext) + 1;
+                    if (e is FileInfo fi && fileCount <= 200)
+                        size += fi.Length;
+                }
+
+                if (shown.Count < 400)
+                    shown.Add(e);
+                if (scanned >= scanCap)
+                    break;
+            }
+
+            shown = shown
+                .OrderByDescending(e => e is DirectoryInfo)
+                .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var types = string.Join(" · ", extCounts
+                .OrderByDescending(kv => kv.Value)
+                .Take(8)
+                .Select(kv => $"{kv.Key} {kv.Value}"));
+            var more = scanned >= scanCap ? "+" : "";
+            var stats = $"{fileCount}{more} files, {dirCount} folders";
+            digest += $"{stats}\n";
+            if (types.Length > 0)
+                digest += $"## Types\n{types}\n";
+            digest += "## Inside\n";
+            foreach (var e in shown.Take(24))
+                digest += $"- {e.Name}{(e is DirectoryInfo ? "/" : "")}\n";
+
+            var readme = shown.OfType<FileInfo>().FirstOrDefault(f =>
+                f.Name.Equals("README.md", StringComparison.OrdinalIgnoreCase) ||
+                f.Name.Equals("README.txt", StringComparison.OrdinalIgnoreCase) ||
+                f.Name.Equals("README", StringComparison.OrdinalIgnoreCase));
+            if (readme is not null && readme.Length < 80_000)
+            {
+                try
+                {
+                    var excerpt = IoFile.ReadAllText(readme.FullName);
+                    if (excerpt.Length > 700)
+                        excerpt = excerpt[..700] + "…";
+                    digest += $"## {readme.Name}\n{excerpt}\n";
+                }
+                catch { /* ignore locked readme */ }
+            }
+
+            var html = new StringBuilder();
+            html.Append($"<div class='inside-sum'><strong>Inside</strong> — {System.Net.WebUtility.HtmlEncode(stats)}");
+            if (types.Length > 0)
+                html.Append($"<div class='inside-types'>{System.Net.WebUtility.HtmlEncode(types)}</div>");
+            html.Append("</div>");
+            html.Append("<div class='folder-list'><div class='folder-hint'>Double-click or press Enter on a row to preview · Space backs out</div>");
+            foreach (var e in shown)
+            {
+                var isSubDir = e is DirectoryInfo;
+                var childSize = e is FileInfo fi ? FormatSize(fi.Length) : "Folder";
+                var full = System.Net.WebUtility.HtmlEncode(e.FullName.Replace('\\', '/'));
+                var label = System.Net.WebUtility.HtmlEncode(e.Name);
+                html.Append(
+                    $"<button type='button' class='folder-item' data-path=\"{full}\">" +
+                    $"<span class='folder-ico'>{(isSubDir ? "📁" : "📄")}</span>" +
+                    $"<span class='folder-name'>{label}</span>" +
+                    $"<span class='folder-meta'>{childSize}</span></button>");
+            }
+            html.Append("</div>");
+            return html.ToString();
+        }
+        catch (Exception ex)
+        {
+            digest += ex.Message;
+            return System.Net.WebUtility.HtmlEncode(ex.Message);
+        }
+    }
+
 
     private static string? TryIconDataUri(string path)
     {
