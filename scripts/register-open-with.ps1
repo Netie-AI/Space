@@ -82,6 +82,15 @@ $lnk.IconLocation = $icon
 $lnk.Description = 'Netie Space — preview and edit files'
 $lnk.Save()
 
+# Netie PDF / Netie Image / Netie Video in Start (each with its own AppUserModelID).
+# The exe writes these itself: a .lnk needs System.AppUserModel.ID, which WScript.Shell cannot set.
+$apps = & $ExePath --register-apps 2>&1
+if ($LASTEXITCODE -eq 0) {
+    Write-Host "[OK] Start Menu: Netie PDF, Netie Image, Netie Video" -ForegroundColor Green
+} else {
+    Write-Host "[WARN] App shortcuts not registered: $apps" -ForegroundColor Yellow
+}
+
 Write-Host "[OK] Open with Netie Space (additive, HKCU). Defaults for Word/Excel/PDF were not changed." -ForegroundColor Green
 Write-Host "     $ExePath" -ForegroundColor Gray
 Write-Host "     Start Menu: $lnkPath" -ForegroundColor Gray

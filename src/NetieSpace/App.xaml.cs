@@ -774,6 +774,15 @@ public partial class App : Application
     {
         var menu = new ContextMenu();
 
+        foreach (var brand in Apps.Shell.AppBrand.All)
+        {
+            var item = new MenuItem { Header = brand.Name };
+            var target = brand.App;
+            item.Click += (_, _) => Apps.Shell.AppHost.LaunchApp(target);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+
         var showHud = new MenuItem { Header = "Show tip" };
         showHud.Click += (_, _) => ShowStartupHudIfNeeded(force: true);
         menu.Items.Add(showHud);
