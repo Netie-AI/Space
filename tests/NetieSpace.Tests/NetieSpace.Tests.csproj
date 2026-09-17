@@ -31,6 +31,9 @@
     <Compile Include="..\..\src\NetieSpace\GlobalUsings.cs" Link="Linked\GlobalUsings.cs" />
     <!-- App family tool contract: linked like the rest, never ProjectReference (see note above). -->
     <Compile Include="..\..\src\NetieSpace\Apps\Tools\**\*.cs" LinkBase="Linked\Apps\Tools" />
+    <Compile Include="..\..\src\NetieSpace\Apps\Pdf\**\*.cs" LinkBase="Linked\Apps\Pdf" />
+    <Compile Include="..\..\src\NetieSpace\Apps\Image\**\*.cs" LinkBase="Linked\Apps\Image" />
+    <Compile Include="..\..\src\NetieSpace\Apps\Video\**\*.cs" LinkBase="Linked\Apps\Video" />
     <Compile Include="..\..\src\NetieSpace\Services\VideoEditSession.cs" Link="Linked\VideoEditSession.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\Timeline\TimelineProject.cs" Link="Linked\TimelineProject.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\CortexWasmPolicy.cs" Link="Linked\CortexWasmPolicy.cs" />

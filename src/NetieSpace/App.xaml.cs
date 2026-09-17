@@ -49,6 +49,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Netie PDF / Image / Video (and the headless tool CLI) are their own processes.
+        // They must branch before the Quick Look single-instance mutex, or a second launch
+        // would forward its file to the tray app and exit.
+        if (Apps.Shell.AppHost.TryRun(this, e.Args))
+            return;
+
         _mutex = new Mutex(true, MutexName, out var isNew);
         _ownsMutex = isNew;
         var headlessStamp = e.Args.Any(a => string.Equals(a, "--stamp-test", StringComparison.OrdinalIgnoreCase));
