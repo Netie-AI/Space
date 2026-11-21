@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-11-21
+
+- S50 wave 6 lane W6-3 image flow (founder: "Scale all ... improve ui ux and real use case"; shop owner drops 20 photos, crops square, resizes to 1080, watermarks bottom-right, compresses under 300 KB). Image tool pages draw the picture instead of asking for numbers (`Apps/Shell/Panels/Image/`, `Apps/Image/ImageFlow.cs`): live before/after with the real output size and KB for resize, compress, rotate and convert (preview redrawn from a reduced copy 120 ms after the last change, the KB figure is the tool run in memory so it equals the file a run writes); a draggable crop box with Free / 1:1 / 4:5 / 16:9 and the numbers kept in an "Exact numbers" fold-out (one box drawn on the first photo gives every photo the same shape: `box=cx,cy,zoom`); watermark preview with a click-to-place 3 x 3 pad; a thumbnail strip with a run state per photo (done, or failed with its reason); presets Instagram square 1080 / Web 1600 (under 300 KB in compress) / Email small. Engine: `ImageOps` is the one code path for the runners and the preview; new options `fit=cover` (resize), `target_kb` (compress: quality or palette stepped down, never resized, fails loudly when it cannot fit), `aspect` and `box` (crop). Five hook lines in `ToolPageView` (named in the source). Exact-run checks in `scripts/checks.d/image-flow.ps1`.
+
 ## 2026-11-20
 
 - Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404); per-tool cancel clips for `vid-reverse`; WebView2 block counter sees external subresources again (drop host-resolver NOTFOUND).
