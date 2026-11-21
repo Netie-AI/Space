@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-11-21
+
+- S50 wave 6 PDF flow (founder: "Scale all ... improve ui ux and real use case"; lane W6-2, branch `claude/w6-pdf-flow`). Merge, Organize, Remove pages, Rotate and Sign are now visual panels on the tool page (`Apps/Shell/Panels/Pdf/`). Merge: a strip of file cards (first-page picture, page-count badge, drag to reorder, Ctrl+Left/Right, drop from Explorer). Organize / Remove / Rotate: a grid of real page pictures with click, Shift and Ctrl selection, rotate, delete, insert blank, undo, drag to reorder, and a "Blank?" badge read from the pixels (a hint only: it never deletes). Sign: click on a page preview; the click is the new `at` option of `pdf-sign-self` (centre of the mark as percent of the page, overrides `position`). The result card gains Preview (peek viewer). Rotate writes through the `pdf-organize` plan (per-page turns), so its output is named `_organized`. Page plan, selection, blank detection and placement are pure code under `Apps/Pdf/` with xunit (`PdfFlowTests.cs`); `--snapshot --view TOOL --files a|b --state "select=2;rotate=90"` renders a panel headless and prints a `PANEL ...` line that `scripts/checks.d/pdf-flow.ps1` asserts. Drag and drop and the Preview launch are unverified by a person.
+
 ## 2026-11-20
 
 - Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404); per-tool cancel clips for `vid-reverse`; WebView2 block counter sees external subresources again (drop host-resolver NOTFOUND).
