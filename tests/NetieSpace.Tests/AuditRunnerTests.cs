@@ -122,12 +122,15 @@ public class AuditRunnerTests
     public async Task Cancelling_a_video_run_returns_within_two_seconds_and_leaves_nothing()
     {
         var dir = NewDir();
-        var clip = MakeVideo(dir, "long.mp4", seconds: 55, size: "640x360", rate: 30);
-        foreach (var (id, opts) in new[]
+        // Each tool gets its own clip: reverse is capped at 60 s and ~1.5 GB in memory; convert and speed need 1080p length.
+        foreach (var (id, opts, clip) in new[]
         {
-            ("vid-convert", new[] { ("format", "webm") }),
-            ("vid-reverse", Array.Empty<(string, string)>()),
-            ("vid-speed", new[] { ("speed", "400") }),
+            ("vid-convert", new[] { ("format", "webm") },
+                MakeVideo(dir, "convert.mp4", seconds: 60, size: "1920x1080", rate: 30, crf: 8)),
+            ("vid-reverse", Array.Empty<(string, string)>(),
+                MakeVideo(dir, "reverse.mp4", seconds: 60, size: "960x540", rate: 30, crf: 8)),
+            ("vid-speed", new[] { ("speed", "400") },
+                MakeVideo(dir, "speed.mp4", seconds: 60, size: "1920x1080", rate: 30, crf: 8)),
         })
         {
             var o = ToolTestSupport.NewTempDir();

@@ -156,11 +156,11 @@ internal static class WebView2Host
                     + Marshal.GetLastWin32Error() + ")");
             NativeMethods.ShowWindow(hwnd, NativeMethods.SwShowNoActivate);
 
-            // Nothing may leave this PC: names do not resolve and the proxy is a dead port. The request
-            // filter below is what counts the refusals.
+            // Nothing may leave this PC. The WebResourceRequested filter below blocks every non-file URL and
+            // counts refusals; host-resolver NOTFOUND bypassed that hook on newer WebView2 builds.
             var options = new CoreWebView2EnvironmentOptions
             {
-                AdditionalBrowserArguments = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --proxy-server=127.0.0.1:1 --disable-features=CalculateNativeWinOcclusion",
+                AdditionalBrowserArguments = "--proxy-server=127.0.0.1:1 --disable-features=CalculateNativeWinOcclusion",
             };
             CoreWebView2Environment env;
             try

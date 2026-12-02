@@ -129,7 +129,8 @@ public class VideoTool2OverlayTests
     public async Task Add_text_reports_progress_and_stops_on_cancel_without_leftovers()
     {
         var dir = NewDir();
-        var input = MakeFlat(dir, "slow.mp4", seconds: 6, size: "1280x720", rate: 30, audio: false);
+        // 1080p testsrc so ffmpeg reports mid-encode progress before done on veryfast presets (FFmpeg 9.x on CI).
+        var input = MakeLavfi(dir, "slow.mp4", "testsrc=size=1920x1080", seconds: 60, rate: 30);
         var progress = new ListProgress();
         var tool = Registry.Find("vid-add-text")!;
         var req = new ToolRequest(new[] { input }, Out(dir), new Dictionary<string, string> { ["text"] = "progress" });
