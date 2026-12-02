@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-02
+
+- Photo editor (`img-photo-editor`) and repair (`img-repair`) on the W6 image flow. Filters, brightness, contrast, saturation, warmth, sharpen, vignette, quarter-turn rotate, flip and an optional caption run on ImageSharp 1.0.4 pixel spans (Apache-2.0); the tool page shows a debounced before/after as the sliders change. Repair strips trailing bytes after a JPEG EOI or a PNG IEND, pads a missing EOI, and re-encodes a clean PNG or JPEG; random or empty bytes are refused and nothing is written. TIFF and WebP inputs to the image tools are decoded with Windows WIC (a missing WebP codec is named). ImageSharp 3.x is not used.
+
 ## 2026-11-21
 
 - S50 wave 6 lane W6-3 image flow (founder: "Scale all ... improve ui ux and real use case"; shop owner drops 20 photos, crops square, resizes to 1080, watermarks bottom-right, compresses under 300 KB). Image tool pages draw the picture instead of asking for numbers (`Apps/Shell/Panels/Image/`, `Apps/Image/ImageFlow.cs`): live before/after with the real output size and KB for resize, compress, rotate and convert (preview redrawn from a reduced copy 120 ms after the last change, the KB figure is the tool run in memory so it equals the file a run writes); a draggable crop box with Free / 1:1 / 4:5 / 16:9 and the numbers kept in an "Exact numbers" fold-out (one box drawn on the first photo gives every photo the same shape: `box=cx,cy,zoom`); watermark preview with a click-to-place 3 x 3 pad; a thumbnail strip with a run state per photo (done, or failed with its reason); presets Instagram square 1080 / Web 1600 (under 300 KB in compress) / Email small. Engine: `ImageOps` is the one code path for the runners and the preview; new options `fit=cover` (resize), `target_kb` (compress: quality or palette stepped down, never resized, fails loudly when it cannot fit), `aspect` and `box` (crop). Five hook lines in `ToolPageView` (named in the source). Exact-run checks in `scripts/checks.d/image-flow.ps1`.

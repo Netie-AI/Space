@@ -424,7 +424,7 @@ public class ImageFlowTests
     {
         Assert.Equal(FlowStage.Crop, ImageFlow.StageOf("img-crop"));
         Assert.Equal(FlowStage.Watermark, ImageFlow.StageOf("img-watermark"));
-        foreach (var id in new[] { "img-resize", "img-rotate", "img-compress", "img-convert-any", "img-to-jpg", "img-from-jpg" })
+        foreach (var id in new[] { "img-resize", "img-rotate", "img-compress", "img-convert-any", "img-to-jpg", "img-from-jpg", "img-photo-editor" })
             Assert.Equal(FlowStage.BeforeAfter, ImageFlow.StageOf(id));
         foreach (var id in new[] { "img-dpi", "img-meme", "img-blur-face", "pdf-merge" })
             Assert.False(ImageFlow.Supports(id));

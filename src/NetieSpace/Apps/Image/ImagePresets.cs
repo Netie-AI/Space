@@ -29,6 +29,10 @@ public static class ImagePresets
             D(("level", "low"), ("target_kb", "300"))),
         new ImagePreset("email-small", "Email small", "img-compress",
             D(("level", "recommended"), ("target_kb", "150"))),
+
+        new ImagePreset("vivid", "Vivid", "img-photo-editor", D(("filter", "vivid"))),
+        new ImagePreset("black-and-white", "Black and white", "img-photo-editor", D(("filter", "bw"))),
+        new ImagePreset("document", "Document", "img-photo-editor", D(("filter", "doc-clear"))),
     };
 
     public static IReadOnlyList<ImagePreset> Every => Table;

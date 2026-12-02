@@ -167,12 +167,12 @@ public class ImageToolTests
     public async Task Unsupported_format_says_not_built_and_names_the_file()
     {
         var dir = Dir();
-        var tif = IoPath.Combine(dir, "scan.tif");
-        IoFile.WriteAllBytes(tif, new byte[] { 0x49, 0x49, 0x2A, 0x00, 1, 2, 3, 4 });
-        var r = await Run("img-resize", new[] { tif }, Dir(), ("width", "10"));
+        var svg = IoPath.Combine(dir, "scan.svg");
+        IoFile.WriteAllBytes(svg, new byte[] { 0x3C, 0x73, 0x76, 0x67, 0x3E });
+        var r = await Run("img-resize", new[] { svg }, Dir(), ("width", "10"));
         Assert.False(r.Ok);
         Assert.Contains("not built in this version", r.Error);
-        Assert.Contains("scan.tif", r.Error);
+        Assert.Contains("scan.svg", r.Error);
     }
 
     [Fact]

@@ -406,4 +406,8 @@ public static class ImageOps
         var target = ImageIo.KindFromName(ImageIo.StrOpt(o, "format", "png"));
         return ConvertFile(input, target, "-" + target.ToString().ToLowerInvariant(), false, true);
     }
+
+    /// <summary>The photo editor, so the page and the runner share one function.</summary>
+    public static OutFile PhotoEditFile(string input, IReadOnlyDictionary<string, string> o) =>
+        ImagePhotoEditor.EditFile(input, o);
 }

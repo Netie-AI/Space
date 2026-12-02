@@ -27,6 +27,7 @@
 7. **Tools** -- 91 catalog rows, **68 available on the Windows runner** (floor enforced in
    `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-repair, pdf-sign-self,
    pdf-redact, pdf-from-html, img-html-to-image, vid-meme, vid-stop-motion, vid-screen-record.
+   This branch adds img-photo-editor (ImageSharp 1.0.4) and img-repair (WIC), and WIC decode for tif/webp.
    `--doctor [--json]` gives every engine a definite state (13 of 31 present on the runner).
 8. **Apps** -- Netie PDF / Image / Video / MD (`--app md`, local pictures only, print to PDF).
    Four Start Menu shortcuts; every icon checked before any shortcut is written.

@@ -11,7 +11,7 @@ namespace NetieSpace.Apps.Shell.ImagePanels;
 
 /// <summary>
 /// The picture side of an image tool page: the dropped photo with what the tool will make of it drawn live beside it
-/// (resize, compress, rotate, convert), a draggable crop box, or the watermark with a click-to-place pad; quick-setting
+/// (resize, compress, rotate, convert, photo editor), a draggable crop box, or the watermark with a click-to-place pad; quick-setting
 /// chips; a thumbnail strip with a run state per photo. Options stay in the page's own controls (this reads and writes
 /// them), so a run does exactly what the picture shows. All the computing is in <see cref="ImageFlow"/> and
 /// <see cref="FlowSource"/>; this class only arranges it and keeps stale results from landing.

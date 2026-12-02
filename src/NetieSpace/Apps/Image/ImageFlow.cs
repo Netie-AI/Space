@@ -29,7 +29,8 @@ public static class ImageFlow
     {
         "img-crop" => FlowStage.Crop,
         "img-watermark" => FlowStage.Watermark,
-        "img-resize" or "img-rotate" or "img-compress" or "img-convert-any" or "img-to-jpg" or "img-from-jpg" => FlowStage.BeforeAfter,
+        "img-resize" or "img-rotate" or "img-compress" or "img-convert-any" or "img-to-jpg" or "img-from-jpg"
+            or "img-photo-editor" => FlowStage.BeforeAfter,
         _ => FlowStage.None,
     };
 
@@ -67,6 +68,7 @@ public static class ImageFlow
         "img-convert-any" => ImageOps.ConvertAnyFile(path, options),
         "img-to-jpg" => ImageOps.ToJpgFile(path, "-jpg", options, false),
         "img-from-jpg" => ImageOps.FromJpgFile(path, options),
+        "img-photo-editor" => ImageOps.PhotoEditFile(path, options),
         _ => throw new NotSupportedException("no preview for " + toolId),
     };
 
@@ -206,6 +208,12 @@ public sealed class FlowSource : IDisposable
                     throw new NotSupportedException("bmp has no compression to apply; convert it to png or jpg first");
                 var spec = measured ?? ImageOps.BaseCompressSpec(Kind, ImageIo.StrOpt(o, "level", "recommended"));
                 return new FlowFrame(Roundtrip(work, spec), Width, Height);
+            }
+            case "img-photo-editor":
+            {
+                ImagePhotoEditor.Apply(work, o);
+                var (pw, ph) = ImagePhotoEditor.OutputSize(Width, Height, o);
+                return new FlowFrame(ImageFlow.ToPng(work), pw, ph);
             }
             case "img-to-jpg":
             case "img-convert-any":
