@@ -20,6 +20,7 @@ public partial class AppWindow : Window
         _identity = identity;
         AppAccents.Apply(identity);
         InitializeComponent();
+        NetieSpace.Helpers.NetieThemeWpf.ApplyTitleBar(this);
         Title = identity.DisplayName;
         ApplyIcon();
         // Before the window is shown, so a taskbar pin relaunches this app and not Netie Space.

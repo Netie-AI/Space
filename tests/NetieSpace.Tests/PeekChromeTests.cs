@@ -68,16 +68,18 @@ public class PeekChromeTests
     }
 
     [Fact]
-    public void Zoom_controls_sit_in_the_content_toolbar_not_the_header()
+    public void Zoom_controls_sit_in_the_title_row_and_the_toolbar_row_is_empty()
     {
+        // 2026-12-01 (founder: "the top panel too thick"): zoom moved into the one title row, so the second
+        // toolbar row under it takes no height. It was "zoom on the right of a content toolbar" (S50 wave 5).
         var doc = PreviewXaml();
         foreach (var name in new[] { "ZoomOutButton", "ZoomLabel", "ZoomInButton", "ZoomFitButton" })
         {
             var e = Named(doc, name);
-            Assert.True(Inside(e, "PeekToolbar"), name);
-            Assert.False(Inside(e, "PeekHeaderRow"), name);
+            Assert.True(Inside(e, "PeekHeaderRow"), name);
+            Assert.False(Inside(e, "PeekToolbar"), name);
         }
-        Assert.Equal("Right", Named(doc, "ZoomStrip").Attribute("HorizontalAlignment")?.Value);
+        Assert.Empty(Named(doc, "PeekToolbar").Elements());
     }
 
     [Fact]

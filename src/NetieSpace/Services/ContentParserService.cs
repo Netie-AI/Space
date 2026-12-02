@@ -318,19 +318,20 @@ public sealed class ContentParserService
         var fileUri = new Uri(picturePath ?? filePath).AbsoluteUri;
         var html = $$"""
             <!DOCTYPE html>
-            <html>
+            <html class="{{NetieTheme.HtmlClass}}">
             <head>
               <meta charset="utf-8"/>
               <title>{{Escape(fileName)}}</title>
               <style>
+                {{NetieTheme.Css}}
                 html, body {
                   margin: 0; height: 100%; overflow: hidden;
-                  background-color: #1a2030;
+                  background-color: var(--n-canvas);
                   background-image:
-                    linear-gradient(45deg, #252b3a 25%, transparent 25%),
-                    linear-gradient(-45deg, #252b3a 25%, transparent 25%),
-                    linear-gradient(45deg, transparent 75%, #252b3a 75%),
-                    linear-gradient(-45deg, transparent 75%, #252b3a 75%);
+                    linear-gradient(45deg, var(--n-hover) 25%, transparent 25%),
+                    linear-gradient(-45deg, var(--n-hover) 25%, transparent 25%),
+                    linear-gradient(45deg, transparent 75%, var(--n-hover) 75%),
+                    linear-gradient(-45deg, transparent 75%, var(--n-hover) 75%);
                   background-size: 20px 20px;
                   background-position: 0 0, 0 10px, 10px -10px, -10px 0;
                 }
@@ -456,6 +457,8 @@ public sealed class ContentParserService
     {
         var markdown = await File.ReadAllTextAsync(filePath, ct);
         var body = Markdown.ToHtml(markdown, _markdownPipeline);
+        // The page opens from the preview cache: local pictures must point at the files themselves.
+        body = NetieSpace.Apps.Md.MdPictures.PointAtFiles(body, IoPath.GetDirectoryName(filePath) ?? "");
         var html = WrapHtml($"<article class='markdown-body'>{body}</article>");
         return new PreviewContent
         {
@@ -582,17 +585,17 @@ public sealed class ContentParserService
         if (templatePath is null)
             return WrapCodeHtml(text, "json", fileName, truncated);
 
-        var cssPath = FindCodeViewerAsset("github-dark.min.css");
         var jsPath = FindCodeViewerAsset("highlight.min.js");
-        var cssHref = cssPath is not null ? new Uri(cssPath).AbsoluteUri : "";
         var jsSrc = jsPath is not null ? new Uri(jsPath).AbsoluteUri : "";
         var trunc = truncated
             ? "<div class=\"result\">Showing first 400000 characters</div>"
             : "";
-        var hlCss = string.IsNullOrEmpty(cssHref) ? "" : $"<link rel=\"stylesheet\" href=\"{cssHref}\"/>";
+        // The shared theme (light or dark) and its syntax colours, in place of a fixed highlight.js theme.
+        var hlCss = "<style>" + NetieTheme.Css + NetieTheme.CodeCss + "</style>";
         var hlJs = string.IsNullOrEmpty(jsSrc) ? "" : $"<script src=\"{jsSrc}\"></script>";
 
         var html = IoFile.ReadAllText(templatePath)
+            .Replace("__NETIE_THEME__", NetieTheme.HtmlClass, StringComparison.Ordinal)
             .Replace("__NETIE_KIND__", kind, StringComparison.Ordinal)
             .Replace("__NETIE_TITLE__", Escape(fileName), StringComparison.Ordinal)
             .Replace("__NETIE_NAME__", Escape(fileName), StringComparison.Ordinal)
@@ -605,9 +608,8 @@ public sealed class ContentParserService
 
     private static string WrapCodeHtml(string text, string language, string fileName, bool truncated)
     {
-        var cssPath = FindCodeViewerAsset("github-dark.min.css");
+        // Syntax colours come from NetieTheme.CodeCss (light and dark), not a fixed highlight.js theme.
         var jsPath = FindCodeViewerAsset("highlight.min.js");
-        var cssHref = cssPath is not null ? new Uri(cssPath).AbsoluteUri : "";
         var jsSrc = jsPath is not null ? new Uri(jsPath).AbsoluteUri : "";
         var note = truncated
             ? "<div class='truncate-note'>Preview truncated — open the file in your editor for the full source.</div>"
@@ -615,45 +617,45 @@ public sealed class ContentParserService
 
         return $$"""
             <!DOCTYPE html>
-            <html>
+            <html class="{{NetieTheme.HtmlClass}}">
             <head>
               <meta charset="utf-8"/>
               <title>{{Escape(fileName)}}</title>
-              {{(string.IsNullOrEmpty(cssHref) ? "" : $"<link rel=\"stylesheet\" href=\"{cssHref}\"/>")}}
               <style>
+                {{NetieTheme.Css}}
+                {{NetieTheme.CodeCss}}
                 html, body {
                   margin: 0; padding: 0;
-                  background: #10141c; color: #f2f4f8;
-                  font: 13px/1.55 "Cascadia Code", "SF Mono", Consolas, monospace;
+                  background: var(--n-paper); color: var(--n-ink);
+                  font: 13px/1.55 var(--n-font-code);
                 }
                 .chrome {
                   position: sticky; top: 0; z-index: 2;
                   display: flex; align-items: center; gap: 10px;
-                  padding: 10px 16px;
-                  background: rgba(16,20,28,0.92);
-                  border-bottom: 1px solid rgba(255,255,255,0.08);
-                  backdrop-filter: blur(10px);
-                  font: 11px/1 "Segoe UI", system-ui, sans-serif;
+                  padding: 8px 16px;
+                  background: var(--n-sidebar);
+                  border-bottom: 1px solid var(--n-line);
+                  font: 11px/1 var(--n-font);
                   letter-spacing: 0.04em;
                   text-transform: uppercase;
-                  color: #99a3b8;
+                  color: var(--n-muted);
                 }
                 .chip {
-                  background: rgba(94,235,216,0.12);
-                  color: #5eebd8;
-                  border: 1px solid rgba(94,235,216,0.28);
-                  border-radius: 6px;
+                  background: var(--n-tint);
+                  color: var(--n-primary);
+                  border: 1px solid var(--n-tint-strong);
+                  border-radius: var(--n-radius);
                   padding: 3px 8px;
                   font-weight: 600;
                 }
-                .name { color: #f2f4f8; text-transform: none; letter-spacing: 0; font-size: 12px; }
+                .name { color: var(--n-ink); text-transform: none; letter-spacing: 0; font-size: 12px; }
                 .truncate-note {
                   margin: 12px 16px 0;
                   padding: 8px 12px;
-                  border-radius: 8px;
-                  background: rgba(139,157,255,0.12);
-                  color: #c5ceff;
-                  font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
+                  border-radius: var(--n-radius-card);
+                  background: var(--n-tint);
+                  color: var(--n-ink);
+                  font: 12px/1.4 var(--n-font);
                 }
                 pre {
                   margin: 0; padding: 18px 16px 40px;
@@ -677,105 +679,67 @@ public sealed class ContentParserService
             </html>
             """;
     }
-    private static string WrapHtml(string body) => $$"""
+    /// <summary>
+    /// The peek page around rendered Markdown. A document may carry raw HTML, so the page allows only its
+    /// own script (one nonce per render): a script tag, an event handler or a javascript: link written in
+    /// the file never runs and cannot reach the host through chrome.webview.
+    /// </summary>
+    private static string WrapHtml(string body)
+    {
+        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        return WrapHtml(body, nonce);
+    }
+
+    private static string WrapHtml(string body, string nonce) => $$"""
         <!DOCTYPE html>
-        <html>
+        <html class="{{NetieTheme.HtmlClass}}">
         <head>
           <meta charset="utf-8"/>
+          <meta http-equiv="Content-Security-Policy" content="script-src 'nonce-{{nonce}}'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"/>
           <style>
-            :root {
-              color-scheme: dark;
-              --bg: #10141c;
-              --fg: #f2f4f8;
-              --muted: #99a3b8;
-              --accent: #8b9dff;
-              --accent2: #5eebd8;
-              --border: rgba(255,255,255,0.12);
-              --glass: rgba(255,255,255,0.06);
-            }
+            {{NetieTheme.Css}}
             * { box-sizing: border-box; }
             {{GlassScrollbarCss.StyleBlock}}
             html, body {
               margin: 0;
-              padding: 32px 36px 52px;
-              background: var(--bg);
-              color: var(--fg);
-              font: 15px/1.75 "Segoe UI Variable Text", "SF Pro Text", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+              background: var(--n-paper);
+              color: var(--n-ink);
+              font: 15px/1.65 var(--n-font);
               -webkit-font-smoothing: antialiased;
-              overflow-wrap: anywhere;
             }
-            ::selection { background: rgba(139, 157, 255, 0.38); }
-            h1,h2,h3 {
-              font-family: "Segoe UI Variable Display", "SF Pro Display", "Helvetica Neue", sans-serif;
-              color: #fff; margin-top: 1.5em; letter-spacing: -0.025em; font-weight: 600;
-            }
-            h1 { font-size: 1.9em; }
-            a { color: var(--accent); text-decoration: none; }
-            blockquote {
-              border-left: 2px solid var(--accent);
-              margin: 1.2em 0;
-              padding: 10px 18px;
-              background: var(--glass);
-              border-radius: 0 14px 14px 0;
-              color: var(--muted);
-              backdrop-filter: blur(12px);
-            }
-            pre, code {
-              font-family: "Cascadia Code", "SF Mono", Consolas, monospace;
-              font-size: 13px;
-            }
-            pre {
-              background: rgba(0,0,0,0.35);
-              border: 1px solid var(--border);
-              border-radius: 14px;
-              padding: 20px;
-              overflow-x: auto;
-              white-space: pre-wrap;
-            }
+            body { padding: 28px 36px 56px; }
+            ::selection { background: var(--n-selection); }
+            .markdown-body { max-width: 860px; margin: 0 auto; }
+            {{NetieTheme.ProseCss(".markdown-body")}}
             .convert-badge {
               display: inline-block;
-              background: linear-gradient(135deg, rgba(100,120,255,0.5), rgba(60,200,180,0.4));
-              border: 1px solid rgba(255,255,255,0.2);
-              color: #e8ecff;
+              background: var(--n-tint);
+              border: 1px solid var(--n-tint-strong);
+              color: var(--n-primary);
               font-size: 10.5px;
               font-weight: 600;
               letter-spacing: 0.06em;
               text-transform: uppercase;
-              padding: 6px 14px;
-              border-radius: 20px;
-              margin-bottom: 22px;
-              backdrop-filter: blur(8px);
+              padding: 5px 12px;
+              border-radius: 999px;
+              margin-bottom: 20px;
             }
-            .markdown-body img { max-width: 100%; border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
-            .markdown-body table {
-              border-collapse: collapse;
-              width: 100%;
-              margin: 1.2em 0;
-              background: var(--card);
-              border-radius: 10px;
-              overflow: hidden;
-            }
-            .markdown-body th, .markdown-body td {
-              border: 1px solid var(--border);
-              padding: 10px 14px;
-            }
-            .markdown-body th { background: #1a2030; color: var(--accent2); }
-            hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
             .md-toc {
-              position: sticky; top: 0; z-index: 5; margin: -8px 0 18px;
-              padding: 10px 12px; border-radius: 12px;
-              background: rgba(16,20,28,0.88); border: 1px solid rgba(255,255,255,0.1);
-              backdrop-filter: blur(12px); display: none; gap: 8px; flex-wrap: wrap;
+              position: sticky; top: 0; z-index: 5; max-width: 860px; margin: -8px auto 18px;
+              padding: 8px 10px; border-radius: var(--n-radius-card);
+              background: var(--n-sidebar); border: 1px solid var(--n-line-soft);
+              display: none; gap: 6px; flex-wrap: wrap;
             }
             .md-toc a {
-              color: var(--accent2); font-size: 12px; text-decoration: none;
-              padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.04);
+              color: var(--n-ink); font-size: 12px; text-decoration: none;
+              padding: 4px 8px; border-radius: var(--n-radius);
+              background: var(--n-paper); border: 1px solid var(--n-line-soft);
             }
-            .md-toc a:hover { background: rgba(94,196,184,0.18); }
+            .md-toc a:hover { background: var(--n-tint); border-color: var(--n-tint-strong); }
           </style>
         </head>
         <body>{{body}}
-        <script>
+        <script nonce="{{nonce}}">
         (function(){
           var article=document.querySelector('.markdown-body');
           if(!article) return;

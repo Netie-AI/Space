@@ -36,9 +36,14 @@
    (Space#3). Proven on CI with AirGPT absent; never run against a live AirGPT.
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
+   **Bundled Python (DR-0003, Lean, accepted):** `publish.ps1` puts python.org 3.14.10 + `requirements-ship.lock`
+   (23 pkgs, 104.5 MB) in `python\`; installed builds never use PATH python. Smoke 9/9 here; CI + clean machine unrun.
 12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
+13. **Peek key** -- tray: Space (default), Ctrl+Shift+Space or Off, and "Keep peek on top". Fires only with
+   Explorer/Desktop in front, no modifier, no text field; open editors keep Space/arrows. Hook on its own
+   thread; Explorer lookups off the UI thread (4 s limit); each open logs `Peek timing`.
 
 ## Next
 

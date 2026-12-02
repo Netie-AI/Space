@@ -47,8 +47,54 @@ internal static class WinPdfRender
         return (width, height);
     }
 
-    /// <summary>Renders one page onto white paper into a new stream positioned at 0.</summary>
+    // Windows renders DestinationWidth/Height in device-independent pixels: on a display scaled to 150% or
+    // 200% the bitmap comes out that much larger, even in a process that sees 96 dpi. The pixels-per-unit
+    // factor is learned from the first render and reused; 0 means not measured yet.
+    private static double _pixelsPerUnit;
+
+    /// <summary>
+    /// Renders one page onto white paper into a new stream positioned at 0, exactly
+    /// <paramref name="width"/> x <paramref name="height"/> pixels whatever the display scale.
+    /// </summary>
     public static async Task<InMemoryRandomAccessStream> RenderAsync(
+        PdfPage page, uint width, uint height, Guid encoderId, int pageNumber, string input, CancellationToken ct)
+    {
+        var known = Volatile.Read(ref _pixelsPerUnit);
+        var factor = known > 0 ? known : 1.0;
+        var stream = await RenderOnceAsync(page, Ask(width, factor), Ask(height, factor), encoderId, pageNumber, input, ct);
+        try
+        {
+            var (w, h) = await PixelsOfAsync(stream);
+            if (w == width && h == height)
+                return stream;
+
+            var measured = (double)w / Ask(width, factor);
+            Volatile.Write(ref _pixelsPerUnit, measured);
+            if (known <= 0 && Math.Abs(measured - 1.0) > 0.01)
+            {
+                // First render on a scaled display: render again at the corrected size.
+                stream.Dispose();
+                stream = await RenderOnceAsync(page, Ask(width, measured), Ask(height, measured), encoderId, pageNumber, input, ct);
+                (w, h) = await PixelsOfAsync(stream);
+                if (w == width && h == height)
+                    return stream;
+            }
+
+            // Rounding left it a pixel or two off: resample to the exact size asked for.
+            var exact = await ResampleAsync(stream, width, height, encoderId, ct);
+            stream.Dispose();
+            return exact;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    private static uint Ask(uint pixels, double factor) => (uint)Math.Max(1, Math.Round(pixels / factor));
+
+    private static async Task<InMemoryRandomAccessStream> RenderOnceAsync(
         PdfPage page, uint width, uint height, Guid encoderId, int pageNumber, string input, CancellationToken ct)
     {
         var options = new PdfPageRenderOptions
@@ -71,6 +117,45 @@ internal static class WinPdfRender
         catch
         {
             stream.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<(uint Width, uint Height)> PixelsOfAsync(InMemoryRandomAccessStream stream)
+    {
+        stream.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var size = (decoder.PixelWidth, decoder.PixelHeight);
+        stream.Seek(0);
+        return size;
+    }
+
+    private static async Task<InMemoryRandomAccessStream> ResampleAsync(
+        InMemoryRandomAccessStream source, uint width, uint height, Guid encoderId, CancellationToken ct)
+    {
+        source.Seek(0);
+        var decoder = await BitmapDecoder.CreateAsync(source).AsTask(ct);
+        var transform = new BitmapTransform
+        {
+            ScaledWidth = width,
+            ScaledHeight = height,
+            InterpolationMode = BitmapInterpolationMode.Fant,
+        };
+        var pixels = await decoder.GetPixelDataAsync(
+            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, transform,
+            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage).AsTask(ct);
+        var output = new InMemoryRandomAccessStream();
+        try
+        {
+            var encoder = await BitmapEncoder.CreateAsync(encoderId, output).AsTask(ct);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, width, height, 96, 96, pixels.DetachPixelData());
+            await encoder.FlushAsync().AsTask(ct);
+            output.Seek(0);
+            return output;
+        }
+        catch
+        {
+            output.Dispose();
             throw;
         }
     }
