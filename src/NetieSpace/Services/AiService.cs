@@ -15,12 +15,23 @@ public sealed class AiService
     private const int SummaryCharsNormal = 6500;
     private const int SummaryCharsHuge = 3500;
     private const int HugeDocChars = 12_000;
+    private const int ChatWaitBudgetSeconds = 120;
+    private const int LookupWaitBudgetSeconds = 30;
+    private const int SummaryWaitBudgetSeconds = 30;
+    private const int UpstreamBufferSeconds = 15;
 
     private readonly AiSettings _settings;
     private readonly SummaryCache _cache;
     private readonly ConversationMemoryCache _memory;
-    private readonly List<ProviderClient> _providers;
+    private ProviderClient[] _providers;
     private int _preferredIndex;
+    private readonly SemaphoreSlim _callGate = new(4, 4);
+
+    /// <summary>Test seam: return a handler for a provider name (e.g. openvault).</summary>
+    internal Func<string, HttpMessageHandler?>? TestHandlerFactory { get; init; }
+
+    /// <summary>Test seam: force OpenVault healthz result without HTTP.</summary>
+    internal Func<CancellationToken, Task<bool>>? TestOpenVaultHealth { get; init; }
 
     public AiService(AiSettings settings, SummaryCache cache, ConversationMemoryCache? memory = null)
     {
@@ -30,41 +41,55 @@ public sealed class AiService
         _providers = BuildProviders(settings);
     }
 
-    public bool IsConfigured => _providers.Count > 0;
-    public string ActiveProvider =>
-        _providers.Count == 0 ? "none" : _providers[Math.Clamp(_preferredIndex, 0, _providers.Count - 1)].Name;
+    ProviderClient[] ProvidersSnapshot => Volatile.Read(ref _providers) ?? [];
 
-    public IReadOnlyList<string> ProviderNames => _providers.Select(p => p.Name).ToList();
+    public bool IsConfigured => ProvidersSnapshot.Length > 0;
+    public string ActiveProvider
+    {
+        get
+        {
+            var snap = ProvidersSnapshot;
+            return snap.Length == 0 ? "none" : snap[Math.Clamp(_preferredIndex, 0, snap.Length - 1)].Name;
+        }
+    }
+
+    public IReadOnlyList<string> ProviderNames => ProvidersSnapshot.Select(p => p.Name).ToList();
 
     public void ReloadProviders()
     {
-        foreach (var provider in _providers)
-            provider.Http.Dispose();
-
-        _providers.Clear();
-        _providers.AddRange(BuildProviders(_settings));
+        var next = BuildProviders(_settings);
+        Interlocked.Exchange(ref _providers, next);
         _preferredIndex = 0;
     }
 
     public string SwitchToNextProvider()
     {
-        if (_providers.Count == 0)
+        var snap = ProvidersSnapshot;
+        if (snap.Length == 0)
             return "none";
 
-        _preferredIndex = (_preferredIndex + 1) % _providers.Count;
+        _preferredIndex = (_preferredIndex + 1) % snap.Length;
         AppLogger.Info($"AI provider switched to {ActiveProvider}");
         return ActiveProvider;
     }
 
     public bool SetPreferredProvider(string name)
     {
-        var idx = _providers.FindIndex(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var snap = ProvidersSnapshot;
+        var idx = Array.FindIndex(snap, p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (idx < 0)
             return false;
         _preferredIndex = idx;
         AppLogger.Info($"AI provider set to {ActiveProvider}");
         return true;
     }
+
+    static string? ResolveOpenVaultKey() =>
+        Environment.GetEnvironmentVariable("OPENVAULT_API_KEY")
+        ?? Environment.GetEnvironmentVariable("NETIE_OPENVAULT_KEY");
+
+    internal static string OpenVaultRouteBase() =>
+        (Environment.GetEnvironmentVariable("OPENVAULT_URL") ?? "http://127.0.0.1:5000").TrimEnd('/');
 
     public async Task<string> SummarizeAsync(PreviewContent content, CancellationToken ct = default)
     {
@@ -126,7 +151,8 @@ public sealed class AiService
             }
         ], useVision: content.Kind == PreviewKind.Image, content, ct,
             maxTokensOverride: 400,
-            preferSmallModel: true);
+            preferSmallModel: true,
+            waitBudgetSeconds: SummaryWaitBudgetSeconds);
 
         if (string.IsNullOrWhiteSpace(summary) ||
             summary.StartsWith("All AI providers failed", StringComparison.Ordinal) ||
@@ -144,7 +170,8 @@ public sealed class AiService
         PreviewContent content,
         IReadOnlyList<ChatMessage> history,
         string userMessage,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string>? onStatus = null)
     {
         var fp = SummaryCache.ContentFingerprint(content);
 
@@ -244,7 +271,9 @@ public sealed class AiService
             useVision,
             visionContent ?? content,
             ct,
-            preferSmallModel: huge || slim);
+            preferSmallModel: huge || slim,
+            waitBudgetSeconds: ChatWaitBudgetSeconds,
+            onStatus: onStatus);
 
         if (!string.IsNullOrWhiteSpace(reply) &&
             !LocalSummaryService.LooksLikeProviderFailure(reply))
@@ -285,7 +314,8 @@ public sealed class AiService
                           "and one usage example that fits the document."
             },
             new ChatMessage { Role = "user", Content = prompt }
-        ], useVision: false, null, ct, maxTokensOverride: 320, preferSmallModel: true);
+        ], useVision: false, null, ct, maxTokensOverride: 320, preferSmallModel: true,
+            waitBudgetSeconds: LookupWaitBudgetSeconds);
 
         if (!string.IsNullOrWhiteSpace(answer) &&
             !LocalSummaryService.LooksLikeProviderFailure(answer))
@@ -300,80 +330,156 @@ public sealed class AiService
         PreviewContent? content,
         CancellationToken ct,
         int? maxTokensOverride = null,
-        bool preferSmallModel = false)
+        bool preferSmallModel = false,
+        int waitBudgetSeconds = ChatWaitBudgetSeconds,
+        Action<string>? onStatus = null)
     {
         if (!IsConfigured)
             return "AI is not configured. Open tray → API Keys… to add a free Google / Groq / SEA-LION key.";
 
-        var errors = new StringBuilder();
-        var order = BuildAttemptOrder();
-        var maxTokens = maxTokensOverride ?? Math.Min(_settings.MaxTokens, 1024);
-
-        foreach (var provider in order)
+        await _callGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            try
+            using var budgetCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budgetCts.CancelAfter(TimeSpan.FromSeconds(waitBudgetSeconds + UpstreamBufferSeconds));
+            var budgetCt = budgetCts.Token;
+
+            var openVaultUp = TestOpenVaultHealth is not null
+                ? await TestOpenVaultHealth(budgetCt).ConfigureAwait(false)
+                : await IsOpenVaultHealthyAsync(budgetCt).ConfigureAwait(false);
+
+            var errors = new StringBuilder();
+            var order = BuildAttemptOrder(openVaultUp);
+            var maxTokens = maxTokensOverride ?? Math.Min(_settings.MaxTokens, 1024);
+
+            foreach (var provider in order)
             {
-                var model = ResolveModel(provider, useVision, content, preferSmallModel);
-                var payload = BuildRequestPayload(provider, model, messages, useVision, content, maxTokens);
-                using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
+                try
                 {
-                    Content = new StringContent(
-                        JsonSerializer.Serialize(payload, JsonOptions),
-                        Encoding.UTF8,
-                        "application/json")
-                };
-                ApplyProviderRequestHeaders(provider, request);
-
-                using var response = await provider.Http.SendAsync(request, ct);
-                var body = await response.Content.ReadAsStringAsync(ct);
-                if (!response.IsSuccessStatusCode)
-                {
-                    var friendly = FormatApiError(provider.Name, (int)response.StatusCode, body);
-                    errors.AppendLine(friendly);
-                    AppLogger.Warn($"AI {provider.Name} HTTP {(int)response.StatusCode}: {TrimForLog(body)}");
-
-                    // Groq 413 TPM: one retry with smaller model + tighter messages
-                    if ((int)response.StatusCode == 413 &&
-                        !preferSmallModel &&
-                        !string.IsNullOrWhiteSpace(provider.SummaryModel) &&
-                        !string.Equals(model, provider.SummaryModel, StringComparison.Ordinal))
+                    var isOpenVault = provider.Name.Equals("openvault", StringComparison.OrdinalIgnoreCase);
+                    while (true)
                     {
-                        var retry = await TryGroqSizeRetryAsync(provider, messages, useVision, content, maxTokens, ct);
-                        if (retry is not null)
+                        budgetCt.ThrowIfCancellationRequested();
+                        var model = ResolveModel(provider, useVision, content, preferSmallModel);
+                        var payload = BuildRequestPayload(provider, model, messages, useVision, content, maxTokens);
+                        using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
+                        {
+                            Content = new StringContent(
+                                JsonSerializer.Serialize(payload, JsonOptions),
+                                Encoding.UTF8,
+                                "application/json")
+                        };
+                        ApplyProviderRequestHeaders(provider, request);
+                        if (isOpenVault)
+                            request.Headers.TryAddWithoutValidation("X-OpenVault-Max-Wait-S", waitBudgetSeconds.ToString());
+
+                        using var response = await provider.Http.SendAsync(request, budgetCt).ConfigureAwait(false);
+                        var body = await response.Content.ReadAsStringAsync(budgetCt).ConfigureAwait(false);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            if (isOpenVault && IsOpenVaultBusy((int)response.StatusCode, body))
+                            {
+                                var delay = ComputeOpenVaultRetryDelay(response);
+                                onStatus?.Invoke($"Queued, retrying in {(int)Math.Ceiling(delay.TotalSeconds)} s");
+                                AppLogger.Info($"OpenVault busy — retry in {delay.TotalSeconds:F1}s");
+                                await Task.Delay(delay, budgetCt).ConfigureAwait(false);
+                                continue;
+                            }
+
+                            var friendly = FormatApiError(provider.Name, (int)response.StatusCode, body);
+                            errors.AppendLine(friendly);
+                            AppLogger.Warn($"AI {provider.Name} HTTP {(int)response.StatusCode}: {TrimForLog(body)}");
+
+                            if ((int)response.StatusCode == 413 &&
+                                !preferSmallModel &&
+                                !string.IsNullOrWhiteSpace(provider.SummaryModel) &&
+                                !string.Equals(model, provider.SummaryModel, StringComparison.Ordinal))
+                            {
+                                var retry = await TryGroqSizeRetryAsync(provider, messages, useVision, content, maxTokens, budgetCt)
+                                    .ConfigureAwait(false);
+                                if (retry is not null)
+                                {
+                                    SetPreferredProvider(provider.Name);
+                                    return retry;
+                                }
+                            }
+
+                            if (!isOpenVault && IsQuotaOrRateLimit((int)response.StatusCode, body))
+                            {
+                                AppLogger.Warn($"AI quota/rate limit on {provider.Name} — trying next provider");
+                                PromoteNextAfter(provider.Name);
+                            }
+
+                            break;
+                        }
+
+                        var result = JsonSerializer.Deserialize<ChatCompletionResponse>(body, JsonOptions);
+                        var text = result?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
+                        if (!string.IsNullOrWhiteSpace(text))
                         {
                             SetPreferredProvider(provider.Name);
-                            return retry;
+                            return text;
                         }
-                    }
 
-                    if (IsQuotaOrRateLimit((int)response.StatusCode, body))
-                    {
-                        AppLogger.Warn($"AI quota/rate limit on {provider.Name} — trying next provider");
-                        PromoteNextAfter(provider.Name);
+                        errors.AppendLine($"[{provider.Name}] Empty response.");
+                        break;
                     }
-
-                    continue;
                 }
-
-                var result = JsonSerializer.Deserialize<ChatCompletionResponse>(body, JsonOptions);
-                var text = result?.Choices?.FirstOrDefault()?.Message?.Content?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    SetPreferredProvider(provider.Name);
-                    return text;
+                    throw;
                 }
+                catch (Exception ex)
+                {
+                    errors.AppendLine($"[{provider.Name}] {ex.Message}");
+                    AppLogger.Warn($"AI {provider.Name} exception: {ex.Message}");
+                }
+            }
 
-                errors.AppendLine($"[{provider.Name}] Empty response.");
-            }
-            catch (Exception ex)
-            {
-                errors.AppendLine($"[{provider.Name}] {ex.Message}");
-                AppLogger.Warn($"AI {provider.Name} exception: {ex.Message}");
-            }
+            AppLogger.Warn($"All AI providers failed:\n{errors}");
+            return LocalSummaryService.FriendlyChatFailure("All AI providers failed.");
         }
+        finally
+        {
+            _callGate.Release();
+        }
+    }
 
-        AppLogger.Warn($"All AI providers failed:\n{errors}");
-        return LocalSummaryService.FriendlyChatFailure("All AI providers failed.");
+    internal static bool IsOpenVaultBusy(int status, string body)
+    {
+        if (status == 503)
+            return body.Contains("openvault_all_hops_parked", StringComparison.OrdinalIgnoreCase);
+        if (status != 429)
+            return false;
+        return body.Contains("openvault_all_hops_busy", StringComparison.OrdinalIgnoreCase)
+               || body.Contains("limited_by=in_flight", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static TimeSpan ComputeOpenVaultRetryDelay(HttpResponseMessage response)
+    {
+        var seconds = 3;
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+            seconds = (int)Math.Ceiling(delta.TotalSeconds);
+        else if (response.Headers.RetryAfter?.Date is { } date)
+            seconds = Math.Max(1, (int)Math.Ceiling((date - DateTimeOffset.UtcNow).TotalSeconds));
+        var jitter = Random.Shared.NextDouble() * 0.2 * seconds;
+        return TimeSpan.FromSeconds(seconds + jitter);
+    }
+
+    async Task<bool> IsOpenVaultHealthyAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(ResolveOpenVaultKey()))
+            return false;
+        try
+        {
+            using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var res = await probe.GetAsync($"{OpenVaultRouteBase()}/api/healthz", ct).ConfigureAwait(false);
+            return res.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private async Task<string?> TryGroqSizeRetryAsync(
@@ -466,25 +572,45 @@ public sealed class AiService
             request.Headers.TryAddWithoutValidation("accept", "text/plain");
     }
 
-    private List<ProviderClient> BuildAttemptOrder()
+    List<ProviderClient> BuildAttemptOrder(bool openVaultHealthy)
     {
-        if (_providers.Count == 0)
+        var snap = ProvidersSnapshot;
+        if (snap.Length == 0)
             return [];
 
-        var list = new List<ProviderClient>();
-        for (var i = 0; i < _providers.Count; i++)
-            list.Add(_providers[(_preferredIndex + i) % _providers.Count]);
-        return list;
+        IEnumerable<ProviderClient> candidates = snap;
+        if (openVaultHealthy)
+        {
+            var ov = snap.FirstOrDefault(p => p.Name.Equals("openvault", StringComparison.OrdinalIgnoreCase));
+            if (ov is not null)
+                return [ov];
+            candidates = snap.Where(p => !p.Name.Equals("openvault", StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            candidates = snap.Where(p => !p.Name.Equals("openvault", StringComparison.OrdinalIgnoreCase));
+        }
+
+        var list = candidates.ToList();
+        if (list.Count == 0)
+            return [];
+
+        var start = Math.Clamp(_preferredIndex, 0, list.Count - 1);
+        var ordered = new List<ProviderClient>();
+        for (var i = 0; i < list.Count; i++)
+            ordered.Add(list[(start + i) % list.Count]);
+        return ordered;
     }
 
-    private void PromoteNextAfter(string failedName)
+    void PromoteNextAfter(string failedName)
     {
-        if (_providers.Count < 2)
+        var snap = ProvidersSnapshot;
+        if (snap.Length < 2)
             return;
-        var idx = _providers.FindIndex(p => p.Name.Equals(failedName, StringComparison.OrdinalIgnoreCase));
+        var idx = Array.FindIndex(snap, p => p.Name.Equals(failedName, StringComparison.OrdinalIgnoreCase));
         if (idx < 0)
             return;
-        _preferredIndex = (idx + 1) % _providers.Count;
+        _preferredIndex = (idx + 1) % snap.Length;
     }
 
     private static bool IsQuotaOrRateLimit(int status, string body)
@@ -506,10 +632,11 @@ public sealed class AiService
                lower.Contains("billing");
     }
 
-    private static List<ProviderClient> BuildProviders(AiSettings settings)
+    ProviderClient[] BuildProviders(AiSettings settings)
     {
         var list = new List<ProviderClient>();
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var factory = TestHandlerFactory;
 
         void Add(
             string name,
@@ -522,11 +649,12 @@ public sealed class AiService
             if (string.IsNullOrWhiteSpace(key) || !seenKeys.Add(key))
                 return;
 
-            var http = new HttpClient
-            {
-                BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
-                Timeout = TimeSpan.FromSeconds(90)
-            };
+            HttpMessageHandler? handler = factory?.Invoke(name);
+            var http = handler is not null
+                ? new HttpClient(handler, disposeHandler: false)
+                : new HttpClient();
+            http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+            http.Timeout = Timeout.InfiniteTimeSpan;
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
 
             // Per-provider default headers
@@ -545,8 +673,16 @@ public sealed class AiService
                 http,
                 model,
                 visionModel,
-                string.IsNullOrWhiteSpace(summaryModel) ? null : summaryModel));
+                string.IsNullOrWhiteSpace(summaryModel) ? null : summaryModel,
+                OwnHandler: handler is not null));
         }
+
+        var ovKey = ResolveOpenVaultKey();
+        var routeModel = string.IsNullOrWhiteSpace(settings.Model) ? "gemini-flash-latest" : settings.Model;
+        var routeVision = string.IsNullOrWhiteSpace(settings.VisionModel) ? routeModel : settings.VisionModel;
+        var routeSummary = string.IsNullOrWhiteSpace(settings.SummaryModel) ? routeModel : settings.SummaryModel;
+        Add("openvault", ovKey, OpenVaultRouteBase() + "/v1",
+            routeModel, routeVision, routeSummary);
 
         var groqKey = settings.ApiKey;
         var openRouterEnv = Environment.GetEnvironmentVariable("OPENROUTER_API_KEY");
@@ -604,7 +740,7 @@ public sealed class AiService
                 string.IsNullOrWhiteSpace(fb.SummaryModel) ? null : fb.SummaryModel);
         }
 
-        return list;
+        return list.ToArray();
     }
 
     /// <summary>
@@ -853,12 +989,13 @@ public sealed class AiService
     private static string TrimForLog(string body) =>
         body.Length > 400 ? body[..400] + "..." : body;
 
-    private sealed record ProviderClient(
+    internal sealed record ProviderClient(
         string Name,
         HttpClient Http,
         string Model,
         string VisionModel,
-        string? SummaryModel);
+        string? SummaryModel,
+        bool OwnHandler = false);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

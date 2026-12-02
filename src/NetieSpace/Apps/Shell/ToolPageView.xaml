@@ -95,7 +95,10 @@
                                     <StackPanel x:Name="ResultButtons" Orientation="Horizontal" Margin="32,14,0,0">
                                         <Button x:Name="OpenButton" Content="Open" Style="{StaticResource ShellActionButton}"
                                                 MinHeight="32" Padding="16,6" Margin="0,0,8,0"/>
-                                        <Button x:Name="ShowButton" Content="Show in folder"/>
+                                        <Button x:Name="ShowButton" Content="Show in folder" Margin="0,0,8,0"/>
+                                        <Button x:Name="CopyResultButton" Content="Copy" Margin="0,0,8,0" MinHeight="32" Padding="12,6"/>
+                                        <Button x:Name="SendPhoneButton" Content="Send to AirGPT" Margin="0,0,8,0" MinHeight="32" Padding="12,6"/>
+                                        <Button x:Name="ToMarkdownButton" Content="To Markdown" Visibility="Collapsed" MinHeight="32" Padding="12,6"/>
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>

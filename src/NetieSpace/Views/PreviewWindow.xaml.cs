@@ -299,7 +299,7 @@ public partial class PreviewWindow : Window
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (_pdfSpaceMode || !UserPrefs.PeekAlwaysOnTop)
             return;
         try
         {
@@ -307,6 +307,14 @@ public partial class PreviewWindow : Window
             Win32Api.EnsureTopmostNoActivate(hwnd);
         }
         catch { /* ignore */ }
+    }
+
+    public void ApplyPeekFront()
+    {
+        var front = UserPrefs.PeekAlwaysOnTop && !_pdfSpaceMode;
+        Topmost = front;
+        if (front)
+            EnsureTopmostNoActivate();
     }
 
     private IntPtr ImageHorizontalWheelHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -8514,7 +8522,12 @@ public partial class PreviewWindow : Window
         ChatPanel.SetBusy(true);
         try
         {
-            var response = await _ai.ChatAsync(_content, ChatPanel.GetHistory(), message);
+            var response = await _ai.ChatAsync(
+                _content,
+                ChatPanel.GetHistory(),
+                message,
+                _cts?.Token ?? CancellationToken.None,
+                status => Dispatcher.Invoke(() => ChatPanel.AddNote(status)));
             ChatPanel.AddAssistantMessage(
                 LocalSummaryService.LooksLikeProviderFailure(response)
                     ? AppendVaultHint(LocalSummaryService.FriendlyChatFailure(response))
@@ -8609,7 +8622,7 @@ public partial class PreviewWindow : Window
 
         try
         {
-            var definition = await _ai.LookupWordAsync(word, surroundingContext);
+            var definition = await _ai.LookupWordAsync(word, surroundingContext, _cts?.Token ?? CancellationToken.None);
             var clean = LocalSummaryService.LooksLikeProviderFailure(definition)
                 ? LocalSummaryService.FriendlyChatFailure(definition)
                 : definition;
