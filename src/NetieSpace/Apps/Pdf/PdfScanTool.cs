@@ -86,24 +86,58 @@ internal static class PdfScanTool
         return clone;
     }
 
+    private static long[] BuildLuminanceIntegral(Image<Rgba32> img)
+    {
+        var w = img.Width;
+        var h = img.Height;
+        var stride = w + 1;
+        var integral = new long[stride * (h + 1)];
+        for (var y = 0; y < h; y++)
+        {
+            long rowSum = 0;
+            var rowOff = (y + 1) * stride;
+            var prevOff = y * stride;
+            for (var x = 0; x < w; x++)
+            {
+                var p = img[x, y];
+                var lum = (77 * p.R + 150 * p.G + 29 * p.B) >> 8;
+                rowSum += lum;
+                integral[rowOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+            }
+        }
+        return integral;
+    }
+
+    private static double BoxMean(long[] integral, int w, int h, int x, int y, int radius)
+    {
+        var x0 = Math.Max(0, x - radius);
+        var y0 = Math.Max(0, y - radius);
+        var x1 = Math.Min(w, x + radius + 1);
+        var y1 = Math.Min(h, y + radius + 1);
+        var stride = w + 1;
+        var sum = integral[y1 * stride + x1]
+                - integral[y0 * stride + x1]
+                - integral[y1 * stride + x0]
+                + integral[y0 * stride + x0];
+        return sum / (double)((x1 - x0) * (y1 - y0));
+    }
+
     private static void DocumentClear(Image<Rgba32> img)
     {
         var w = img.Width;
         var h = img.Height;
-        var step = Math.Max(8, Math.Min(w, h) / 32);
+        var integral = BuildLuminanceIntegral(img);
+        var radius = Math.Max(12, Math.Min(w, h) / 20);
         for (var y = 0; y < h; y++)
         {
             for (var x = 0; x < w; x++)
             {
                 var p = img[x, y];
-                var lum = 0.299f * p.R + 0.587f * p.G + 0.114f * p.B;
-                var bx = Math.Clamp(x - step, 0, w - 1);
-                var by = Math.Clamp(y - step, 0, h - 1);
-                var bp = img[bx, by];
-                var bg = Math.Max(40f, 0.299f * bp.R + 0.587f * bp.G + 0.114f * bp.B);
-                var norm = Math.Clamp(lum / bg * 255f, 0, 255);
-                norm = (norm - 20) * (255f / 215f);
-                var v = (byte)Math.Clamp(norm, 0, 255);
+                var lum = 0.299 * p.R + 0.587 * p.G + 0.114 * p.B;
+                var bg = Math.Max(40.0, BoxMean(integral, w, h, x, y, radius));
+                var norm = Math.Clamp(lum / bg * 255.0, 0.0, 255.0);
+                norm = (norm - 24.0) * (255.0 / 212.0);
+                var v = (byte)Math.Clamp(norm, 0.0, 255.0);
                 img[x, y] = new Rgba32(v, v, v, 255);
             }
         }
@@ -113,25 +147,16 @@ internal static class PdfScanTool
     {
         var w = img.Width;
         var h = img.Height;
-        var block = Math.Max(15, Math.Min(w, h) / 12 | 1);
+        var integral = BuildLuminanceIntegral(img);
+        var radius = Math.Max(8, Math.Min(w, h) / 24);
         for (var y = 0; y < h; y++)
         {
             for (var x = 0; x < w; x++)
             {
-                var sum = 0;
-                var n = 0;
-                for (var dy = -block / 2; dy <= block / 2; dy++)
-                for (var dx = -block / 2; dx <= block / 2; dx++)
-                {
-                    var px = Math.Clamp(x + dx, 0, w - 1);
-                    var py = Math.Clamp(y + dy, 0, h - 1);
-                    sum += img[px, py].R;
-                    n++;
-                }
-                var mean = sum / (double)n;
+                var mean = BoxMean(integral, w, h, x, y, radius);
                 var p = img[x, y];
                 var lum = 0.299 * p.R + 0.587 * p.G + 0.114 * p.B;
-                var v = (byte)(lum < mean - 8 ? 0 : 255);
+                var v = (byte)(lum < mean - 8.0 ? 0 : 255);
                 img[x, y] = new Rgba32(v, v, v, 255);
             }
         }
