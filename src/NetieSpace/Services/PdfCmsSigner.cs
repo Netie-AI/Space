@@ -200,9 +200,15 @@ public static class PdfCmsSigner
                 error = "ByteRange missing.";
                 return false;
             }
-            if (r0 != 0 || r1 <= 0 || r2 <= r1 || r2 + r3 > pdf.Length)
+            if (r0 != 0 || r1 <= 0 || r2 <= r1 || r2 + r3 != pdf.Length)
             {
                 error = "ByteRange out of range.";
+                return false;
+            }
+
+            if (pdf[r1] != (byte)'<' || pdf[r2 - 1] != (byte)'>')
+            {
+                error = "ByteRange gap is not /Contents hex.";
                 return false;
             }
 

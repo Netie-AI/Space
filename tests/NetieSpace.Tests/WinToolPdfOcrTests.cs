@@ -31,18 +31,26 @@ public class WinToolPdfOcrTests
         Assert.True(tool.Availability.Available, tool.Availability.Text);
     }
 
+    private static List<byte[]> PageImageRawBytesOrdered(string path, int pageNumber)
+    {
+        using var doc = PdfDocument.Open(path);
+        return doc.GetPage(pageNumber)
+            .GetImages()
+            .Select(i => i.RawBytes.ToArray())
+            .OrderBy(b => b.Length)
+            .ThenBy(b => Convert.ToHexString(b.AsSpan(0, Math.Min(16, b.Length))))
+            .ToList();
+    }
+
     [Fact]
-    public void Ocr_text_of_page_one_contains_the_long_words_the_pdf_text_layer_has()
+    public void Ocr_output_is_searchable_pdf_with_matching_images_and_recognised_words()
     {
         Assert.True(PdfOcrToolProvider.InstalledLanguages().Count > 0, NoLanguage);
 
         var input = WinToolSupport.Fixture("Q3_Report.pdf");
-        int pages;
         List<string> words;
         using (var doc = PdfDocument.Open(input))
         {
-            pages = doc.NumberOfPages;
-            // Long all-letter words are the ones OCR gets whole; the longest distinct ones are the most telling.
             words = doc.GetPage(1).GetWords()
                 .Select(w => w.Text.Trim())
                 .Where(t => t.Length >= 7 && t.All(char.IsLetter))
@@ -54,26 +62,42 @@ public class WinToolPdfOcrTests
         }
         Assert.True(words.Count >= 4, "the fixture's first page has only " + words.Count + " long words to compare");
 
+        var inImages = PageImageRawBytesOrdered(input, 1);
+
         var outDir = IoPath.Combine(WinToolSupport.NewDir(), "not yet there");
         var (code, stdout, stderr) = WinToolSupport.Cli("--tool", "pdf-ocr", "--in", input, "--out", outDir);
         Assert.True(code == 0, stderr);
 
-        var txt = IoPath.Combine(outDir, "Q3_Report.txt");
-        Assert.True(IoFile.Exists(txt), "expected " + txt);
-        Assert.Contains(txt, stdout);
-        var text = IoFile.ReadAllText(txt);
-        for (var p = 1; p <= pages; p++)
-            Assert.Contains($"--- page {p} of {pages} ---", text);
+        var pdfOut = IoPath.Combine(outDir, "Q3_Report-ocr.pdf");
+        Assert.True(IoFile.Exists(pdfOut), "expected " + pdfOut);
+        Assert.EndsWith(".pdf", pdfOut, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(".txt", pdfOut, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(pdfOut, stdout);
 
-        var pageOne = pages > 1 ? text.Substring(0, text.IndexOf("--- page 2 of", StringComparison.Ordinal)) : text;
-        var missing = words.Where(w => pageOne.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0).ToList();
+        var outImages = PageImageRawBytesOrdered(pdfOut, 1);
+        Assert.Equal(inImages.Count, outImages.Count);
+        for (var i = 0; i < inImages.Count; i++)
+            Assert.True(inImages[i].SequenceEqual(outImages[i]), "embedded image stream " + i + " changed");
+
+        List<string> ocrWords;
+        using (var outDoc = PdfDocument.Open(pdfOut))
+        {
+            ocrWords = outDoc.GetPage(1).GetWords()
+                .Select(w => w.Text.Trim())
+                .Where(t => t.Length > 0)
+                .ToList();
+        }
+
+        var ocrBlob = string.Join(" ", ocrWords);
+        var missing = words.Where(w => ocrBlob.IndexOf(w, StringComparison.OrdinalIgnoreCase) < 0).ToList();
         var need = (int)Math.Ceiling(words.Count * 0.75);
         Assert.True(words.Count - missing.Count >= need,
-            "OCR page 1 missed " + string.Join(", ", missing) + " of " + string.Join(", ", words) + "\n" + pageOne);
+            "OCR page 1 missed " + string.Join(", ", missing) + " of " + string.Join(", ", words)
+            + "\nextracted: " + ocrBlob);
     }
 
     [Fact]
-    public void Second_run_keeps_the_first_runs_text_file()
+    public void Second_run_keeps_the_first_runs_pdf()
     {
         Assert.True(PdfOcrToolProvider.InstalledLanguages().Count > 0, NoLanguage);
         var input = WinToolSupport.Fixture("Q3_Report.pdf");
@@ -82,7 +106,7 @@ public class WinToolPdfOcrTests
         var second = WinToolSupport.Cli("--tool", "pdf-ocr", "--in", input, "--out", outDir);
         Assert.True(first.Code == 0, first.Err);
         Assert.True(second.Code == 0, second.Err);
-        Assert.Equal(2, IoDirectory.GetFiles(outDir, "*.txt").Length);
+        Assert.Equal(2, IoDirectory.GetFiles(outDir, "*-ocr*.pdf").Length);
     }
 
     [Fact]

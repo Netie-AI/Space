@@ -14,6 +14,7 @@ import codecs
 import csv
 import hashlib
 import html
+import importlib
 import json
 import os
 import re
@@ -3108,38 +3109,156 @@ def pdf_has_text(src: Path) -> bool:
     return pdf_backend.has_text(src)
 
 
+def _pdf_escape_literal(text: str) -> str:
+    out: list[str] = []
+    for ch in text:
+        if ch in "\r\n\t":
+            out.append(" ")
+            continue
+        try:
+            ch.encode("cp1252")
+            out.append(ch)
+        except UnicodeEncodeError:
+            continue
+    return "".join(out).replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _invisible_ocr_ops(
+    words: list[tuple[str, float, float, float, float]],
+    render_w: float,
+    render_h: float,
+    page_w: float,
+    page_h: float,
+) -> bytes:
+    lines = ["q"]
+    for text, px, py, pw, ph in words:
+        if not text.strip() or render_w <= 0 or render_h <= 0:
+            continue
+        w_pt = max(1.0, pw / render_w * page_w)
+        h_pt = max(4.0, ph / render_h * page_h)
+        x_pt = px / render_w * page_w
+        y_top = py / render_h * page_h
+        y_bottom = page_h - y_top - h_pt
+        baseline = y_bottom + h_pt * 0.12
+        font_pt = max(4.0, min(72.0, h_pt * 0.85))
+        esc = _pdf_escape_literal(text.strip())
+        if not esc:
+            continue
+        lines.append("BT")
+        lines.append(f"/NetieOcrFt0 {font_pt:.3f} Tf")
+        lines.append("3 Tr")
+        lines.append(f"1 0 0 1 {x_pt:.3f} {baseline:.3f} Tm")
+        lines.append(f"({esc}) Tj")
+        lines.append("ET")
+    lines.append("Q")
+    return "\n".join(lines).encode("ascii")
+
+
+def _tesseract_word_boxes(png: Path, lang: str) -> list[tuple[str, float, float, float, float]]:
+    exe = shutil.which("tesseract")
+    if exe is None:
+        raise RuntimeError("tesseract missing; install Tesseract-OCR and add it to PATH")
+    lang = (lang or "eng").strip() or "eng"
+    proc = subprocess.run(
+        [exe, str(png), "stdout", "-l", lang, "tsv"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "tesseract failed")[:400])
+    words: list[tuple[str, float, float, float, float]] = []
+    for line in proc.stdout.splitlines()[1:]:
+        cols = line.split("\t")
+        if len(cols) < 12:
+            continue
+        if cols[0] != "5":
+            continue
+        txt = cols[11].strip()
+        if not txt:
+            continue
+        try:
+            left, top, w, h = (float(cols[i]) for i in (6, 7, 8, 9))
+        except ValueError:
+            continue
+        if w <= 0 or h <= 0:
+            continue
+        words.append((txt, left, top, w, h))
+    return words
+
+
+def _pdf_ocr_append_pikepdf(dest: Path, pages: list[tuple[int, bytes, float, float]]) -> None:
+    pikepdf = importlib.import_module("pikepdf")
+    with pikepdf.open(dest, allow_overwriting_input=True) as pdf:
+        for page_index, ops, _, _ in pages:
+            if not ops:
+                continue
+            page = pdf.pages[page_index]
+            stream = pikepdf.Stream(pdf, ops)
+            font = pikepdf.Dictionary(
+                Type=pikepdf.Name.Font,
+                Subtype=pikepdf.Name.Type1,
+                BaseFont=pikepdf.Name.Helvetica,
+                Encoding=pikepdf.Name.WinAnsiEncoding,
+            )
+            res = page.get("/Resources", pikepdf.Dictionary())
+            fonts = res.get("/Font", pikepdf.Dictionary())
+            fonts["/NetieOcrFt0"] = font
+            res["/Font"] = fonts
+            page["/Resources"] = res
+            contents = page.get("/Contents", None)
+            if contents is None:
+                page["/Contents"] = stream
+            elif isinstance(contents, pikepdf.Array):
+                contents.append(stream)
+            else:
+                page["/Contents"] = pikepdf.Array([contents, stream])
+
+
 def pdf_ocr(src: Path, dest: Path, lang: str, force: bool) -> str:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if pdf_has_text(src) and not force:
         shutil.copy2(src, dest)
         return "skip-text"
-    try:
-        import ocrmypdf
-    except Exception:
-        raise RuntimeError("ocrmypdf missing; install ocrmypdf and system Tesseract")
     if shutil.which("tesseract") is None:
         raise RuntimeError("tesseract missing; install Tesseract-OCR and add it to PATH")
-    # ocrmypdf 17: skip_text=False is the default (abort if text exists),
-    # not "force OCR". --force must send force_ocr / mode=force.
-    if force:
-        ocrmypdf.ocr(
-            str(src),
-            str(dest),
-            language=lang or "eng",
-            force_ocr=True,
-            deskew=True,
-        )
-    else:
-        ocrmypdf.ocr(
-            str(src),
-            str(dest),
-            language=lang or "eng",
-            skip_text=True,
-            deskew=True,
-        )
+
+    sizes = pdf_backend.page_sizes(src)
+    if not sizes:
+        raise RuntimeError("PDF has no pages")
+
+    shutil.copy2(src, dest)
+    scale = 300.0 / 72.0
+    layers: list[tuple[int, bytes, float, float]] = []
+    recognised = 0
+
+    rendered = list(pdf_backend.render_pages(src, scale))
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        for i, (page_w, page_h) in enumerate(sizes):
+            if i >= len(rendered):
+                break
+            png = tmpdir / f"page{i + 1}.png"
+            img = rendered[i]
+            img.save(png, format="PNG")
+            rw, rh = float(img.size[0]), float(img.size[1])
+            words = _tesseract_word_boxes(png, lang)
+            recognised += sum(len(w[0].strip()) for w in words)
+            ops = _invisible_ocr_ops(words, rw, rh, page_w, page_h)
+            layers.append((i, ops, page_w, page_h))
+
+    if recognised == 0:
+        raise RuntimeError("no text recognised in " + str(src))
+    try:
+        _pdf_ocr_append_pikepdf(dest, layers)
+    except Exception as exc:
+        if isinstance(exc, pdf_backend.PdfBackendUnavailable):
+            raise RuntimeError("pikepdf missing; install pikepdf for searchable PDF OCR") from exc
+        raise
     if not dest.is_file():
-        raise RuntimeError("ocrmypdf produced no output")
-    return "ocrmypdf"
+        raise RuntimeError("searchable PDF OCR produced no output")
+    return "pikepdf+tesseract"
 
 
 # ---------------------------------------------------------------------------
