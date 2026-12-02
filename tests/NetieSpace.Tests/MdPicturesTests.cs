@@ -155,4 +155,28 @@ public class MdPicturesTests : IDisposable
             finally { IoFile.Delete(outside); }
         }
     }
+
+    // ---- peek read mode: the page is opened from the preview cache, so local pictures must point at the file ----
+
+    [Fact]
+    public void Peek_points_a_local_picture_at_the_file_itself()
+    {
+        var html = MdPictures.PointAtFiles(
+            "<p><img src=\"img/deep/c%20b.png\" alt=\"chart\" /></p>", _dir);
+        var expected = new Uri(IoPath.Combine(_dir, "img", "deep", "c b.png")).AbsoluteUri;
+        Assert.Contains($"src=\"{expected}\"", html);
+        Assert.Contains("alt=\"chart\"", html);
+    }
+
+    [Theory]
+    [InlineData("../a.png")]
+    [InlineData("https://example.com/a.png")]
+    [InlineData("missing.png")]
+    [InlineData("notes.txt")]
+    [InlineData("C:/Windows/win.ini")]
+    public void Peek_leaves_every_other_picture_as_written(string src)
+    {
+        var html = $"<img src=\"{src}\">";
+        Assert.Equal(html, MdPictures.PointAtFiles(html, _dir));
+    }
 }

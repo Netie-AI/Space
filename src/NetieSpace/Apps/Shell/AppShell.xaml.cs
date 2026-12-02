@@ -83,6 +83,11 @@ public partial class AppShell : UserControl
         var tool = _tools.FirstOrDefault(t => t.Entry.Id == toolId);
         if (tool is null)
             return;
+        if (ToolLaunchers.IsLauncher(toolId))
+        {
+            OpenInEditor(tool);
+            return;
+        }
         _activeCategoryForNav = tool.Entry.Category;
         Home.CloseTooltips();
         BuildNav();
@@ -126,6 +131,43 @@ public partial class AppShell : UserControl
             };
             b.Click += (_, _) => StartApp(args);
             FamilyPanel.Children.Add(b);
+        }
+    }
+
+    /// <summary>
+    /// A launcher card (Video editor): the selected file, or one picked now, opens in the Space editor
+    /// (its own process, like the other apps).
+    /// </summary>
+    private void OpenInEditor(RegisteredTool tool)
+    {
+        var path = SelectedFile;
+        var accepted = tool.Entry.AcceptedTypes;
+        if (path is null || (accepted.Count > 0 &&
+                !accepted.Contains(IoPath.GetExtension(path), StringComparer.OrdinalIgnoreCase)))
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = tool.Entry.Name,
+                Filter = ToolLaunchers.Filter(accepted),
+            };
+            if (dlg.ShowDialog(Window.GetWindow(this)) != true)
+                return;
+            path = dlg.FileName;
+        }
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe))
+                return;
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
+            foreach (var a in ToolLaunchers.Arguments(path))
+                psi.ArgumentList.Add(a);
+            Process.Start(psi);
+            AppLogger.Info($"{tool.Entry.Id}: opened {IoPath.GetFileName(path)} in the editor");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"{tool.Entry.Id} failed to open the editor: {ex.Message}");
         }
     }
 

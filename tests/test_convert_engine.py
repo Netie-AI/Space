@@ -335,6 +335,30 @@ def test_pdf_without_text_layer_is_detected() -> None:
         assert "data:image/png;base64," in out.read_text(encoding="utf-8")
 
 
+def test_scan_pdf_skips_text_backends() -> None:
+    """A scan has no text layer: file_to_markdown says so at once and never reaches markitdown, whose import
+    (magika -> onnxruntime) took most of a minute only to find nothing; callers then fall back to page pictures."""
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        png = d / "scan.png"
+        Image.new("RGB", (120, 90), (30, 90, 200)).save(png)
+        pdf = d / "scan.pdf"
+        assert run_engine(["export-as", str(png), str(pdf)]).get("success")
+        eng = load_engine()
+
+        def must_not_run(_src):
+            raise AssertionError("a text backend ran on a PDF with no text layer")
+
+        eng.via_markitdown = eng.via_pdfmd = must_not_run
+        try:
+            eng.file_to_markdown(pdf)
+            raise AssertionError("expected RuntimeError for a scan")
+        except RuntimeError as e:
+            assert "no text layer" in str(e), e
+
+
 def test_pdf_to_images_sizes_rotation_not_blank() -> None:
     """One PNG per page at 2x: mixed page sizes kept, /Rotate honoured, ink present."""
     from PIL import Image
@@ -8300,6 +8324,77 @@ def test_ole_doc_xls_pdf_not_blank() -> None:
             assert not dest.is_file() or dest.stat().st_size < 100
 
 
+def test_docx_md_keeps_structure_and_pictures() -> None:
+    """DOCX -> MD kept paragraph text only: headings, tables and pictures were lost. Now the picture is
+    written to "<name>.assets/" next to the .md and linked relatively (spaces percent-encoded)."""
+    if importlib.util.find_spec("mammoth") is None or importlib.util.find_spec("markdownify") is None:
+        print("SKIP test_docx_md_keeps_structure_and_pictures (mammoth / markdownify missing)")
+        return
+    import struct
+    import zipfile
+    import zlib
+
+    def png() -> bytes:
+        raw = zlib.compress(b"".join(b"\x00" + b"\x28\xa0\x96" * 8 for _ in range(4)))
+
+        def chunk(kind: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 4, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+    ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+          'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+          'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+          'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
+    pic = ('<w:p><w:r><w:drawing><wp:inline><wp:extent cx="76200" cy="38100"/><wp:docPr id="1" name="p" descr="Sales chart"/>'
+           '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+           '<pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr>'
+           '<pic:blipFill><a:blip r:embed="rImg"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>'
+           '</wp:inline></w:drawing></w:r></w:p>')
+
+    def cell(t: str) -> str:
+        return f"<w:tc><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>"
+
+    body = ('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly memo</w:t></w:r></w:p>'
+            f"<w:tbl><w:tr>{cell('Quarter')}{cell('Revenue')}</w:tr><w:tr>{cell('Q1')}{cell('120')}</w:tr></w:tbl>"
+            + pic)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        src = d / "memo with pics.docx"
+        with zipfile.ZipFile(src, "w") as zf:
+            zf.writestr("[Content_Types].xml",
+                        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+                        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                        "</Types>")
+            zf.writestr("_rels/.rels",
+                        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                        "</Relationships>")
+            zf.writestr("word/_rels/document.xml.rels",
+                        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+                        '<Relationship Id="rSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                        "</Relationships>")
+            zf.writestr("word/styles.xml",
+                        '<?xml version="1.0"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>')
+            zf.writestr("word/document.xml", f'<?xml version="1.0"?><w:document {ns}><w:body>{body}</w:body></w:document>')
+            zf.writestr("word/media/image1.png", png())
+        md = d / "memo with pics.md"
+        res = run_engine(["to-md", str(src), str(md)])
+        assert res.get("success"), res
+        assert res.get("tool") == "mammoth-md", res
+        text = md.read_text(encoding="utf-8")
+        assert "# Quarterly memo" in text, text
+        assert "| Quarter | Revenue |" in text, text
+        assert "![Sales chart](memo%20with%20pics.assets/image1.png)" in text, text
+        assert (d / "memo with pics.assets" / "image1.png").read_bytes().startswith(b"\x89PNG"), "picture not written"
+
+
 def test_ole_ppt_md_not_blank() -> None:
     """Share Markdown on OLE .ppt/.pps wrote a 1-byte file (empty pptx-md-images)."""
     src = ENGINE.read_text(encoding="utf-8")
@@ -8578,6 +8673,7 @@ if __name__ == "__main__":
     test_watermark_protect_smoke()
     test_pdf_text_extracted_in_order()
     test_pdf_without_text_layer_is_detected()
+    test_scan_pdf_skips_text_backends()
     test_pdf_to_images_sizes_rotation_not_blank()
     test_pdf_protect_needs_password_and_unlock_restores()
     test_pdf_watermark_visible_keeps_text_and_sizes()
@@ -8710,6 +8806,7 @@ if __name__ == "__main__":
     test_preview_html_text_is_readable_on_its_own_page()
     test_photo_ods_xlsx_export()
     test_ole_doc_xls_pdf_not_blank()
+    test_docx_md_keeps_structure_and_pictures()
     test_ole_ppt_md_not_blank()
     test_silent_video_export_mp3()
     test_ico_preview_uses_html()

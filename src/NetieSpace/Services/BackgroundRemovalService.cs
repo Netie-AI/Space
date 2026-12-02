@@ -274,21 +274,6 @@ public sealed class BackgroundRemovalService
         return root;
     }
 
-    private static string ResolvePython(string projectRoot)
-    {
-        var candidates = new[]
-        {
-            IoPath.Combine(projectRoot, ".venv", "Scripts", "python.exe"),
-            IoPath.Combine(projectRoot, ".venv312", "Scripts", "python.exe"),
-            IoPath.Combine(AppContext.BaseDirectory, ".venv", "Scripts", "python.exe"),
-        };
-
-        foreach (var c in candidates)
-        {
-            if (IoFile.Exists(c))
-                return c;
-        }
-
-        return "python";
-    }
+    // Skips a venv whose base Python is missing on this PC (copied venv / portable drive).
+    private static string ResolvePython(string projectRoot) => PythonLocator.Resolve(projectRoot);
 }

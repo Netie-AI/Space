@@ -42,8 +42,12 @@ public partial class App : Application
     private readonly object _previewLock = new();
     private DateTime _lastSpaceUtc = DateTime.MinValue;
     private int _spaceTaps;
-    private bool _pendingPdfWorkbench;
-    private bool _openInFlight;
+    // Read and written from the keyboard-hook thread as well as the UI thread.
+    private volatile bool _pendingPdfWorkbench;
+    private volatile bool _openInFlight;
+    /// <summary>Preview window is shown. The hook thread reads this; FrameworkElement.IsLoaded is UI-thread only.</summary>
+    private volatile bool _previewLive;
+    private DateTime _lastIgnoredLogUtc = DateTime.MinValue;
     private DateTime _lastUiErrorPopupUtc = DateTime.MinValue;
     private string? _lastUiErrorMessage;
 
@@ -134,6 +138,8 @@ public partial class App : Application
             };
             _keyboardHook.Start();
             AppLogger.Info("Global Space/Esc/Arrow/HomeEnd hooks registered");
+            ExplorerFileService.WarmUp();
+            WarmPeekWindow();
 
             _trayIcon = new TaskbarIcon
             {
@@ -284,25 +290,38 @@ public partial class App : Application
     /// </summary>
     private bool HandleSpacePressed()
     {
-        // Explorer F2 rename / in-place label edit — Space must insert a space character.
-        if (Win32Api.IsExplorerLabelEdit())
+        // The chosen peek key (tray > Peek hotkey). Plain Space never fires with Ctrl/Alt/Shift/Win held, so
+        // Ctrl+Space and Shift+Space (Chinese IME switch / full-width), Win+Space (keyboard layout) and
+        // Alt+Space (window menu) keep working in Explorer.
+        var hotkey = UserPrefs.PeekHotkey;
+        if (hotkey == PeekHotkey.Off)
+            return false;
+        var (ctrl, shift, alt, winKey) = Win32Api.HeldModifiers();
+        var match = hotkey == PeekHotkey.CtrlShiftSpace
+            ? ctrl && shift && !alt && !winKey
+            : !ctrl && !shift && !alt && !winKey;
+        if (!match)
             return false;
 
-        // Never close / open while typing in chat, signature, API keys, etc.
-        if (IsTypingContext())
-        {
-            AppLogger.Info("Space ignored — typing context (chat/dialog focus)");
+        // A caret or text box has focus (F2 rename, Explorer search / address bar, any app's text field).
+        if (Win32Api.IsExplorerLabelEdit() || Win32Api.IsForegroundTextFocus())
             return false;
-        }
 
-        var previewOpen = false;
-        lock (_previewLock)
-            previewOpen = _previewWindow is { IsLoaded: true };
-
-        if (previewOpen)
+        if (_previewLive)
         {
             if (!ShouldSwallowPreviewKeys())
                 return false;
+
+            // An editor is open: Space is the editor's key (play/pause, a space, a toolbar press), never close.
+            if (PreviewIsEditing())
+                return false;
+
+            // Never close while typing in chat, signature, API keys, etc.
+            if (IsTypingContext())
+            {
+                AppLogger.Info("Space ignored — typing context (chat/dialog focus)");
+                return false;
+            }
 
             var doubleTap = NoteSpaceTap();
 
@@ -349,12 +368,21 @@ public partial class App : Application
 
         if (!GlobalKeyboardHook.IsExplorerOrDesktopForeground())
         {
-            var fg = Win32Api.GetForegroundWindow();
-            var cur = Win32Api.GetWindowUnderCursor();
-            AppLogger.Info(
-                $"Space ignored — not Explorer/Desktop " +
-                $"(fg=0x{fg.ToInt64():X}/{Win32Api.GetWindowClass(fg)} " +
-                $"cursor=0x{cur.ToInt64():X}/{Win32Api.GetWindowClass(cur)})");
+            // Once a minute at most: this runs for every space typed in every other app, and a log write per
+            // keystroke is wasted disk work on the hook thread.
+            if ((DateTime.UtcNow - _lastIgnoredLogUtc).TotalSeconds >= 60)
+            {
+                _lastIgnoredLogUtc = DateTime.UtcNow;
+                var fg = Win32Api.GetForegroundWindow();
+                AppLogger.Info($"Space ignored — not Explorer/Desktop (fg={Win32Api.GetWindowClass(fg)})");
+            }
+            return false;
+        }
+
+        // Explorer is in front, so none of our windows owns the keyboard — but a modal Space dialog might.
+        if (IsTypingContext())
+        {
+            AppLogger.Info("Space ignored — typing context (chat/dialog focus)");
             return false;
         }
 
@@ -383,37 +411,97 @@ public partial class App : Application
         _openInFlight = true;
         _ = Task.Run(async () =>
         {
-            await Task.Delay(40);
-            await Dispatcher.InvokeAsync(async () =>
+            var handedToUi = false;
+            try
             {
-                try
-                {
-                    if (IsTypingContext())
-                        return;
+                await Task.Delay(40);
+                if (IsTypingContext() || _explorerService is not { } explorer)
+                    return;
 
-                    var path = _explorerService?.GetSelectedFilePath(contextHwnd, cursorHwnd);
-                    if (string.IsNullOrWhiteSpace(path) || !ExplorerFileService.PathExists(path))
+                // Reading the selection is COM into explorer.exe: never on the UI thread (a busy Explorer froze the app).
+                var (answered, path) = await ExplorerFileService.OffUiAsync(
+                    () => explorer.GetSelectedFilePath(contextHwnd, cursorHwnd), TimeSpan.FromSeconds(4));
+
+                handedToUi = true;
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    try
                     {
-                        AppLogger.Warn("Space pressed but no file selected in Explorer");
-                        ShowBalloon("Select a file first", "Click a file in Explorer or Desktop, then press Space.");
-                        return;
-                    }
+                        if (!answered)
+                        {
+                            ShowBalloon("Explorer is busy", "File Explorer did not answer. Press the peek key again in a moment.");
+                            return;
+                        }
 
-                    var ownerHwnd = PreferOwnerHwnd(cursorHwnd, contextHwnd);
-                    await OpenPreviewAsync(path, ownerHwnd, enterPdfWorkbench: _pendingPdfWorkbench);
-                }
-                catch (Exception ex)
-                {
-                    AppLogger.Error(ex, "Space handler failed");
-                    ShowBalloon("Preview failed", ex.GetBaseException().Message);
-                }
-                finally
-                {
+                        if (string.IsNullOrWhiteSpace(path) || !ExplorerFileService.PathExists(path))
+                        {
+                            AppLogger.Warn("Space pressed but no file selected in Explorer");
+                            ShowBalloon("Select a file first", $"Click a file in Explorer or Desktop, then press {UserPrefs.PeekHotkeyLabel(UserPrefs.PeekHotkey)}.");
+                            return;
+                        }
+
+                        var ownerHwnd = PreferOwnerHwnd(cursorHwnd, contextHwnd);
+                        await OpenPreviewAsync(path, ownerHwnd, enterPdfWorkbench: _pendingPdfWorkbench);
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Error(ex, "Space handler failed");
+                        ShowBalloon("Preview failed", ex.GetBaseException().Message);
+                    }
+                    finally
+                    {
+                        _openInFlight = false;
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error(ex, "Space lookup failed");
+            }
+            finally
+            {
+                if (!handedToUi)
                     _openInFlight = false;
-                }
-            });
+            }
         });
         return true;
+    }
+
+    /// <summary>
+    /// The first peek of a session paid the JIT and XAML load of the whole peek window: 6.1 s build on a busy PC,
+    /// 0.8 s for the next one. Build one hidden peek at idle and close it unshown (no HWND, no content, nothing
+    /// saved), so that cost lands before the first Space instead of after it.
+    /// </summary>
+    private void WarmPeekWindow() => Dispatcher.BeginInvoke(async () =>
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        lock (_previewLock)
+        {
+            if (_previewWindow is not null)
+                return;
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var spare = new PreviewWindow(
+                _settings!.Preview.AnimationDurationMs, _contentParser!, _conversionService!, _aiService!,
+                _explorerService!, IntPtr.Zero);
+            spare.Close();
+            AppLogger.Info($"Peek window warmed in {clock.ElapsedMilliseconds} ms");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Peek warm-up failed: {ex.Message}");
+        }
+    }, DispatcherPriority.ApplicationIdle);
+
+    /// <summary>Hook-thread safe: reads the preview reference under the lock and plain bool fields.</summary>
+    private bool PreviewIsEditing()
+    {
+        lock (_previewLock)
+            return _previewWindow?.IsEditingAnything == true;
     }
 
     private static int DoubleClickMs()
@@ -496,17 +584,13 @@ public partial class App : Application
     /// </summary>
     private bool HandleEscapePressed()
     {
-        if (IsTypingContext())
-            return false;
-
-        PreviewWindow? window;
-        lock (_previewLock)
-            window = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
-
-        if (window is null)
+        if (!_previewLive)
             return false;
 
         if (!ShouldSwallowPreviewKeys())
+            return false;
+
+        if (IsTypingContext())
             return false;
 
         Dispatcher.BeginInvoke(() =>
@@ -539,17 +623,13 @@ public partial class App : Application
     /// </summary>
     private bool HandleArrowPressed(uint vk)
     {
-        if (IsTypingContext())
-            return false;
-
-        PreviewWindow? window;
-        lock (_previewLock)
-            window = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
-
-        if (window is null)
-            return false;
+        if (!_previewLive || PreviewIsEditing())
+            return false; // in an editor the arrows move the caret / playhead, not to the next file
 
         if (!ShouldSwallowPreviewKeys())
+            return false;
+
+        if (IsTypingContext())
             return false;
 
         var delta = vk is Win32Api.VkDown or Win32Api.VkRight ? 1 : -1;
@@ -575,17 +655,13 @@ public partial class App : Application
 
     private bool HandleHomeEndPressed(uint vk)
     {
-        if (IsTypingContext())
-            return false;
-
-        PreviewWindow? window;
-        lock (_previewLock)
-            window = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
-
-        if (window is null)
-            return false;
+        if (!_previewLive || PreviewIsEditing())
+            return false; // in an editor the arrows move the caret / playhead, not to the next file
 
         if (!ShouldSwallowPreviewKeys())
+            return false;
+
+        if (IsTypingContext())
             return false;
 
         var toEnd = vk == Win32Api.VkEnd;
@@ -771,7 +847,7 @@ public partial class App : Application
                 existing.MarkPeekShown();
                 await existing.LoadFileAsync(path);
                 if (wantEdit || _pendingPdfWorkbench)
-                    await existing.SetPdfWorkbenchAsync(true);
+                    await existing.EnterEditorAsync();
                 _pendingPdfWorkbench = false;
                 return;
             }
@@ -786,6 +862,8 @@ public partial class App : Application
             catch { /* ignore */ }
             CrashRecovery.RememberPreview(path);
             PreviewWindow window;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long builtMs, shownMs;
             lock (_previewLock)
             {
                 window = new PreviewWindow(
@@ -799,19 +877,25 @@ public partial class App : Application
 
                 window.Closed += (_, _) =>
                 {
+                    _previewLive = false;
                     lock (_previewLock)
                         _previewWindow = null;
                 };
 
+                builtMs = clock.ElapsedMilliseconds;
                 _previewWindow = window;
                 window.PositionOnOwnerMonitor(ownerHwnd);
                 window.Show();
+                shownMs = clock.ElapsedMilliseconds;
+                _previewLive = true;
                 window.MarkPeekShown();
             }
 
             await window.LoadFileAsync(path);
+            // One line per open, so "the peek is slow" can be read off the log (build = XAML, show = HWND + layout).
+            AppLogger.Info($"Peek timing: build {builtMs} ms, show {shownMs - builtMs} ms, load {clock.ElapsedMilliseconds - shownMs} ms");
             if (wantEdit || _pendingPdfWorkbench)
-                await window.SetPdfWorkbenchAsync(true);
+                await window.EnterEditorAsync();
             _pendingPdfWorkbench = false;
         }
         catch (Exception ex)
@@ -835,6 +919,50 @@ public partial class App : Application
         var logFolder = new MenuItem { Header = "Open log folder" };
         logFolder.Click += (_, _) => OpenLogFolder();
         menu.Items.Add(logFolder);
+
+        menu.Items.Add(new Separator());
+
+        // Peek settings. Space only ever fires when Explorer or the Desktop is the active window and no text
+        // box has focus; these let people who type a lot there (or whose IME uses Space chords) move it.
+        var current = UserPrefs.PeekHotkey;
+        var keyMenu = new MenuItem { Header = $"Peek key: {UserPrefs.PeekHotkeyLabel(current)}" };
+        foreach (var (key, hint) in new[]
+                 {
+                     (PeekHotkey.Space, "Space"),
+                     (PeekHotkey.CtrlShiftSpace, "Ctrl+Shift+Space"),
+                     (PeekHotkey.Off, "Off (open files from the Space app)"),
+                 })
+        {
+            var item = new MenuItem { Header = hint, IsCheckable = true, IsChecked = key == current };
+            item.Click += (_, _) =>
+            {
+                UserPrefs.PeekHotkey = key;
+                ShowBalloon("Peek key", key == PeekHotkey.Off
+                    ? "Peek key off. Open files from the Space app."
+                    : $"Select a file in Explorer or the Desktop, then press {UserPrefs.PeekHotkeyLabel(key)}.");
+                if (_trayIcon?.ContextMenu is not null)
+                    _trayIcon.ContextMenu = BuildTrayMenu();
+            };
+            keyMenu.Items.Add(item);
+        }
+        menu.Items.Add(keyMenu);
+
+        var onTop = new MenuItem
+        {
+            Header = "Keep peek on top of other apps",
+            IsCheckable = true,
+            IsChecked = UserPrefs.PeekAlwaysOnTop,
+        };
+        onTop.Click += (_, _) =>
+        {
+            UserPrefs.PeekAlwaysOnTop = onTop.IsChecked;
+            lock (_previewLock)
+            {
+                if (_previewWindow is { IsLoaded: true } open)
+                    open.ApplyAlwaysOnTopPref();
+            }
+        };
+        menu.Items.Add(onTop);
 
         menu.Items.Add(new Separator());
 

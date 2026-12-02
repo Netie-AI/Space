@@ -59,11 +59,25 @@ async function sigDataUrl(page) {
   });
 }
 
+// Scroll the viewer so a PDF point sits mid-window, like a user scrolling to the line before clicking.
+// At fit-width the lower half of a page is below a 900 px window, and clicks there landed off-screen.
+async function scrollPtIntoView(page, n, xPt, yPt) {
+  await page.evaluate(({ n, xPt, yPt }) => {
+    const c = document.querySelector(`.page-wrap[data-page="${n}"] canvas`);
+    const v = document.getElementById('viewer');
+    const r = c.getBoundingClientRect(), vr = v.getBoundingClientRect();
+    v.scrollTop += r.top + ((792 - yPt) / 792) * r.height - (vr.top + v.clientHeight / 2);
+    v.scrollLeft += r.left + (xPt / 612) * r.width - (vr.left + v.clientWidth / 2);
+  }, { n, xPt, yPt });
+  await sleep(250);
+}
+
 async function placeStamp(page, n, xPt, yPt) {
   const dataUrl = await sigDataUrl(page);
   await page.evaluate(nn => window.__netie.onHostMessage({ type: 'gotoPage', page: nn }), n);
   await sleep(450);
   await page.evaluate(d => window.__netie.onHostMessage({ type: 'enterStampMode', dataUrl: d }), dataUrl);
+  await scrollPtIntoView(page, n, xPt, yPt);
   const p = await cssOfPt(page, n, xPt, yPt);
   await page.mouse.move(p.x - 40, p.y - 40);
   await page.mouse.move(p.x, p.y, { steps: 4 });
@@ -138,16 +152,64 @@ async function phase1(browser) {
     `dxPt=${(o1.xPt - o0.xPt).toFixed(1)} expected≈${dxPt.toFixed(1)}`);
   t('S2 drag: stampMoved posted', moved.length >= 1, `count=${moved.length}`);
   t('S2 drag: still exactly 1 overlay', (await dbg(page)).domOverlays === 1);
+  // After release the box must stay put (it used to keep following the cursor).
+  const o1b = (await dbg(page)).overlays[0];
+  await page.mouse.move(r0.cx + 200, r0.cy + 120, { steps: 4 });
+  await sleep(150);
+  const o1c = (await dbg(page)).overlays[0];
+  t('S2 release: box does not follow the cursor afterwards', Math.abs(o1c.xPt - o1b.xPt) < 0.5,
+    `xPt ${o1b.xPt}→${o1c.xPt}`);
+
+  // S2r: corner resize keeps the signature's proportions
+  const ra = await overlayRect(page);
+  const ar0 = o1c.stampW / o1c.stampH;
+  await page.mouse.move(ra.x + ra.w - 2, ra.y + ra.h - 2);
+  await page.mouse.down();
+  await page.mouse.move(ra.x + ra.w + 60, ra.y + ra.h + 4, { steps: 6 });
+  await page.mouse.up();
+  await sleep(200);
+  const or = (await dbg(page)).overlays[0];
+  t('S2r resize: grows and keeps proportions', or.stampW > o1c.stampW + 10 && Math.abs(or.stampW / or.stampH - ar0) < 0.08,
+    `w ${o1c.stampW}→${or.stampW} ratio ${ar0.toFixed(2)}→${(or.stampW / or.stampH).toFixed(2)}`);
+
+  // S2k: arrow keys nudge the selected signature (1 pt, Shift 10 pt), not the page
+  const pgK = (await dbg(page)).pageNum;
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.down('Shift'); await page.keyboard.press('ArrowUp'); await page.keyboard.up('Shift');
+  await sleep(150);
+  const ok2 = (await dbg(page));
+  const okk = ok2.overlays[0];
+  t('S2k arrows nudge: +1 pt x, +10 pt y, same page',
+    Math.abs(okk.xPt - or.xPt - 1) < 0.2 && Math.abs(okk.yFromBottom - or.yFromBottom - 10) < 0.2 && ok2.pageNum === pgK,
+    `dx=${(okk.xPt - or.xPt).toFixed(2)} dy=${(okk.yFromBottom - or.yFromBottom).toFixed(2)} page ${pgK}→${ok2.pageNum}`);
+  const o1k = okk;
 
   // S3: zoom in/out/fit — pt geometry stable, still 1 overlay
   await page.click('#zoomIn'); await sleep(500);
   await page.click('#zoomIn'); await sleep(500);
   const oz = (await dbg(page)).overlays[0];
-  t('S3 zoom in: pt geometry unchanged', Math.abs(oz.xPt - o1.xPt) < 0.5 && Math.abs(oz.stampW - o1.stampW) < 0.5,
-    `xPt ${o1.xPt}→${oz.xPt}`);
+  t('S3 zoom in: pt geometry unchanged', Math.abs(oz.xPt - o1k.xPt) < 0.5 && Math.abs(oz.stampW - o1k.stampW) < 0.5,
+    `xPt ${o1k.xPt}→${oz.xPt}`);
+
+  // S3p: pinch (Ctrl+wheel) zooms the pages around the cursor, not the window
+  await page.evaluate(() => document.querySelector('.stamp-overlay')?.scrollIntoView({ block: 'center', inline: 'center' }));
+  await sleep(300);
+  const zr = await overlayRect(page);
+  const sBefore = (await dbg(page)).scale;
+  await page.keyboard.down('Control');
+  await page.mouse.move(zr.cx, zr.cy);
+  for (let i = 0; i < 4; i++) { await page.mouse.wheel({ deltaY: -60 }); await sleep(30); }
+  await page.keyboard.up('Control');
+  await sleep(400);
+  const zr2 = await overlayRect(page);
+  const sAfter = (await dbg(page)).scale;
+  const winZoom = await page.evaluate(() => window.visualViewport ? window.visualViewport.scale : 1);
+  t('S3p pinch zoom: page scale up, signature stays under the cursor, window not magnified',
+    sAfter > sBefore * 1.2 && Math.hypot(zr2.cx - zr.cx, zr2.cy - zr.cy) < 12 && winZoom === 1,
+    `scale ${sBefore.toFixed(2)}→${sAfter.toFixed(2)} drift=${Math.hypot(zr2.cx - zr.cx, zr2.cy - zr.cy).toFixed(1)}px vv=${winZoom}`);
   await page.click('#fit'); await sleep(600);
   d = await dbg(page);
-  t('S3 fit: still 1 overlay, geometry stable', d.domOverlays === 1 && Math.abs(d.overlays[0].xPt - o1.xPt) < 0.5);
+  t('S3 fit: still 1 overlay, geometry stable', d.domOverlays === 1 && Math.abs(d.overlays[0].xPt - o1k.xPt) < 0.5);
 
   // S4: scroll — overlay tracks its page, float bar follows or hides, no dupes
   await page.evaluate(() => { document.getElementById('viewer').scrollTop += 300; });
@@ -162,8 +224,8 @@ async function phase1(browser) {
   d = await dbg(page);
   t('S5 reload×3 keepOverlays: exactly 1 overlay (no ghosts)',
     d.domOverlays === 1 && d.overlays.length === 1, `dom=${d.domOverlays} arr=${d.overlays.length}`);
-  t('S5 reload: geometry preserved', Math.abs(d.overlays[0].xPt - o1.xPt) < 0.5,
-    `xPt ${o1.xPt}→${d.overlays[0]?.xPt}`);
+  t('S5 reload: geometry preserved', Math.abs(d.overlays[0].xPt - o1k.xPt) < 0.5,
+    `xPt ${o1k.xPt}→${d.overlays[0]?.xPt}`);
   t('S5 reload: overlay committed + connected', d.overlays[0]?.committed && d.overlays[0]?.connected);
 
   // S6: float bar A+ / A− / delete (scroll the box into view first, like a user)
@@ -193,6 +255,8 @@ async function phase1(browser) {
   await placeStamp(page, 1, 400, 300);
   d = await dbg(page);
   t('S7 two stamps placed', d.domOverlays === 2, `dom=${d.domOverlays}`);
+  await page.evaluate(() => document.querySelectorAll('.stamp-overlay')[0]?.scrollIntoView({ block: 'center' }));
+  await sleep(300);
   const rA = await overlayRect(page, 0);
   await page.mouse.click(rA.cx, rA.cy); await sleep(150);
   await clickSel(page, "#stampDeleteBtn"); await sleep(200);
@@ -275,15 +339,79 @@ async function fillPhase(browser) {
   const d5 = await dbg(page);
   t('F5 reload: fills + stamp survive', d5.fill.fields.length === 2 && d5.domOverlays === 1,
     `fills=${d5.fill.fields.length} stamps=${d5.domOverlays}`);
+  // F5b: Fill & Sign — after the signature lands, Fill is on again (clicking a cell types)
+  t('F5b fill mode comes back after signing', d5.fill.mode === true, `mode=${d5.fill.mode}`);
+
+  // F5c: drag a typed box by its grip; Alt+arrow nudges it
+  const fb0 = d5.fill.fields.find(x => x.page === 3);
+  await page.evaluate(() => document.querySelector('.page-wrap[data-page="3"] .fill-text')?.scrollIntoView({ block: 'center' }));
+  await sleep(300);
+  const gr = await page.evaluate(() => {
+    const el = document.querySelector('.page-wrap[data-page="3"] .fill-text');
+    el.classList.add('active');
+    const g = el.querySelector('.grip').getBoundingClientRect();
+    return { x: g.x + g.width / 2, y: g.y + g.height / 2 };
+  });
+  await page.mouse.move(gr.x, gr.y);
+  await page.mouse.down();
+  await page.mouse.move(gr.x + 50, gr.y + 30, { steps: 6 });
+  await page.mouse.up();
+  await sleep(250);
+  const fb1 = (await dbg(page)).fill.fields.find(x => x.id === fb0.id);
+  t('F5c grip drag moves the typed box', fb1 && fb1.xPt > fb0.xPt + 10 && fb1.yFromBottom < fb0.yFromBottom - 5,
+    fb1 ? `x ${fb0.xPt}→${fb1.xPt} y ${fb0.yFromBottom}→${fb1.yFromBottom}` : 'missing');
+  await page.keyboard.down('Alt'); await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Alt');
+  await sleep(150);
+  const fb2 = (await dbg(page)).fill.fields.find(x => x.id === fb0.id);
+  t('F5c Alt+arrow nudges the typed box 1 pt', fb2 && Math.abs(fb1.xPt - fb2.xPt - 1) < 0.2 && fb2.text === fb0.text,
+    fb2 ? `x ${fb1.xPt}→${fb2.xPt} text="${fb2.text}"` : 'missing');
+
+  // F8: block-letter boxes (page 2, 12 boxes x 60..276, y 180..200) — one character per box
+  await page.evaluate(() => window.__netie.onHostMessage({ type: 'gotoPage', page: 2 }));
+  await sleep(500);
+  await scrollPtIntoView(page, 2, 105, 190);
+  const before8 = (await dbg(page)).fill.fields.length;
+  const p8 = await cssOfPt(page, 2, 105, 190);          // third box
+  await page.mouse.click(p8.x, p8.y);
+  await sleep(350);
+  let f8 = (await dbg(page)).fill.fields.at(-1);
+  t('F8 letter boxes: whole row detected as 12 boxes',
+    (await dbg(page)).fill.fields.length === before8 + 1 && f8.comb === 12 &&
+    Math.abs(f8.xPt - 60) < 3 && Math.abs(f8.wPt - 216) < 5,
+    `comb=${f8.comb} x=${f8.xPt} w=${f8.wPt}`);
+  await page.keyboard.type('900101145678X', { delay: 10 });  // one too many
+  await sleep(400);
+  f8 = (await dbg(page)).fill.fields.at(-1);
+  t('F8 letter boxes: holds exactly 12 characters', f8.text === '900101145678', `text="${f8.text}"`);
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await sleep(300);
+  const posts8 = (await sent(page, 'fillTexts')).at(-1)?.texts || [];
+  const chars = posts8.filter(x => String(x.id || '').startsWith(f8.id + '#'));
+  const centred = chars.length === 12 && chars.every((x, i) => {
+    const centre = x.xPt + 2 + (x.wPt - 6) / 2;
+    return Math.abs(centre - (60 + 18 * i + 9)) < 1.5;
+  });
+  t('F8 letter boxes: host gets one centred character per box', centred,
+    `items=${chars.length} first=${chars[0] ? (chars[0].xPt + 2 + (chars[0].wPt - 6) / 2).toFixed(1) : '-'}`);
+  // Yes/No boxes are two separate cells, not a comb
+  await scrollPtIntoView(page, 2, 490, 713);
+  const pYes = await cssOfPt(page, 2, 490, 713);
+  await page.mouse.click(pYes.x, pYes.y);
+  await sleep(300);
+  const fy = (await dbg(page)).fill.fields.at(-1);
+  t('F8 Yes/No box stays a single cell', fy.comb === 0 && fy.snapped === 'cell', `comb=${fy.comb} snapped=${fy.snapped}`);
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await sleep(250);
 
   // F6: trash deletes field
   await page.evaluate(() => window.__netie.onHostMessage({ type: 'gotoPage', page: 1 }));
   await sleep(500);
+  const n6 = (await dbg(page)).fill.fields.length;
   const p6 = await cssOfPt(page, 1, 112, 600);
   await page.mouse.click(p6.x, p6.y); await sleep(200);
   await clickSel(page, "#fillDeleteBtn"); await sleep(300);
   const d6 = await dbg(page);
-  t('F6 trash deletes field', d6.fill.fields.length === 1, `fields=${d6.fill.fields.length}`);
+  t('F6 trash deletes field', d6.fill.fields.length === n6 - 1, `fields ${n6}→${d6.fill.fields.length}`);
 
   // F7: OCR/host seedFillTexts drops editable boxes at PDF points
   await page.evaluate(() => window.__netie.onHostMessage({

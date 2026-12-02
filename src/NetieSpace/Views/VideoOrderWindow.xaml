@@ -16,9 +16,9 @@
         <Border CornerRadius="16" BorderThickness="1"
                 BorderBrush="{StaticResource GlassBorder}" ClipToBounds="True">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1" Opacity="0.90">
-                    <GradientStop Color="#E6181C28" Offset="0"/>
-                    <GradientStop Color="#D0101420" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
 
@@ -31,8 +31,8 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" BorderBrush="#28FFFFFF" BorderThickness="0,0,0,1"
-                        Background="#F0141820"
+                <Border Grid.Row="0" BorderBrush="{StaticResource NetieVeil28}" BorderThickness="0,0,0,1"
+                        Background="{StaticResource NetiePopup}"
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                     <Grid Margin="16,0">
                         <TextBlock Text="V1 — clip order" FontFamily="{StaticResource DisplayFont}"
@@ -48,8 +48,8 @@
                            Text="Top clip plays first. Drag or use Up/Down. Export uses this packed order (Fade/Wipe still join mixed files)."
                            Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 
-                <Border Grid.Row="2" Margin="12,0,12,6" CornerRadius="4" Background="#F00E1218"
-                        BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
+                <Border Grid.Row="2" Margin="12,0,12,6" CornerRadius="4" Background="{StaticResource NetiePopup}"
+                        BorderBrush="{StaticResource NetieVeil33}" BorderThickness="1" ClipToBounds="True">
                     <ListBox x:Name="ClipList" Background="Transparent" BorderThickness="0" Padding="6"
                              AllowDrop="True"
                              PreviewMouseLeftButtonDown="ClipList_PreviewMouseLeftButtonDown"
@@ -65,7 +65,7 @@
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
                                             <Border x:Name="bd" CornerRadius="4" Padding="10,8"
-                                                    Background="#18FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                    Background="{StaticResource NetieVeil18}" BorderBrush="{StaticResource NetieVeil33}" BorderThickness="1">
                                                 <ContentPresenter/>
                                             </Border>
                                             <ControlTemplate.Triggers>

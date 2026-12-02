@@ -19,10 +19,10 @@
         <Border CornerRadius="24" BorderThickness="1"
                 BorderBrush="{StaticResource GlassBorder}" ClipToBounds="True">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1" Opacity="0.72">
-                    <GradientStop Color="#C0141820" Offset="0"/>
-                    <GradientStop Color="#A8101218" Offset="0.55"/>
-                    <GradientStop Color="#98101828" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="0.55"/>
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
 
@@ -30,8 +30,8 @@
                 <Border CornerRadius="24" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,0.4">
-                            <GradientStop Color="#28FFFFFF" Offset="0"/>
-                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                            <GradientStop Color="{StaticResource NetieVeil28Color}" Offset="0"/>
+                            <GradientStop Color="{StaticResource NetieVeil00Color}" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
@@ -49,12 +49,12 @@
                                 Click="CloseButton_Click"/>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="28" Height="28" CornerRadius="8" Margin="0,0,12,0"
-                                    Background="#10141C" ClipToBounds="True">
+                                    Background="{StaticResource NetiePaper}" ClipToBounds="True">
                                 <Image Source="pack://application:,,,/Assets/netie-icon.png"
                                        Stretch="UniformToFill"
                                        RenderOptions.BitmapScalingMode="HighQuality"/>
                             </Border>
-                            <TextBlock Text="NETIE SPACE" FontFamily="{StaticResource DisplayFont}"
+                            <TextBlock Text="Netie Space" FontFamily="{StaticResource DisplayFont}"
                                        Foreground="{StaticResource TextBrush}" FontSize="18" FontWeight="SemiBold"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
@@ -65,16 +65,16 @@
                                Foreground="{StaticResource MutedBrush}" FontSize="12.5" LineHeight="18"/>
 
                     <StackPanel Grid.Row="2" Margin="0,22,0,0">
-                        <TextBlock Text="Email" Foreground="#A0A8B8" FontSize="12" Margin="0,0,0,6"/>
+                        <TextBlock Text="Email" Foreground="{StaticResource NetieMuted}" FontSize="12" Margin="0,0,0,6"/>
                         <TextBox x:Name="EmailBox" Height="40" Padding="12,10" Margin="0,0,0,14"
-                                 Background="#28FFFFFF" Foreground="#F2F4F8"
-                                 BorderBrush="#50FFFFFF" BorderThickness="1"
+                                 Background="{StaticResource NetieVeil28}" Foreground="{StaticResource NetieInk}"
+                                 BorderBrush="{StaticResource NetieVeil50}" BorderThickness="1"
                                  CaretBrush="#5EC4B8" FontSize="14"/>
 
-                        <TextBlock Text="Password" Foreground="#A0A8B8" FontSize="12" Margin="0,0,0,6"/>
+                        <TextBlock Text="Password" Foreground="{StaticResource NetieMuted}" FontSize="12" Margin="0,0,0,6"/>
                         <PasswordBox x:Name="PasswordBox" Height="40" Padding="12,10" Margin="0,0,0,8"
-                                     Background="#28FFFFFF" Foreground="#F2F4F8"
-                                     BorderBrush="#50FFFFFF" BorderThickness="1"
+                                     Background="{StaticResource NetieVeil28}" Foreground="{StaticResource NetieInk}"
+                                     BorderBrush="{StaticResource NetieVeil50}" BorderThickness="1"
                                      CaretBrush="#5EC4B8" FontSize="14"/>
 
                         <TextBlock x:Name="StatusText" Margin="0,8,0,0" TextWrapping="Wrap"

@@ -1,20 +1,36 @@
 namespace NetieSpace.Apps.Shell;
 
 /// <summary>
-/// One accent per app: PDF red, Image teal, Video violet, MD slate. Colours as #RRGGBB; the WPF side
-/// turns them into the Shell* accent brushes. <see cref="Ink"/> is the text colour on <see cref="Accent"/>,
-/// <see cref="Strong"/> the colour for icons and links on <see cref="Tint"/> or white.
+/// The app accents. Every app shares one family now (one design across Netie PDF, Image, Video and MD):
+/// the Netie teal for fills, a warm neutral for the selected sidebar row and the tool icon tiles, near-black
+/// icons. Colours as #RRGGBB; the WPF side turns them into the Shell* accent brushes. <see cref="Ink"/> is the
+/// text colour on <see cref="Accent"/>, <see cref="Strong"/> the colour for icons and links on <see cref="Tint"/>
+/// or the paper. The key stays per app so the window, the recents and the jump list still know which app it is.
 /// </summary>
 public sealed record AppPalette(string Key, string Accent, string Hover, string Press, string Tint, string Strong, string Ink)
 {
-    public static readonly AppPalette Pdf = new("pdf", "#D7322B", "#BF2A24", "#A5231E", "#FCE9E8", "#B8261F", "#FFFFFF");
-    public static readonly AppPalette Image = new("image", "#0C7A71", "#09685F", "#07564F", "#E0F4F2", "#09685F", "#FFFFFF");
-    public static readonly AppPalette Video = new("video", "#6D4AE0", "#5B3BC9", "#4C2FAD", "#EFEAFD", "#5B3BC9", "#FFFFFF");
-    public static readonly AppPalette Md = new("md", "#475569", "#3A4657", "#2E3846", "#EBEEF2", "#3A4657", "#FFFFFF");
+    private static AppPalette Family(string key) => new(key, "#0B746B", "#09685F", "#07564F", "#ECEAE2", "#3D3C38", "#FFFFFF");
+
+    public static readonly AppPalette Pdf = Family("pdf");
+    public static readonly AppPalette Image = Family("image");
+    public static readonly AppPalette Video = Family("video");
+    public static readonly AppPalette Md = Family("md");
 
     public static IReadOnlyList<AppPalette> All { get; } = new[] { Pdf, Image, Video, Md };
 
-    /// <summary>The palette of an app key; the Image teal (the family default) for anything else.</summary>
-    public static AppPalette For(string? key) =>
-        All.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)) ?? Image;
+    // Dark keeps the fills and swaps the neutral tint and the icon colour for ones that sit on the dark paper.
+    public static readonly AppPalette PdfDark = Pdf with { Tint = "#353431", Strong = "#E8E6DE" };
+    public static readonly AppPalette ImageDark = Image with { Tint = "#353431", Strong = "#E8E6DE" };
+    public static readonly AppPalette VideoDark = Video with { Tint = "#353431", Strong = "#E8E6DE" };
+    public static readonly AppPalette MdDark = Md with { Tint = "#353431", Strong = "#E8E6DE" };
+
+    public static IReadOnlyList<AppPalette> DarkAll { get; } = new[] { PdfDark, ImageDark, VideoDark, MdDark };
+
+    /// <summary>The palette of an app key; the Image palette (the family default) for anything else.</summary>
+    public static AppPalette For(string? key) => For(key, dark: false);
+
+    /// <summary>The light or dark palette of an app key.</summary>
+    public static AppPalette For(string? key, bool dark) =>
+        (dark ? DarkAll : All).FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase))
+        ?? (dark ? ImageDark : Image);
 }

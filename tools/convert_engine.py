@@ -26,7 +26,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 # Sibling module: the only place PDF libraries (pypdfium2, pikepdf, reportlab, svglib) are imported.
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
@@ -471,6 +471,77 @@ def docx_to_text(src: Path) -> str:
     return html.unescape(text).strip() + "\n"
 
 
+# Picture types a browser shows as-is; the rest (EMF / WMF / TIFF from Word) are re-saved as PNG.
+_WEB_PICTURE_EXT = {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif",
+    "image/webp": ".webp", "image/svg+xml": ".svg",
+}
+
+
+def docx_to_markdown(src: Path, dest: Path) -> tuple[str, str] | None:
+    """DOCX -> Markdown that keeps headings, lists, tables, bold / italic, links and pictures.
+
+    The zip-text route kept paragraphs only: every heading, table and picture was lost. mammoth maps
+    Word styles to HTML and markdownify turns that into Markdown. Pictures go next to the .md in
+    "<name>.assets/" (the Typora convention) and are linked relatively, so the .md and its folder
+    move together and open the same in Netie MD, Typora, Obsidian or VS Code.
+    """
+    mammoth = try_import("mammoth")
+    try:
+        from markdownify import markdownify
+    except Exception:
+        return None
+    if mammoth is None:
+        return None
+
+    assets = dest.parent / f"{dest.stem}.assets"
+    counter = [0]
+
+    def save_picture(image):
+        counter[0] += 1
+        with image.open() as fh:
+            blob = fh.read()
+        ext = _WEB_PICTURE_EXT.get((image.content_type or "").lower())
+        if ext is None:
+            png = _picture_as_png(blob)
+            if png is None:
+                return {"alt": image.alt_text or f"picture {counter[0]} (unsupported format)"}
+            blob, ext = png, ".png"
+        name = f"image{counter[0]}{ext}"
+        assets.mkdir(parents=True, exist_ok=True)
+        (assets / name).write_bytes(blob)
+        return {"src": f"{quote(assets.name)}/{name}", "alt": image.alt_text or ""}
+
+    import mammoth.images  # noqa: F401  (submodule; try_import returned the package)
+
+    try:
+        with src.open("rb") as fh:
+            result = mammoth.convert_to_html(fh, convert_image=mammoth.images.img_element(save_picture))
+    except Exception:
+        return None  # not a Word zip mammoth can read: the zip-text route below still tries
+    # Word tables have no header cells; take the first row as the header instead of an empty one.
+    text = markdownify(result.value, heading_style="ATX", bullets="-", strip=["span"], table_infer_header=True)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if not text:
+        return None
+    return text + "\n", "mammoth-md"
+
+
+def _picture_as_png(blob: bytes) -> bytes | None:
+    """EMF / WMF / TIFF / BMP -> PNG through Pillow (EMF and WMF render on Windows only)."""
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(blob)) as im:
+            out = io.BytesIO()
+            im.convert("RGBA").save(out, "PNG")
+            return out.getvalue()
+    except Exception:
+        return None
+
+
 def _xlsx_col_index(ref: str) -> int:
     letters = "".join(c for c in ref if c.isalpha())
     n = 0
@@ -543,6 +614,14 @@ def file_to_markdown(src: Path) -> tuple[str, str]:
         return _read_markup(src), "copy"
 
     if ext == ".pdf":
+        # Every backend below reads only the text layer, and a scan has none: say so at once. markitdown alone took
+        # 59 s of an 87 s scan export to import (magika -> onnxruntime) on a busy PC, only to find nothing.
+        try:
+            scanned = not pdf_backend.has_text(src)
+        except Exception:
+            scanned = False  # pdfium could not open it: let the other backends try, as before
+        if scanned:
+            raise RuntimeError("no PDF-to-markdown backend (the PDF has no text layer)")
         for fn in (via_pdfmd, via_markitdown, via_pdfium_text):
             got = fn(src)
             if got:
@@ -3237,7 +3316,8 @@ def action_to_md(argv: list[str]) -> dict:
         return src
     dest = Path(positionals[1]) if len(positionals) > 1 else sibling(src, ".md")
     try:
-        text, tool = file_to_markdown(src)
+        got = docx_to_markdown(src, dest) if src.suffix.lower() == ".docx" else None
+        text, tool = got if got else file_to_markdown(src)
     except RuntimeError:
         text, tool = "", None
     ext = src.suffix.lower()

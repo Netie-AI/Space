@@ -80,6 +80,54 @@ public static class UserPrefs
         set => Write("CloudPathPrompted", value ? "1" : "0");
     }
 
+    // The two peek prefs below are read on the keyboard-hook thread and on every WM_WINDOWPOSCHANGED,
+    // so they are cached in memory instead of re-reading prefs.env each time.
+    private static string? _peekHotkey;
+    private static bool? _peekAlwaysOnTop;
+
+    /// <summary>Key that opens / closes the peek from Explorer or the Desktop.</summary>
+    public static PeekHotkey PeekHotkey
+    {
+        get
+        {
+            _peekHotkey ??= Read("PeekHotkey") ?? "space";
+            return _peekHotkey switch
+            {
+                "ctrl+shift+space" => PeekHotkey.CtrlShiftSpace,
+                "off" => PeekHotkey.Off,
+                _ => PeekHotkey.Space,
+            };
+        }
+        set
+        {
+            _peekHotkey = value switch
+            {
+                PeekHotkey.CtrlShiftSpace => "ctrl+shift+space",
+                PeekHotkey.Off => "off",
+                _ => "space",
+            };
+            Write("PeekHotkey", _peekHotkey);
+        }
+    }
+
+    /// <summary>Peek floats above other apps (default). Off = a normal window other apps can cover.</summary>
+    public static bool PeekAlwaysOnTop
+    {
+        get => _peekAlwaysOnTop ??= ReadBool("PeekAlwaysOnTop", defaultValue: true);
+        set
+        {
+            _peekAlwaysOnTop = value;
+            Write("PeekAlwaysOnTop", value ? "1" : "0");
+        }
+    }
+
+    public static string PeekHotkeyLabel(PeekHotkey key) => key switch
+    {
+        PeekHotkey.CtrlShiftSpace => "Ctrl+Shift+Space",
+        PeekHotkey.Off => "Off",
+        _ => "Space",
+    };
+
     public static bool ReadBool(string key, bool defaultValue)
     {
         var raw = Read(key);
@@ -138,4 +186,14 @@ public static class UserPrefs
             IoFile.WriteAllLines(PrefsPath, lines);
         }
     }
+}
+
+public enum PeekHotkey
+{
+    /// <summary>Plain Space, no modifiers (Quick Look style).</summary>
+    Space,
+    /// <summary>For people who type a lot in Explorer, or whose IME uses Ctrl/Shift+Space.</summary>
+    CtrlShiftSpace,
+    /// <summary>No key: open files from the Space app or Open with.</summary>
+    Off,
 }

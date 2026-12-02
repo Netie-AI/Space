@@ -23,11 +23,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="PdfSharpCore" Version="1.3.65" />
     <PackageReference Include="PdfPig" Version="0.1.9" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
+    <PackageReference Include="Markdig" Version="0.38.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -62,6 +63,7 @@
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\AppLogger.cs" Link="Linked\AppLogger.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\ProjectRoot.cs" Link="Linked\ProjectRoot.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\PythonLocator.cs" Link="Linked\PythonLocator.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ComfyUiClient.cs" Link="Linked\ComfyUiClient.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\WindowsAiClient.cs" Link="Linked\WindowsAiClient.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\PdfCmsSigner.cs" Link="Linked\PdfCmsSigner.cs" />
@@ -76,11 +78,13 @@
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\RecentFiles.cs" Link="Linked\Apps\Shell\RecentFiles.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\ToolPageModel.cs" Link="Linked\Apps\Shell\ToolPageModel.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\HomeModel.cs" Link="Linked\Apps\Shell\HomeModel.cs" />
+    <Compile Include="..\..\src\NetieSpace\Apps\Shell\ToolLaunchers.cs" Link="Linked\Apps\Shell\ToolLaunchers.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\SnapshotArgs.cs" Link="Linked\Apps\Shell\SnapshotArgs.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\TileGlyphs.cs" Link="Linked\Apps\Shell\TileGlyphs.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\ToolGlyphs.cs" Link="Linked\Apps\Shell\ToolGlyphs.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\OptionLabels.cs" Link="Linked\Apps\Shell\OptionLabels.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\AppPalette.cs" Link="Linked\Apps\Shell\AppPalette.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\NetieTheme.cs" Link="Linked\NetieTheme.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\PreviewPlan.cs" Link="Linked\Apps\Shell\PreviewPlan.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\ToolSearch.cs" Link="Linked\Apps\Shell\ToolSearch.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Shell\OpenWith.cs" Link="Linked\Apps\Shell\OpenWith.cs" />
@@ -95,7 +99,11 @@
     <Compile Include="..\..\src\NetieSpace\Apps\Video\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Video\Windows\**" Link="Linked\Apps\Video\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Bridge\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Bridge\Windows\**" Link="Linked\Apps\Bridge\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Md\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Md\Windows\**" Link="Linked\Apps\Md\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\NetieSpace\Apps\Shell\MdMarkdigEngine.cs" Link="Linked\Apps\Shell\MdMarkdigEngine.cs" />
     <Compile Condition="'$(NetieWindowsTests)' == 'true'" Include="..\..\src\NetieSpace\Apps\*\Windows\**\*.cs" Link="Linked\Apps\Windows\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Netie MD applies the shared theme to its WebView (NetieThemeWpf reads the saved choice through UserPrefs). -->
+    <Compile Condition="'$(NetieWindowsTests)' == 'true'" Include="..\..\src\NetieSpace\Helpers\NetieThemeWpf.cs" Link="Linked\NetieThemeWpf.cs" />
+    <Compile Condition="'$(NetieWindowsTests)' == 'true'" Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
     <!-- PptxDeck is pure Open XML (no WinRT), so the Linux gate compiles it too and can run its tests. -->
     <Compile Condition="'$(NetieWindowsTests)' != 'true'" Include="..\..\src\NetieSpace\Apps\Pdf\Windows\PptxDeck.cs" Link="Linked\Apps\Windows\Pdf\PptxDeck.cs" />
     <Compile Include="..\..\src\NetieSpace\Apps\Tools\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Tools\Windows\**" Link="Linked\Apps\Tools\%(RecursiveDir)%(Filename)%(Extension)" />

@@ -35,8 +35,7 @@
         </Border>
 
         <Grid Grid.Column="1">
-            <Border Height="3" VerticalAlignment="Top" Background="{DynamicResource ShellAccent}" Panel.ZIndex="2"/>
-            <local:HomeView x:Name="Home"/>
+           <local:HomeView x:Name="Home"/>
             <local:ToolPageView x:Name="ToolPage" Visibility="Collapsed"/>
         </Grid>
     </Grid>
