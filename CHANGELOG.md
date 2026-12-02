@@ -4,7 +4,7 @@ Append-only. Never edited, only added to. Newest first.
 
 ## 2026-11-20
 
-- Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404).
+- Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404); per-tool cancel clips for `vid-reverse`; WebView2 block counter sees external subresources again (drop host-resolver NOTFOUND).
 
 - S50 wave 5 peek chrome (founder: "clean adobe like ui with peek feature"). Peek header is one row: the kind's primary action (Open in Netie PDF/Image/Video/MD, or Edit when there is none), Look up, Share, Settings, **More**, Close. Every other action (Summary, Chat, AI setup, Workbench, OCR, Copy, Compress, Rotate 90, Remove BG, Send to Comfy, Windows AI) is the same Button moved into the More sheet. Zoom is compact on the right of a content toolbar. Fit never enlarges (a 64 px picture opens at 100%, not 684%). Tooltips open only after the pointer really moves and close themselves after 3.5 s. Summary strip is two lines, and hidden for pictures and clips until asked. Video logs what MediaElement reports (`[video]` lines) and shows a still frame when it has no picture. `check-desktop.ps1` waits for the content, checks the header is one Y band, the More sheet, the zoom label, memo.docx ink contrast and the video pane.
 
