@@ -232,8 +232,10 @@ def via_markitdown(src: Path) -> tuple[str, str] | None:
     md = MarkItDown()
     try:
         result = md.convert(str(src))
-    except Exception:
-        # UnsupportedFormat / MissingDependency: not a result, let the next backend try.
+    except BaseException as exc:
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+        # UnsupportedFormat / MissingDependency (BaseException in markitdown 0.0.2): let next backend try.
         return None
     text = (getattr(result, "text_content", None) or "").strip()
     if not text:
