@@ -671,7 +671,7 @@ public sealed partial class VideoToolProvider
 
     // ------------------------------------------------------------------ vid-gif-editor
 
-    internal static Task<IReadOnlyList<string>> GifEditorAsync(ToolRequest r, IProgress<ToolProgress>? p, CancellationToken ct)
+    internal static async Task<IReadOnlyList<string>> GifEditorAsync(ToolRequest r, IProgress<ToolProgress>? p, CancellationToken ct)
     {
         var start = ParseTime(Opt(r, "start") ?? "0", "start");
         var durText = Opt(r, "duration");
@@ -681,17 +681,31 @@ public sealed partial class VideoToolProvider
         if (width != 0 && width < 16) throw new ArgumentException("option 'width': " + width + " is below 16 (use 0 to keep the size)");
         var fpsOpt = IntOpt(r, "fps", 0, 30, 0);
         var speed = IntOpt(r, "speed", 25, 400, 100);
+        var reverse = BoolOpt(r, "reverse", false);
+        var boomerang = BoolOpt(r, "boomerang", false);
+        var loop = IntOpt(r, "loop", 0, 20, 0);
 
-        return W2OneToOneGif(r, p, ct, (input, info) => GifEditorPlan(input, info, start, length, width, fpsOpt, speed));
+        var temps = new List<string>();
+        try
+        {
+            PrepareGifCaption(Opt(r, "text"), temps, out var textFile, out var font);
+            return await W2OneToOneGif(r, p, ct, (input, info) =>
+                GifEditorPlan(input, info, start, length, width, fpsOpt, speed, reverse, boomerang, loop, textFile, font)).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var t in temps) TryDelete(t);
+        }
     }
 
-    internal static W2Plan GifEditorPlan(string input, VideoInfo info, double start, double? length, int width, int fpsOpt, int speed)
+    internal static W2Plan GifEditorPlan(string input, VideoInfo info, double start, double? length, int width, int fpsOpt, int speed,
+        bool reverse = false, bool boomerang = false, int loop = 0, string? captionFile = null, string? fontFile = null)
     {
         W2CheckWindow(start, info);
         var len = Math.Min(length ?? (info.Duration - start), info.Duration - start);
-        if (len > 120) throw new ArgumentException("option 'duration': a GIF longer than 120 s is not sensible (this would be " + Num(len) + " s)");
         var fps = fpsOpt > 0 ? fpsOpt : (info.Fps >= 1 ? Math.Min(30, (int)Math.Round(info.Fps)) : 12);
-        var outSeconds = len * 100.0 / speed;
+        var outSeconds = len * 100.0 / speed * (boomerang ? 2 : 1);
+        if (outSeconds > 120) throw new ArgumentException("option 'duration': a GIF longer than 120 s is not sensible (this would be " + Num(outSeconds) + " s)");
         var chain = new List<string>();
         if (speed != 100) chain.Add("setpts=PTS*100/" + speed.ToString(CultureInfo.InvariantCulture));
         chain.Add("fps=" + fps.ToString(CultureInfo.InvariantCulture));
@@ -701,10 +715,15 @@ public sealed partial class VideoToolProvider
         var ownWidth = sar >= 1 ? info.Width * sar : info.Width;
         if (width > 0 || fit < Math.Floor(ownWidth))
             chain.Add("scale=" + fit.ToString(CultureInfo.InvariantCulture) + ":-1:flags=lanczos");
-        var graph = "[0:v:0]" + SquarePixels + "," + string.Join(",", chain) + ",split[a][b];[a]palettegen[p];[b][p]paletteuse[g]";
+        if (reverse) chain.Add("reverse");
+        var body = "[0:v:0]" + SquarePixels + "," + string.Join(",", chain);
+        var graph = boomerang
+            ? body + ",split[gf][gr];[gr]reverse[rr];[gf][rr]concat=n=2:v=1:a=0[seq]"
+            : body + "[seq]";
+        graph = GifFinish(graph, "seq", captionFile, fontFile);
         var a = new List<string>();
         if (start > 0) a.AddRange(new[] { "-ss", Num(start) });
-        a.AddRange(new[] { "-t", Num(len), "-i", input, "-filter_complex", graph, "-map", "[g]", "-an", "-loop", "0" });
+        a.AddRange(new[] { "-t", Num(len), "-i", input, "-filter_complex", graph, "-map", "[g]", "-an", "-loop", loop.ToString(CultureInfo.InvariantCulture) });
         return new W2Plan(a, outSeconds);
     }
 

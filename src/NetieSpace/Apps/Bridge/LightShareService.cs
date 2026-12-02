@@ -1,6 +1,8 @@
 using System.Diagnostics;
+#if WINDOWS
 using System.Windows;
 using System.Windows.Media.Imaging;
+#endif
 using NetieSpace.Apps.Shell;
 using NetieSpace.Helpers;
 using NetieSpace.Services;
@@ -25,6 +27,7 @@ public static class LightShareService
 
     public static void CopyOutputToClipboard(IReadOnlyList<string> paths)
     {
+#if WINDOWS
         if (paths.Count == 0)
             return;
         var files = new System.Collections.Specialized.StringCollection();
@@ -70,6 +73,7 @@ public static class LightShareService
         {
             AppLogger.Warn("clipboard file drop: " + ex.Message);
         }
+#endif
     }
 
     public static async Task<string> SendToAirGptWithConfirmAsync(
@@ -117,12 +121,15 @@ public static class LightShareService
         try
         {
             var exe = Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule?.FileName;
-            if (string.IsNullOrWhiteSpace(exe))
+            if (string.IsNullOrWhiteSpace(exe) ||
+                !IoPath.GetFileNameWithoutExtension(exe).Equals("NetieSpace", StringComparison.OrdinalIgnoreCase))
                 return msg;
-            Process.Start(new ProcessStartInfo(exe, $"--app {AppIdentity.Md.Key} \"{mdPath}\"")
-            {
-                UseShellExecute = true
-            });
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
+            psi.ArgumentList.Add("--app");
+            psi.ArgumentList.Add(AppIdentity.Md.Key);
+            psi.ArgumentList.Add("--open");
+            psi.ArgumentList.Add(mdPath);
+            Process.Start(psi);
         }
         catch (Exception ex)
         {

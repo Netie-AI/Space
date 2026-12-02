@@ -82,6 +82,12 @@ internal static class Readiness
                 IoFile.WriteAllText(p, "1\n00:00:00,000 --> 00:00:02,000\nHello from Netie\n\n", Encoding.UTF8);
                 return p;
             }
+            case ".docx":
+                return PdfFromOfficeTests.MakeDocx(dir);
+            case ".xlsx":
+                return PdfFromOfficeTests.MakeXlsx(dir);
+            case ".pptx":
+                return PdfFromOfficeTests.MakePptx(dir, "Slide 1", "Slide 2");
             default:
                 return null;
         }
@@ -90,7 +96,7 @@ internal static class Readiness
     /// <summary>Preferred fixture order: cheap, well-supported types first.</summary>
     public static readonly string[] Preference =
     {
-        ".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".mov", ".mkv", ".mp3", ".wav", ".m4a", ".gif", ".bmp", ".html", ".htm", ".srt",
+        ".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".mov", ".mkv", ".mp3", ".wav", ".m4a", ".gif", ".bmp", ".html", ".htm", ".srt", ".docx", ".xlsx", ".pptx",
     };
 
     public static string? PickExt(ToolEntry e)

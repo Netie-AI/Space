@@ -10,7 +10,7 @@ namespace NetieSpace.Tests;
 
 public class PdfFromOfficeTests
 {
-    private static string MakeDocx(string dir)
+    internal static string MakeDocx(string dir)
     {
         var path = IoPath.Combine(dir, "memo.docx");
         using var doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
@@ -31,7 +31,7 @@ public class PdfFromOfficeTests
         return path;
     }
 
-    private static string MakeXlsx(string dir)
+    internal static string MakeXlsx(string dir)
     {
         var path = IoPath.Combine(dir, "budget.xlsx");
         using var doc = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook);
@@ -52,7 +52,7 @@ public class PdfFromOfficeTests
         return path;
     }
 
-    private static string MakePptx(string dir, params string[] slideTitles)
+    internal static string MakePptx(string dir, params string[] slideTitles)
     {
         var path = IoPath.Combine(dir, "deck.pptx");
         using var doc = PresentationDocument.Create(path, PresentationDocumentType.Presentation);

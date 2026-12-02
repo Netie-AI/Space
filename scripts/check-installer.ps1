@@ -88,7 +88,7 @@ if (Test-Path -LiteralPath $exe) {
         $total = @($doc.tools).Count
         $avail = @($doc.tools | Where-Object { $_.available }).Count
         Check ($total -eq 91) "tool rows $total (want 91)"
-        Check ($avail -ge 68) "tools available $avail (want >= 68)"
+        Check ($avail -ge 74) "tools available $avail (want >= 74)"
     } else { Fail 'list-tools.json not written' }
 
     # 3. one real tool

@@ -547,6 +547,7 @@ public partial class PreviewWindow : Window
         ResetTooltipGuard();
         RefreshSummaryToggleLabel();
         var isVideo = kind == PreviewKind.Video;
+        var isAudio = kind == PreviewKind.Audio;
         var isPdf = kind == PreviewKind.Pdf;
         var isImage = kind == PreviewKind.Image;
         var isTextCode = kind is PreviewKind.Text or PreviewKind.Markdown;
@@ -674,6 +675,10 @@ public partial class PreviewWindow : Window
 
         if (VideoEditorChrome is not null)
             VideoEditorChrome.Visibility = isVideo && _editMode ? Visibility.Visible : Visibility.Collapsed;
+        if (AudioCard is not null)
+            AudioCard.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
+        if (AudioTrimRow is not null)
+            AudioTrimRow.Visibility = isAudio ? Visibility.Visible : Visibility.Collapsed;
         if (VideoLightHint is not null)
             VideoLightHint.Visibility = Visibility.Collapsed;
 
@@ -1304,6 +1309,45 @@ public partial class PreviewWindow : Window
             return;
         }
 
+        if (content.Kind == PreviewKind.Audio)
+        {
+            _editMode = false;
+            VideoPanel.Visibility = Visibility.Visible;
+            if (AudioCard is not null)
+                AudioCard.Visibility = Visibility.Visible;
+            if (AudioTitle is not null)
+                AudioTitle.Text = content.FileName;
+            if (AudioTrimRow is not null)
+                AudioTrimRow.Visibility = Visibility.Visible;
+            if (VideoEditorChrome is not null)
+                VideoEditorChrome.Visibility = Visibility.Collapsed;
+            if (VideoLightHint is not null)
+                VideoLightHint.Visibility = Visibility.Collapsed;
+            if (VideoPoster is not null)
+                VideoPoster.Visibility = Visibility.Collapsed;
+            ConvertStatusText.Text = "";
+            SummaryText.Text = "";
+            try
+            {
+                PreviewVideo.Source = new Uri(content.FilePath);
+                PreviewVideo.Volume = 1;
+                PreviewVideo.Play();
+                PlayPauseButton.Content = "Pause";
+                _videoTimer.Start();
+                UpdateActionButtons(PreviewKind.Audio);
+                UpdateMarkRangeTint();
+                _videoOpened = false;
+                _videoFailed = false;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Audio open failed: {ex.Message}");
+                ConvertStatusText.Text = $"Could not open audio: {ex.Message}";
+            }
+
+            return;
+        }
+
         if (content.Kind == PreviewKind.ShellInfo &&
             !string.IsNullOrWhiteSpace(content.FilePath) &&
             !IoDirectory.Exists(content.FilePath))
@@ -1434,6 +1478,11 @@ public partial class PreviewWindow : Window
     {
         _videoFailed = true;
         LogVideoProbe("MediaFailed", $"error='{e.ErrorException?.GetType().Name}: {e.ErrorException?.Message}'");
+        if (_content?.Kind == PreviewKind.Audio)
+        {
+            ConvertStatusText.Text = "Could not play this audio file.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_currentFilePath) || !_ffmpeg.IsAvailable)
         {
             ConvertStatusText.Text = $"Video playback failed: {e.ErrorException?.Message}";
@@ -4087,6 +4136,8 @@ public partial class PreviewWindow : Window
         var a = _markIn.HasValue ? FormatTs(_markIn.Value) : "—";
         var b = _markOut.HasValue ? FormatTs(_markOut.Value) : "—";
         MarkRangeText.Text = $"In {a} · Out {b}";
+        if (AudioMarkText is not null)
+            AudioMarkText.Text = MarkRangeText.Text;
         UpdateMarkRangeTint();
         ScheduleTimelineLayout();
     }
@@ -6490,6 +6541,32 @@ public partial class PreviewWindow : Window
 
         var dir = IoPath.GetDirectoryName(_currentFilePath) ?? "";
         var srcExt = IoPath.GetExtension(_currentFilePath).ToLowerInvariant();
+        if (IsAudioPath(_currentFilePath))
+        {
+            var audioExt = srcExt.TrimStart('.');
+            var nameA = $"{IoPath.GetFileNameWithoutExtension(_currentFilePath)}_{tag}_{DateTime.Now:HHmmss}{srcExt}";
+            var dlgA = new SaveFileDialog
+            {
+                Title = "Save audio as",
+                Filter = "MP3 audio|*.mp3|WAV audio|*.wav|M4A audio|*.m4a|AAC audio|*.aac|FLAC audio|*.flac|OGG audio|*.ogg|All files|*.*",
+                DefaultExt = audioExt,
+                FilterIndex = srcExt switch
+                {
+                    ".wav" => 2,
+                    ".m4a" => 3,
+                    ".aac" => 4,
+                    ".flac" => 5,
+                    ".ogg" => 6,
+                    _ => 1
+                },
+                AddExtension = true,
+                FileName = nameA,
+                InitialDirectory = dir,
+                OverwritePrompt = true
+            };
+            return dlgA.ShowDialog(this) == true ? dlgA.FileName : null;
+        }
+
         var defaultExt = srcExt is ".mp4" or ".m4v" or ".webm" or ".mkv" or ".mov" ? srcExt : ".mp4";
         var name = $"{IoPath.GetFileNameWithoutExtension(_currentFilePath)}_{tag}_{DateTime.Now:HHmmss}{defaultExt}";
         var dlg = new SaveFileDialog
@@ -7868,6 +7945,10 @@ public partial class PreviewWindow : Window
             VideoPoster.Visibility = Visibility.Collapsed;
             VideoPoster.Source = null;
         }
+        if (AudioCard is not null)
+            AudioCard.Visibility = Visibility.Collapsed;
+        if (AudioTrimRow is not null)
+            AudioTrimRow.Visibility = Visibility.Collapsed;
         PreviewVideo.Visibility = Visibility.Visible;
     }
 
@@ -8120,7 +8201,7 @@ public partial class PreviewWindow : Window
 
         var haveFile = !string.IsNullOrWhiteSpace(_currentFilePath) && IoFile.Exists(_currentFilePath);
         var formats = haveFile && _convertTargetsAvailable;
-        var docFormats = formats && _content?.Kind is not PreviewKind.Video and not PreviewKind.ShellInfo;
+        var docFormats = formats && _content?.Kind is not PreviewKind.Video and not PreviewKind.Audio and not PreviewKind.ShellInfo;
         ShareFormatsLabel.Visibility = docFormats ? Visibility.Visible : Visibility.Collapsed;
         ShareMdRow.Visibility = docFormats ? Visibility.Visible : Visibility.Collapsed;
         SharePdfRow.Visibility = docFormats ? Visibility.Visible : Visibility.Collapsed;
@@ -8188,7 +8269,7 @@ public partial class PreviewWindow : Window
             _ when kind == PreviewKind.Image => "JPG, PNG, WEBP, GIF, PDF…",
             _ when kind == PreviewKind.Video => "MP4, MOV, MKV, WEBM, GIF, MP3…",
             ".html" or ".htm" => "HTML, PDF, Word…",
-            _ when IsAudioPath(sourcePath) => "MP3, WAV, M4A, AAC…",
+            _ when kind == PreviewKind.Audio || IsAudioPath(sourcePath) => "MP3, WAV, M4A, AAC…",
             _ => "PDF, HTML, Word…"
         };
     }
@@ -8251,7 +8332,7 @@ public partial class PreviewWindow : Window
             _ when kind == PreviewKind.Video => (
                 "MP4 video|*.mp4|MOV video|*.mov|MKV video|*.mkv|WEBM video|*.webm|Animated GIF|*.gif|MP3 audio|*.mp3|All files|*.*",
                 "mp4", 1, stem),
-            _ when IsAudioPath(sourcePath) => (
+            _ when kind == PreviewKind.Audio || IsAudioPath(sourcePath) => (
                 "MP3 audio|*.mp3|WAV audio|*.wav|M4A audio|*.m4a|AAC audio|*.aac|FLAC audio|*.flac|OGG audio|*.ogg|All files|*.*",
                 ext is ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg" ? ext.TrimStart('.') : "mp3",
                 ext switch
@@ -8550,8 +8631,8 @@ public partial class PreviewWindow : Window
             return;
         var local = LocalSummaryService.Build(content);
         SummaryText.Text = local;
-        // A clip's summary is its facts only: no cloud call for a video.
-        if (content.Kind == PreviewKind.Video)
+        // A clip or a sound file has no document to send: no cloud call.
+        if (content.Kind is PreviewKind.Video or PreviewKind.Audio)
             return;
 
         if (!EnsureCloudPathAcked())

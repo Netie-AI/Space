@@ -24,26 +24,24 @@
 6. **S50 integration branch (#311, wave 4 consolidated)** -- 12 lanes merged, every lane
    branch proven an ancestor. Windows CI green at 762860f: xunit 1365 passed 0 skipped,
    exe checks PASS, desktop (real windows, UI Automation) PASS, installer PASS. Linux 1275.
-7. **Tools** -- 91 catalog rows, **68 available on the Windows runner** (floor enforced in
-   `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-repair, pdf-sign-self,
-   pdf-redact, pdf-from-html, img-html-to-image, vid-meme, vid-stop-motion, vid-screen-record.
-   This branch adds img-photo-editor (ImageSharp 1.0.4) and img-repair (WIC), and WIC decode for tif/webp.
-   `--doctor [--json]` gives every engine a definite state (13 of 31 present on the runner).
-8. **Apps** -- Netie PDF / Image / Video / MD (`--app md`, local pictures only, print to PDF).
+7. **Tools** -- 91 catalog rows, **74 available on the Windows runner** (floor enforced in
+   `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-from-word/powerpoint/excel,
+   pdf-scan, pdf-ocr (`*-ocr.pdf` `3 Tr` text layer), img-photo-editor, img-repair, WIC tif/webp.
+   `--doctor [--json]` gives every engine a definite state.
+8. **Apps** -- Netie PDF / Image / Video / MD (`--app md`, GFM + subfolder pics + print to PDF).
    Four Start Menu shortcuts; every icon checked before any shortcut is written.
 9. **Install** -- per-user Inno Setup (`installer/NetieSpace.iss`, package.yml): silent
    install, tools, shortcuts, uninstall green on CI. Clean machine and upgrade unverified.
-10. **Send to phone** -- `--send-to-phone FILE [--yes]`: no --yes = disclosure, nothing sent
-   (Space#3). Proven on CI with AirGPT absent; never run against a live AirGPT.
+10. **Ecosystem & Light Share** -- `DropConvertClient` (`127.0.0.1:8765`, `wait=1`, sibling pics),
+   Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336).
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
-13. **PDF flow panels (S50 wave 6, lane W6-2, PR into the integration branch)** -- Merge strip, page grid
-   (Organize / Remove / Rotate) and click-to-place Sign in `Apps/Shell/Panels/Pdf/`; engine pieces are pure and
-   under xunit (`PdfFlowTests`). `--snapshot --files --state` renders them; `checks.d/pdf-flow.ps1` asserts the
-   page order and the drawn counts. Drag from Explorer, Preview launch, and the look are verified only by CI PNGs.
-12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
-   actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
-   clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
+12. **Peek chrome (S50 wave 5)** -- header is one row, secondary actions in a More sheet, Fit never
+   enlarges, tooltips guarded, summary hidden for pictures/clips, configurable caret-safe hotkey.
+13. **Wave 6 visual flows** -- PDF panels (`Apps/Shell/Panels/Pdf/`), Image live before/after + crop +
+   watermark pad (`Apps/Shell/Panels/Image/`), Video filmstrip + presets (`vid-flow`).
+14. **GIF + audio peek (#338)** -- `vid-to-gif` stacks stills (loop, boomerang, caption). GIF studio
+   reverses, boomerangs, loops, captions. Peek kind Audio plays and trims to a new audio file.
 
 ## Next
 

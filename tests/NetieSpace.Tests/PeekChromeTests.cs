@@ -115,6 +115,7 @@ public class PeekChromeTests
     [Theory]
     [InlineData(PreviewKind.Image, false)]
     [InlineData(PreviewKind.Video, false)]
+    [InlineData(PreviewKind.Audio, false)]
     [InlineData(PreviewKind.Pdf, true)]
     [InlineData(PreviewKind.Office, true)]
     [InlineData(PreviewKind.Markdown, true)]

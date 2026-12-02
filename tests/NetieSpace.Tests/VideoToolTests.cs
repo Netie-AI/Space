@@ -510,17 +510,12 @@ public class VideoToolTests
     }
 
     [Fact]
-    public void ToGif_never_upscales_and_refuses_images()
+    public void ToGif_never_upscales_a_video()
     {
         var dir = NewDir();
         var input = MakeVideo(dir, "clip.mp4", seconds: 1);
         var output = RunOk1("vid-to-gif", IoPath.Combine(dir, "out"), new[] { input }, ("width", "1000"));
         Assert.Equal(320, Probe(output).Width);
-        var png = IoPath.Combine(dir, "p.png");
-        MustMakePng(png);
-        var r = Run("vid-to-gif", IoPath.Combine(dir, "out"), new[] { png });
-        Assert.False(r.Ok);
-        Assert.Contains("not built in this version", r.Error);
     }
 
     // ---------------------------------------------------------------- add audio
