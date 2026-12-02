@@ -122,7 +122,7 @@ public class AuditRunnerTests
     public async Task Cancelling_a_video_run_returns_within_two_seconds_and_leaves_nothing()
     {
         var dir = NewDir();
-        var clip = MakeVideo(dir, "long.mp4", seconds: 55, size: "640x360", rate: 30);
+        var clip = MakeVideo(dir, "long.mp4", seconds: 60, size: "1920x1080", rate: 30, crf: 8);
         foreach (var (id, opts) in new[]
         {
             ("vid-convert", new[] { ("format", "webm") }),
