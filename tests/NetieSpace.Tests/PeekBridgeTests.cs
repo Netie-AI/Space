@@ -9,6 +9,7 @@ public class PeekBridgeTests
     [InlineData("Pdf", "pdf", "Open in Netie PDF")]
     [InlineData("Image", "image", "Open in Netie Image")]
     [InlineData("Video", "video", "Open in Netie Video")]
+    [InlineData("Audio", "video", "Open in Netie Video")]
     public void Each_previewable_kind_has_its_app(string kind, string key, string label)
     {
         var app = PeekBridge.ForKind(kind);

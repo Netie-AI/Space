@@ -10,6 +10,7 @@ public enum PreviewKind
     Html,
     Office,
     Video,
+    Audio,
     Binary,
     ShellInfo
 }

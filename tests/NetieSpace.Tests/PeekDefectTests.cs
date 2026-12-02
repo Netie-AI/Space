@@ -70,6 +70,7 @@ public class PeekDefectTests
     [Theory]
     [InlineData(PreviewKind.Image, "Image: photo.png (640x480)")]
     [InlineData(PreviewKind.Video, "Video: clip.mp4")]
+    [InlineData(PreviewKind.Audio, "Audio: tone.mp3")]
     [InlineData(PreviewKind.ShellInfo, "")]
     public void Pictures_and_clips_do_not_offer_to_open_a_document(PreviewKind kind, string raw)
     {

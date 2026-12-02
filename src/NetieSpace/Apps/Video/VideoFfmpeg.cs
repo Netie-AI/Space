@@ -292,6 +292,15 @@ internal static class VideoFfmpeg
         return n;
     }
 
+    public static bool BoolOpt(ToolRequest r, string key, bool fallback)
+    {
+        var v = Opt(r, key);
+        if (v is null) return fallback;
+        if (string.Equals(v, "true", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(v, "false", StringComparison.OrdinalIgnoreCase)) return false;
+        throw new ArgumentException("option '" + key + "': '" + v + "' is not true or false");
+    }
+
     // ---------- encode profiles ----------
 
     public static readonly string[] VideoExts = { ".mp4", ".mov", ".avi", ".mkv", ".webm", ".wmv", ".m4v", ".mpeg", ".3gp", ".ts" };

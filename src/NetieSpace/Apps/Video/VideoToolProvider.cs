@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -105,8 +106,14 @@ public sealed partial class VideoToolProvider : IToolProvider
         if (mode == "delete" && end is null)
             throw new ArgumentException("option 'end' is required when mode is delete");
 
-        return OneToOne(r, p, ct, mode == "delete" ? "cut" : "trim", OutExt, (input, info) =>
+        return OneToOne(r, p, ct, mode == "delete" ? "cut" : "trim",
+            input => IsAudioInput(input) ? AudioOutExt(input) : OutExt(input),
+            (input, info) =>
         {
+            if (IsAudioInput(input))
+                return AudioTrimPlan(input, info, start, end, mode);
+            if (!info.HasVideo) throw new InvalidOperationException(input + " has no video stream");
+            if (info.Duration <= 0) throw new InvalidOperationException("could not read the duration of " + input);
             if (start >= info.Duration)
                 throw new ArgumentException("option 'start' (" + Num(start) + " s) is at or past the end of the video (" + Num(info.Duration) + " s)");
             var web = IsWebM(input);
@@ -133,7 +140,54 @@ public sealed partial class VideoToolProvider : IToolProvider
             if (info.HasAudio) a.AddRange(new[] { "-af", "aselect=lt(t\\," + s + ")+gt(t\\," + e + "),asetpts=if(gt(T\\," + e + ")\\,PTS-(" + Num(cutEnd - start) + ")/TB\\,PTS)" });
             a.AddRange(Encode(web));
             return new Plan(a, info.Duration - (cutEnd - start));
-        });
+        }, needVideo: false);
+    }
+
+    private static bool IsAudioInput(string path) =>
+        AudioExts.Contains(IoPath.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    private static string AudioOutExt(string input)
+    {
+        var ext = IoPath.GetExtension(input).ToLowerInvariant();
+        return AudioExts.Contains(ext) ? ext : ".m4a";
+    }
+
+    private static string[] AudioCodecForExtension(string ext) => ext switch
+    {
+        ".mp3" => AudioCodec("mp3"),
+        ".wav" => AudioCodec("wav"),
+        ".m4a" => AudioCodec("m4a"),
+        ".aac" => new[] { "-c:a", "aac", "-b:a", "192k" },
+        ".flac" => AudioCodec("flac"),
+        ".ogg" => AudioCodec("ogg"),
+        _ => throw new ArgumentException("'" + ext + "' is not an audio extension")
+    };
+
+    private static Plan AudioTrimPlan(string input, VideoInfo info, double start, double? end, string mode)
+    {
+        if (!info.HasAudio) throw new InvalidOperationException(input + " has no audio stream");
+        if (info.Duration <= 0) throw new InvalidOperationException("could not read the duration of " + input);
+        if (start >= info.Duration)
+            throw new ArgumentException("option 'start' (" + Num(start) + " s) is at or past the end of the audio (" + Num(info.Duration) + " s)");
+        var codec = AudioCodecForExtension(AudioOutExt(input));
+        if (mode == "extract")
+        {
+            var stop = Math.Min(end ?? info.Duration, info.Duration);
+            var len = stop - start;
+            var a = new List<string> { "-ss", Num(start), "-i", input, "-t", Num(len), "-vn", "-map", "0:a:0" };
+            a.AddRange(codec);
+            return new Plan(a, len);
+        }
+
+        var cutEnd = Math.Min(end!.Value, info.Duration);
+        if (start <= 0.001 && cutEnd >= info.Duration - 0.001)
+            throw new ArgumentException("deleting the whole audio leaves nothing");
+        var s = Num(start);
+        var e = Num(cutEnd);
+        var args = new List<string> { "-i", input, "-vn", "-map", "0:a:0", "-af",
+            "aselect=lt(t\\," + s + ")+gt(t\\," + e + "),asetpts=N/SR/TB" };
+        args.AddRange(codec);
+        return new Plan(args, info.Duration - (cutEnd - start));
     }
 
     // ------------------------------------------------------------------ vid-split
@@ -565,23 +619,57 @@ public sealed partial class VideoToolProvider : IToolProvider
         return Math.Max(1, px);
     }
 
-    internal static Plan GifPlan(string input, VideoInfo info, double start, double? length, int fps, int width)
+    internal static Plan GifPlan(string input, VideoInfo info, double start, double? length, int fps, int width,
+        int loop = 0, bool boomerang = false, string? captionFile = null, string? fontFile = null)
     {
         if (start >= info.Duration)
             throw new ArgumentException("option 'start' (" + Num(start) + " s) is at or past the end of the video");
         var len = Math.Min(length ?? (info.Duration - start), info.Duration - start);
-        if (len > 120)
-            throw new ArgumentException("option 'duration': a GIF longer than 120 s is not sensible (this would be " + Num(len) + " s); set a shorter duration");
+        var outLen = boomerang ? len * 2 : len;
+        if (outLen > 120)
+            throw new ArgumentException("option 'duration': a GIF longer than 120 s is not sensible (this would be " + Num(outLen) + " s); set a shorter duration");
         var a = new List<string>();
         if (start > 0) a.AddRange(new[] { "-ss", Num(start) });
         a.AddRange(new[] { "-t", Num(len), "-i", input });
-        var fit = GifFitWidth(info, width, len, fps, upscale: false);
-        var graph = $"[0:v:0]{SquarePixels},fps={fps},scale=min({fit}\\,iw):-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse[g]";
-        a.AddRange(new[] { "-filter_complex", graph, "-map", "[g]", "-an", "-loop", "0" });
-        return new Plan(a, len);
+        var fit = GifFitWidth(info, width, outLen, fps, upscale: false);
+        var head = $"[0:v:0]{SquarePixels},fps={fps},scale=min({fit}\\,iw):-1:flags=lanczos";
+        var graph = boomerang
+            ? head + ",split[gf][gr];[gr]reverse[rr];[gf][rr]concat=n=2:v=1:a=0[seq]"
+            : head + "[seq]";
+        graph = GifFinish(graph, "seq", captionFile, fontFile);
+        a.AddRange(new[] { "-filter_complex", graph, "-map", "[g]", "-an", "-loop", loop.ToString(CultureInfo.InvariantCulture) });
+        return new Plan(a, outLen);
     }
 
-    private static Task<IReadOnlyList<string>> ToGifAsync(ToolRequest r, IProgress<ToolProgress>? p, CancellationToken ct)
+    private static string GifCaptionFilter(string textFile, string fontFile) =>
+        "drawtext=fontfile=" + W2FilterPath(fontFile) + ":textfile=" + W2FilterPath(textFile)
+        + ":expansion=none:fontsize=22:fontcolor=white:borderw=2:bordercolor=black:x=(w-text_w)/2:y=h-text_h-8";
+
+    private static string GifFinish(string graph, string srcLabel, string? captionFile, string? fontFile)
+    {
+        var src = srcLabel;
+        if (captionFile is not null && fontFile is not null)
+        {
+            graph += ";[" + src + "]" + GifCaptionFilter(captionFile, fontFile) + "[cap]";
+            src = "cap";
+        }
+        return graph + ";[" + src + "]split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5[g]";
+    }
+
+    private static void PrepareGifCaption(string? text, List<string> temps, out string? textFile, out string? font)
+    {
+        textFile = null;
+        font = null;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (text.Length > 400) throw new ArgumentException("option 'text' is longer than 400 characters");
+        if (text.IndexOf('\0') >= 0) throw new ArgumentException("option 'text' contains a NUL character");
+        font = W2FindFont() ?? throw new InvalidOperationException("no system font was found to draw the caption");
+        textFile = W2NewTemp("gifcap", ".txt");
+        temps.Add(textFile);
+        IoFile.WriteAllText(textFile, text.Replace("\r\n", "\n").Replace("\r", "\n"), new UTF8Encoding(false));
+    }
+
+    private static async Task<IReadOnlyList<string>> ToGifAsync(ToolRequest r, IProgress<ToolProgress>? p, CancellationToken ct)
     {
         var fps = IntOpt(r, "fps", 1, 30, 10);
         var width = IntOpt(r, "width", 64, 1280, 480);
@@ -589,12 +677,109 @@ public sealed partial class VideoToolProvider : IToolProvider
         var durText = Opt(r, "duration");
         double? length = durText is null ? null : ParseTime(durText, "duration");
         if (length is double l && l <= 0) throw new ArgumentException("option 'duration' must be greater than 0");
+        var loop = IntOpt(r, "loop", 0, 20, 0);
+        var boomerang = BoolOpt(r, "boomerang", false);
 
-        foreach (var f in r.Files)
-            if (!VideoExts.Contains(IoPath.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-                throw new NotSupportedException("turning images or GIFs into a GIF is not built in this version: " + f);
+        var files = r.Files.Select(Full).ToList();
+        if (files.Count == 0) throw new ArgumentException("vid-to-gif needs a video or at least one picture");
+        var images = files.Where(f => W2Is(f, W2ImageExts)).ToList();
+        var videos = files.Where(f => W2Is(f, VideoExts)).ToList();
+        if (images.Count + videos.Count != files.Count)
+            throw new NotSupportedException("vid-to-gif takes a video or still pictures: " + files.First(f => !W2Is(f, W2ImageExts) && !W2Is(f, VideoExts)));
+        if (images.Count > 0 && videos.Count > 0)
+            throw new ArgumentException("vid-to-gif takes either still pictures or videos, not both");
 
-        return OneToOne(r, p, ct, "gif", _ => ".gif", (input, info) => GifPlan(input, info, start, length, fps, width));
+        var temps = new List<string>();
+        try
+        {
+            PrepareGifCaption(Opt(r, "text"), temps, out var textFile, out var font);
+            if (images.Count > 0)
+            {
+                if (start > 0)
+                    throw new ArgumentException("option 'start' applies to a video, not to still pictures");
+                return await ImagesToGifAsync(r, images, p, ct, fps, width, length, loop, boomerang, textFile, font).ConfigureAwait(false);
+            }
+
+            return await OneToOne(r, p, ct, "gif", _ => ".gif",
+                (input, info) => GifPlan(input, info, start, length, fps, width, loop, boomerang, textFile, font)).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var t in temps) TryDelete(t);
+        }
+    }
+
+    private static async Task<IReadOnlyList<string>> ImagesToGifAsync(
+        ToolRequest r, IReadOnlyList<string> images, IProgress<ToolProgress>? progress, CancellationToken ct,
+        int fps, int width, double? perFrame, int loop, bool boomerang, string? captionFile, string? fontFile)
+    {
+        if (images.Count > 300) throw new ArgumentException("vid-to-gif takes at most 300 pictures, got " + images.Count);
+        var probed = new List<VideoInfo>();
+        foreach (var img in images)
+        {
+            VideoInfo pi;
+            try { pi = Probe(img); }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvalidOperationException(IoPath.GetFileName(img) + " could not be read as a picture: " + ex.Message);
+            }
+            if (!pi.HasVideo || pi.Width <= 0 || pi.Height <= 0)
+                throw new InvalidOperationException(IoPath.GetFileName(img) + " could not be read as a picture");
+            probed.Add(pi);
+        }
+
+        var hold = perFrame ?? (1.0 / fps);
+        // zoompan holds each still for this many frames. One frame per picture when duration is unset (hold = 1/fps).
+        var framesEach = Math.Max(1, (int)Math.Round(hold * fps));
+        var total = images.Count * framesEach / (double)fps * (boomerang ? 2 : 1);
+        if (total > 120)
+            throw new ArgumentException("option 'duration': a GIF longer than 120 s is not sensible (this would be " + Num(total) + " s); set a shorter duration");
+
+        var first = probed[0];
+        var fit = GifFitWidth(first, width, total, fps, upscale: true);
+        var sar = first.Sar > 0 ? first.Sar : 1.0;
+        double effW = sar >= 1 ? first.Width * sar : first.Width;
+        double effH = sar < 1 ? first.Height / sar : first.Height;
+        var w = Math.Max(2, (fit / 2) * 2);
+        var h = Math.Max(2, ((int)Math.Round(w * effH / Math.Max(1.0, effW)) / 2) * 2);
+        var fpsText = fps.ToString(CultureInfo.InvariantCulture);
+
+        var args = new List<string>();
+        var g = new StringBuilder();
+        var concat = new StringBuilder();
+        for (var i = 0; i < images.Count; i++)
+        {
+            args.AddRange(new[] { "-i", images[i] });
+            if (i > 0) g.Append(';');
+            // select keeps the first frame of an animated GIF. setpts after concat gives the last frame a real duration
+            // so the GIF muxer does not drop it.
+            g.Append($"[{i}:v:0]select=eq(n\\,0),scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,zoompan=z=1:x=0:y=0:d={framesEach.ToString(CultureInfo.InvariantCulture)}:s={w}x{h}:fps={fpsText},format=rgb24[v{i}]");
+            concat.Append($"[v{i}]");
+        }
+        g.Append(';');
+        g.Append(concat);
+        g.Append($"concat=n={images.Count}:v=1:a=0");
+        var graph = g.ToString();
+        if (boomerang)
+            graph += "[pre];[pre]split[gf][gr];[gr]reverse[rr];[gf][rr]concat=n=2:v=1:a=0[seq]";
+        else
+            graph += "[seq]";
+        graph += $";[seq]setpts=N/({fpsText})/TB[timed]";
+        graph = GifFinish(graph, "timed", captionFile, fontFile);
+
+        args.AddRange(new[] { "-filter_complex", graph, "-map", "[g]", "-an", "-loop", loop.ToString(CultureInfo.InvariantCulture) });
+        var outPath = ReserveOutput(r.OutDir, images[0], "gif", ".gif");
+        args.Add(outPath);
+        try
+        {
+            await RunAsync(args, Math.Max(total, 0.2), progress, "building gif", new[] { outPath }, ct).ConfigureAwait(false);
+            return new[] { outPath };
+        }
+        catch
+        {
+            TryDelete(outPath);
+            throw;
+        }
     }
 
     // ------------------------------------------------------------------ vid-add-audio

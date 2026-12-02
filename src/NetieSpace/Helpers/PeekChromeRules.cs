@@ -23,9 +23,9 @@ public static class PeekChromeRules
         return Math.Clamp(fit, MinFitZoom, MaxFitZoom);
     }
 
-    /// <summary>Pictures and clips have no words to summarize: the strip stays hidden until asked.</summary>
+    /// <summary>Pictures, clips, and audio have no words to summarize: the strip stays hidden until asked.</summary>
     public static bool SummaryByDefault(PreviewKind kind) =>
-        kind is not (PreviewKind.Image or PreviewKind.Video);
+        kind is not (PreviewKind.Image or PreviewKind.Video or PreviewKind.Audio);
 
     /// <summary>Edit takes the primary slot only when the kind has no "Open in Netie ..." action.</summary>
     public static bool EditIsPrimary(bool openInAppShown) => !openInAppShown;

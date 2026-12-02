@@ -45,6 +45,31 @@ public sealed class FfmpegService
             ? SiblingOutput(input, "trim")
             : outputPath;
 
+        if (SamePath(input, output))
+            return Fail("Refusing to overwrite the original file.");
+
+        var audio = IsAudioExtension(IoPath.GetExtension(input)) || IsAudioExtension(IoPath.GetExtension(output));
+        if (audio)
+        {
+            // Read-only seek. Stream-copy the audio, then re-encode into the same container if copy fails.
+            var copyAudio = await RunAsync(
+                $"-y -ss {FormatTs(start)} -to {FormatTs(end)} -i \"{input}\" -vn -map 0:a:0 -c:a copy \"{output}\"",
+                output, ct);
+            if (copyAudio.Success && OutputLooksWritten(output))
+                return copyAudio;
+
+            TryDelete(output);
+            var codec = AudioEncodeArgs(IsAudioExtension(IoPath.GetExtension(output)) ? output : input);
+            var reencodeAudio = await RunAsync(
+                $"-y -ss {FormatTs(start)} -to {FormatTs(end)} -i \"{input}\" {codec} \"{output}\"",
+                output, ct);
+            if (reencodeAudio.Success)
+                return reencodeAudio;
+
+            return Fail(
+                $"Stream-copy failed ({copyAudio.Error}); re-encode failed ({reencodeAudio.Error})");
+        }
+
         // Fast path: stream-copy (may snap to keyframes)
         var copy = await RunAsync(
             $"-y -ss {FormatTs(start)} -to {FormatTs(end)} -i \"{input}\" -c copy \"{output}\"",
@@ -944,11 +969,49 @@ public sealed class FfmpegService
             outputPath, ct);
     }
 
-    private static string SiblingOutput(string input, string tag)
+    internal static string SiblingOutput(string input, string tag)
     {
         var dir = IoPath.GetDirectoryName(input)!;
         var name = IoPath.GetFileNameWithoutExtension(input);
-        return IoPath.Combine(dir, $"{name}_{tag}_{DateTime.Now:HHmmss}.mp4");
+        var ext = IoPath.GetExtension(input);
+        if (!IsAudioExtension(ext))
+            ext = ".mp4";
+        return IoPath.Combine(dir, $"{name}_{tag}_{DateTime.Now:HHmmss}{ext}");
+    }
+
+    private static bool IsAudioExtension(string? ext)
+    {
+        ext = (ext ?? "").ToLowerInvariant();
+        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg";
+    }
+
+    private static string AudioEncodeArgs(string path) => IoPath.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".mp3" => "-vn -c:a libmp3lame -q:a 2",
+        ".wav" => "-vn -c:a pcm_s16le",
+        ".m4a" => "-vn -c:a aac -b:a 192k",
+        ".aac" => "-vn -c:a aac -b:a 192k",
+        ".flac" => "-vn -c:a flac",
+        ".ogg" => "-vn -c:a libvorbis -q:a 5",
+        _ => "-vn -c:a aac -b:a 192k"
+    };
+
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(IoPath.GetFullPath(a), IoPath.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static bool OutputLooksWritten(string path)
+    {
+        try { return IoFile.Exists(path) && new System.IO.FileInfo(path).Length > 32; }
+        catch { return false; }
     }
 
     private static string FormatTs(TimeSpan t) =>
