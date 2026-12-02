@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-02
+
+- S50 lane office PDF and scan (branch `feat/s50-office-pdf-md`). Cherry-picked wave 6 PDF flow and Netie MD reading flow onto main. Added `pdf-from-word`, `pdf-from-powerpoint`, and `pdf-from-excel` (Word/PowerPoint/Excel COM `ExportAsFixedFormat` when Office is installed, otherwise Open XML + PdfSharpCore for `.docx`/`.pptx`/`.xlsx`). Added `pdf-scan` with `enhance`, `pagesize` and `margin` options (document whitening, adaptive B/W, multi-page PdfSharpCore, WIC decode fallback on Windows). Catalog engines for the three Office tools are `DocumentFormat.OpenXml` / `LocalPartial` so machines without Office still convert Open XML formats. xunit: `PdfFromOfficeTests`, `PdfScanToolTests`.
+
 ## 2026-11-21
 
 - S50 wave 6 PDF flow (founder: "Scale all ... improve ui ux and real use case"; lane W6-2, branch `claude/w6-pdf-flow`). Merge, Organize, Remove pages, Rotate and Sign are now visual panels on the tool page (`Apps/Shell/Panels/Pdf/`). Merge: a strip of file cards (first-page picture, page-count badge, drag to reorder, Ctrl+Left/Right, drop from Explorer). Organize / Remove / Rotate: a grid of real page pictures with click, Shift and Ctrl selection, rotate, delete, insert blank, undo, drag to reorder, and a "Blank?" badge read from the pixels (a hint only: it never deletes). Sign: click on a page preview; the click is the new `at` option of `pdf-sign-self` (centre of the mark as percent of the page, overrides `position`). The result card gains Preview (peek viewer). Rotate writes through the `pdf-organize` plan (per-page turns), so its output is named `_organized`. Page plan, selection, blank detection and placement are pure code under `Apps/Pdf/` with xunit (`PdfFlowTests.cs`); `--snapshot --view TOOL --files a|b --state "select=2;rotate=90"` renders a panel headless and prints a `PANEL ...` line that `scripts/checks.d/pdf-flow.ps1` asserts. Drag and drop and the Preview launch are unverified by a person.
