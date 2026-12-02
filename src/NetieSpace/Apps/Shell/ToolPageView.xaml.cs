@@ -4,8 +4,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using NetieSpace.Apps.Bridge;
 using NetieSpace.Apps.Tools;
 using NetieSpace.Helpers;
+using NetieSpace.Services;
 
 namespace NetieSpace.Apps.Shell;
 
@@ -28,6 +30,7 @@ public partial class ToolPageView : UserControl
     private bool _running;
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _resultCts;
+    private bool _airGptConfirmAnswered;
 
     public ToolPageView()
     {
@@ -36,6 +39,9 @@ public partial class ToolPageView : UserControl
         ActionButton.Click += async (_, _) => await RunAsync();
         OpenButton.Click += (_, _) => OpenOutput();
         ShowButton.Click += (_, _) => ShowOutput();
+        CopyResultButton.Click += (_, _) => CopyResult();
+        SendPhoneButton.Click += async (_, _) => await SendToAirGptAsync();
+        ToMarkdownButton.Click += async (_, _) => await ToMarkdownAsync();
         BackButton.Click += (_, _) => BackRequested?.Invoke();
         DropZone.DragOver += OnDragOver;
         DropZone.Drop += OnDrop;
@@ -426,6 +432,9 @@ public partial class ToolPageView : UserControl
         ResultMarkGlyph.Text = IconFont.Available ? (summary.Ok ? "\uE73E" : "\uE711") : (summary.Ok ? "+" : "x");
         ResultButtons.Visibility = _output is null ? Visibility.Collapsed : Visibility.Visible;
         PanelDecorateResult();
+        ToMarkdownButton.Visibility = _output is not null && LightShareService.CanConvertToMarkdown(_output)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         ResultThumb.Source = null;
         ResultThumbBadge.Text = "";
@@ -633,5 +642,39 @@ public partial class ToolPageView : UserControl
             AppLogger.Warn($"show in folder failed ({_output}): {ex.Message}");
             ResultText.Text = ex.Message;
         }
+    }
+
+    private void CopyResult()
+    {
+        if (_output is null) return;
+        LightShareService.CopyOutputToClipboard(new[] { _output });
+        ResultText.Text = "Copied to clipboard";
+    }
+
+    private async Task SendToAirGptAsync()
+    {
+        if (_output is null) return;
+        ResultText.Text = "Sending…";
+        var msg = await LightShareService.SendToAirGptWithConfirmAsync(
+            _output,
+            prompt =>
+            {
+                if (_airGptConfirmAnswered)
+                    return true;
+                var dlg = MessageBox.Show(prompt, "Send to AirGPT", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                _airGptConfirmAnswered = dlg == MessageBoxResult.Yes;
+                return _airGptConfirmAnswered;
+            }).ConfigureAwait(true);
+        ResultText.Text = msg;
+    }
+
+    private async Task ToMarkdownAsync()
+    {
+        if (_output is null) return;
+        ResultText.Text = "Converting…";
+        var msg = await LightShareService.ConvertToMarkdownAsync(_output).ConfigureAwait(true);
+        ResultText.Text = msg.StartsWith("Saved ", StringComparison.Ordinal)
+            ? "Opened in Netie MD"
+            : msg;
     }
 }

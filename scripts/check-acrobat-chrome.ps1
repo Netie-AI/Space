@@ -1,7 +1,7 @@
 # Self-check: docked WPF document window (ledger row 49; supercedes row 48 overlay)
 
 $ErrorActionPreference = "Stop"
-$root = "D:\Space\src\NetieSpace"
+$root = Join-Path (Split-Path -Parent $PSScriptRoot) "src\NetieSpace"
 $fail = @()
 
 function Assert-Contains($path, $needle, $label) {

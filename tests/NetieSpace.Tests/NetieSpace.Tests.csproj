@@ -62,6 +62,19 @@
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegExportGraph.cs" Link="Linked\FfmpegExportGraph.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\AppLogger.cs" Link="Linked\AppLogger.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DropConvertClient.cs" Link="Linked\DropConvertClient.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\AiService.cs" Link="Linked\AiService.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\SummaryCache.cs" Link="Linked\SummaryCache.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ConversationMemoryCache.cs" Link="Linked\ConversationMemoryCache.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\CortexClient.cs" Link="Linked\CortexClient.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DitchContext.cs" Link="Linked\DitchContext.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\PdfPageMaterializer.cs" Link="Linked\PdfPageMaterializer.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalSummaryErrors.cs" Link="Linked\LocalSummaryErrors.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalEmbeddingBrain.cs" Link="Linked\LocalEmbeddingBrain.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalRedisStore.cs" Link="Linked\LocalRedisStore.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ManagedSparseEmbed.cs" Link="Linked\ManagedSparseEmbed.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DocumentContextPacker.cs" Link="Linked\DocumentContextPacker.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\ProjectRoot.cs" Link="Linked\ProjectRoot.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ComfyUiClient.cs" Link="Linked\ComfyUiClient.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\WindowsAiClient.cs" Link="Linked\WindowsAiClient.cs" />

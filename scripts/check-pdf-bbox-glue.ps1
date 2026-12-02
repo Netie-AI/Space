@@ -1,7 +1,8 @@
 # Self-check: PDF overlay glue (no flying boxes)
 
 $ErrorActionPreference = "Stop"
-$v = "D:\Space\src\NetieSpace\Assets\pdfjs\netie-viewer.html"
+$root = Split-Path -Parent $PSScriptRoot
+$v = Join-Path $root "src\NetieSpace\Assets\pdfjs\netie-viewer.html"
 $t = Get-Content -Raw $v
 $need = @(
   "function pageCssBox",
@@ -29,7 +30,7 @@ if ($t -match 'function layoutFillField[\s\S]{0,400}wrapR\.left') {
 if ($t -match "viewer\.addEventListener\('scroll'[\s\S]{0,800}layoutAllFillFields") {
   $fail += "scroll still re-layouts fill fields"
 }
-if (-not (Test-Path "D:\Space\src\NetieSpace\Assets\pdfjs\__stress\acroform.pdf")) {
+if (-not (Test-Path (Join-Path $root "src\NetieSpace\Assets\pdfjs\__stress\acroform.pdf"))) {
   $fail += "missing __stress/acroform.pdf"
 }
 # Scroll offset must not enter the formula (that was flying-box + lag).

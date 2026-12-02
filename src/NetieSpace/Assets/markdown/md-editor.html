@@ -232,11 +232,25 @@
       btn.classList.toggle('on', theme !== 'dark');
     }
 
+    let assetBase = '';
+    function takeBase(msg) {
+      if (msg && typeof msg.base === 'string' && msg.base) assetBase = msg.base;
+    }
+    function bindAssets() {
+      if (!assetBase) return;
+      prev.querySelectorAll('img').forEach((img) => {
+        const src = img.getAttribute('src') || '';
+        if (!src || /^(https?:|data:|file:|blob:)/i.test(src)) return;
+        try { img.src = new URL(src, assetBase).href; } catch (_) {}
+      });
+    }
+
     function render() {
       try {
         if (typeof marked !== 'undefined') {
           marked.setOptions({ gfm: true, breaks: false });
           prev.innerHTML = marked.parse(eqToMark(src.value || ''));
+          bindAssets();
           prev.querySelectorAll('input[type="checkbox"]').forEach((box, i) => {
             box.disabled = false;
             box.dataset.task = String(i);
@@ -438,6 +452,7 @@
       try {
         const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
         if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
+          takeBase(msg);
           src.value = msg.text;
           render();
         }
@@ -449,6 +464,7 @@
         try {
           const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
           if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
+            takeBase(msg);
             src.value = msg.text;
             render();
           }

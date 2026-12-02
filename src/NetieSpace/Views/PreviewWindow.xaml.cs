@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
+using NetieSpace.Apps.Bridge;
 using NetieSpace.Helpers;
 using NetieSpace.Models;
 using NetieSpace.Services;
@@ -37,6 +38,7 @@ public partial class PreviewWindow : Window
     private PreviewContent? _content;
     private string? _currentFilePath;
     private bool _chatOpen;
+    private bool _peekAirGptConfirmAnswered;
     /// <summary>Chat column mid-slide — skip the per-frame corner-mask rebuild until it settles.</summary>
     private bool _chatAnimating;
     private bool _busy;
@@ -299,7 +301,7 @@ public partial class PreviewWindow : Window
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (_pdfSpaceMode || !UserPrefs.PeekAlwaysOnTop)
             return;
         try
         {
@@ -307,6 +309,14 @@ public partial class PreviewWindow : Window
             Win32Api.EnsureTopmostNoActivate(hwnd);
         }
         catch { /* ignore */ }
+    }
+
+    public void ApplyPeekFront()
+    {
+        var front = UserPrefs.PeekAlwaysOnTop && !_pdfSpaceMode;
+        Topmost = front;
+        if (front)
+            EnsureTopmostNoActivate();
     }
 
     private IntPtr ImageHorizontalWheelHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -650,6 +660,17 @@ public partial class PreviewWindow : Window
             SendToComfyButton.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
         if (WindowsAiButton is not null)
             WindowsAiButton.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
+
+        var showEcosystem = !_pdfSpaceMode && !string.IsNullOrEmpty(_currentFilePath);
+        if (PeekSendAirGptButton is not null)
+            PeekSendAirGptButton.Visibility = showEcosystem ? Visibility.Visible : Visibility.Collapsed;
+        if (PeekToMarkdownButton is not null)
+        {
+            PeekToMarkdownButton.Visibility = showEcosystem &&
+                LightShareService.CanConvertToMarkdown(_currentFilePath)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+        }
 
         if (VideoEditorChrome is not null)
             VideoEditorChrome.Visibility = isVideo && _editMode ? Visibility.Visible : Visibility.Collapsed;
@@ -5720,6 +5741,69 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private async void PeekToMarkdownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRequireFile(out var path))
+            return;
+        try
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = "Converting…";
+            var client = new DropConvertClient();
+            var msg = await client.ConvertFileAsync(path);
+            if (msg.StartsWith("Saved ", StringComparison.Ordinal))
+            {
+                var dest = msg["Saved ".Length..].Trim();
+                if (IoFile.Exists(dest))
+                {
+                    if (ConvertStatusText is not null)
+                        ConvertStatusText.Text = "Opened " + IoPath.GetFileName(dest);
+                    await LoadFileAsync(dest);
+                    return;
+                }
+            }
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = msg;
+        }
+        catch (Exception ex)
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void PeekSendAirGptButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRequireFile(out var path))
+            return;
+        try
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = "Sending…";
+            var msg = await LightShareService.SendToAirGptWithConfirmAsync(
+                path,
+                prompt =>
+                {
+                    if (_peekAirGptConfirmAnswered)
+                        return true;
+                    var result = MessageBox.Show(
+                        prompt,
+                        "Send to AirGPT",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Question);
+                    _peekAirGptConfirmAnswered = result == MessageBoxResult.Yes;
+                    return _peekAirGptConfirmAnswered;
+                }).ConfigureAwait(true);
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = msg;
+        }
+        catch (Exception ex)
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = ex.Message;
+        }
+    }
+
     private async void CopyImageButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryRequireFile(out var path))
@@ -6308,10 +6392,15 @@ public partial class PreviewWindow : Window
                             }
                             catch { /* ignore */ }
                         }
+                        var folder = IoPath.GetDirectoryName(_currentFilePath);
+                        var assetBase = "";
+                        if (!string.IsNullOrEmpty(folder))
+                            assetBase = new Uri(folder.TrimEnd('\\') + "\\").AbsoluteUri;
                         var payload = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             type = isCsv ? "setCsv" : "setMarkdown",
-                            text = _content.RawText ?? ""
+                            text = _content.RawText ?? "",
+                            @base = assetBase
                         });
                         core.PostWebMessageAsJson(payload);
                     }
@@ -8514,7 +8603,12 @@ public partial class PreviewWindow : Window
         ChatPanel.SetBusy(true);
         try
         {
-            var response = await _ai.ChatAsync(_content, ChatPanel.GetHistory(), message);
+            var response = await _ai.ChatAsync(
+                _content,
+                ChatPanel.GetHistory(),
+                message,
+                _cts?.Token ?? CancellationToken.None,
+                status => Dispatcher.Invoke(() => ChatPanel.AddNote(status)));
             ChatPanel.AddAssistantMessage(
                 LocalSummaryService.LooksLikeProviderFailure(response)
                     ? AppendVaultHint(LocalSummaryService.FriendlyChatFailure(response))
@@ -8609,7 +8703,7 @@ public partial class PreviewWindow : Window
 
         try
         {
-            var definition = await _ai.LookupWordAsync(word, surroundingContext);
+            var definition = await _ai.LookupWordAsync(word, surroundingContext, _cts?.Token ?? CancellationToken.None);
             var clean = LocalSummaryService.LooksLikeProviderFailure(definition)
                 ? LocalSummaryService.FriendlyChatFailure(definition)
                 : definition;

@@ -43,6 +43,7 @@ public partial class App : Application
     private DateTime _lastSpaceUtc = DateTime.MinValue;
     private int _spaceTaps;
     private bool _pendingPdfWorkbench;
+    private int _replayVk;
     private bool _openInFlight;
     private DateTime _lastUiErrorPopupUtc = DateTime.MinValue;
     private string? _lastUiErrorMessage;
@@ -284,8 +285,14 @@ public partial class App : Application
     /// </summary>
     private bool HandleSpacePressed()
     {
-        // Explorer F2 rename / in-place label edit — Space must insert a space character.
-        if (Win32Api.IsExplorerLabelEdit())
+        var hotkey = UserPrefs.PeekHotkeyVk;
+        if (_replayVk == hotkey)
+        {
+            _replayVk = 0;
+            return false;
+        }
+
+        if (Win32Api.IsTextCaretFocused() || Win32Api.IsExplorerLabelEdit())
             return false;
 
         // Never close / open while typing in chat, signature, API keys, etc.
@@ -394,8 +401,8 @@ public partial class App : Application
                     var path = _explorerService?.GetSelectedFilePath(contextHwnd, cursorHwnd);
                     if (string.IsNullOrWhiteSpace(path) || !ExplorerFileService.PathExists(path))
                     {
-                        AppLogger.Warn("Space pressed but no file selected in Explorer");
-                        ShowBalloon("Select a file first", "Click a file in Explorer or Desktop, then press Space.");
+                        AppLogger.Warn("Peek hotkey with no file selected — key returned");
+                        ReplayHotkey(hotkey);
                         return;
                     }
 
@@ -421,6 +428,18 @@ public partial class App : Application
         var t = (int)Win32Api.GetDoubleClickTime();
         return t < 200 ? 500 : t;
     }
+
+    private void ReplayHotkey(int vk)
+    {
+        if (vk is < 8 or > 254)
+            return;
+        _replayVk = vk;
+        Win32Api.keybd_event((byte)vk, 0, 0, UIntPtr.Zero);
+        Win32Api.keybd_event((byte)vk, 0, Win32Api.KeyeventfKeyup, UIntPtr.Zero);
+    }
+
+    private static string HotkeyName(int vk) =>
+        vk == Win32Api.VkSpace ? "Space" : KeyInterop.KeyFromVirtualKey(vk).ToString();
 
     /// <summary>Hook-thread tap counter. True when this Space is the second tap inside the Windows double-click window.</summary>
     private bool NoteSpaceTap()
@@ -831,6 +850,34 @@ public partial class App : Application
         var showHud = new MenuItem { Header = "Show tip" };
         showHud.Click += (_, _) => ShowStartupHudIfNeeded(force: true);
         menu.Items.Add(showHud);
+
+        var front = new MenuItem
+        {
+            Header = "Keep peek in front",
+            IsCheckable = true,
+            IsChecked = UserPrefs.PeekAlwaysOnTop
+        };
+        front.Click += (_, _) =>
+        {
+            UserPrefs.PeekAlwaysOnTop = front.IsChecked;
+            PreviewWindow? win;
+            lock (_previewLock)
+                win = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
+            win?.ApplyPeekFront();
+        };
+        menu.Items.Add(front);
+
+        var hotkeyItem = new MenuItem { Header = "Peek hotkey… (" + HotkeyName(UserPrefs.PeekHotkeyVk) + ")" };
+        hotkeyItem.Click += (_, _) =>
+        {
+            var dlg = new HotkeyWindow();
+            if (dlg.ShowDialog() == true && dlg.VirtualKey > 0)
+            {
+                UserPrefs.PeekHotkeyVk = dlg.VirtualKey;
+                hotkeyItem.Header = "Peek hotkey… (" + HotkeyName(dlg.VirtualKey) + ")";
+            }
+        };
+        menu.Items.Add(hotkeyItem);
 
         var logFolder = new MenuItem { Header = "Open log folder" };
         logFolder.Click += (_, _) => OpenLogFolder();

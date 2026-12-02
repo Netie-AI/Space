@@ -241,6 +241,8 @@ def via_markitdown(src: Path) -> tuple[str, str] | None:
     # markitdown >= 0.1 dumps the raw parts of an Office zip it cannot parse
     # (no [Content_Types].xml). That is not a conversion; photo-only decks need
     # their pictures, not the XML.
+    if text.startswith("Traceback (most recent call last):"):
+        return None
     if text.startswith("Content from the zip file") and src.suffix.lower() in PHOTO_OFFICE_EXTS:
         return None
     return text, "markitdown"

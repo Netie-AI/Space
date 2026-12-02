@@ -434,6 +434,14 @@
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="WindowsAiButton_Click"
                                         ToolTip="Windows AI"/>
+                                <Button x:Name="PeekToMarkdownButton" Content="To Markdown" Visibility="Collapsed"
+                                        Style="{StaticResource PeekMenuRow}"
+                                        Click="PeekToMarkdownButton_Click"
+                                        ToolTip="Convert with DropConvert on this PC"/>
+                                <Button x:Name="PeekSendAirGptButton" Content="Send to AirGPT" Visibility="Collapsed"
+                                        Style="{StaticResource PeekMenuRow}"
+                                        Click="PeekSendAirGptButton_Click"
+                                        ToolTip="Send this file to AirGPT on this PC"/>
                             </StackPanel>
                         </Border>
                     </Popup>
