@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NetieSpace.Apps.Tools;
+using PdfSharpCore.Pdf.IO;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
@@ -12,8 +12,8 @@ using Windows.Media.Ocr;
 namespace NetieSpace.Apps.Pdf.WinRt;
 
 /// <summary>
-/// pdf-ocr on the Windows OCR engine: each page is rendered at 300 dpi and recognised; the result is one
-/// plain-text file per PDF. No text layer is written into a PDF. Compiled only for the Windows TFM.
+/// pdf-ocr on the Windows OCR engine: each page is rendered at 300 dpi, recognised, and an invisible
+/// text layer (PDF rendering mode 3) is appended over the original page content. Compiled only for Windows.
 /// </summary>
 public sealed class PdfOcrToolProvider : IToolProvider
 {
@@ -70,6 +70,7 @@ public sealed class PdfOcrToolProvider : IToolProvider
         var engine = CreateEngine(languageTag);
 
         var outputs = new List<string>();
+        var workPaths = new List<string>();
         try
         {
             for (var f = 0; f < request.Files.Count; f++)
@@ -80,46 +81,51 @@ public sealed class PdfOcrToolProvider : IToolProvider
                 if (total == 0)
                     throw new InvalidOperationException("no pages in " + input);
 
-                var text = new StringBuilder();
-                var recognised = 0;
-                for (var i = 0; i < total; i++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var pageText = await RecognisePageAsync(document, i, input, engine, ct);
-                    recognised += pageText.Count(c => !char.IsWhiteSpace(c));
-                    text.Append("--- page ").Append(i + 1).Append(" of ").Append(total).Append(" ---\r\n");
-                    text.Append(pageText.TrimEnd()).Append("\r\n\r\n");
-                    progress?.Report(new ToolProgress(
-                        (int)((f + (i + 1) / (double)total) * 100 / request.Files.Count),
-                        $"page {i + 1} of {total}"));
-                }
-
-                if (recognised == 0)
-                    throw new InvalidOperationException(
-                        "no text recognised on any page of " + input + " (language " + engine.RecognizerLanguage.LanguageTag + ")");
-
                 var stem = IoPath.GetFileNameWithoutExtension(input);
-                var outPath = WinPdfRender.FreePath(request.OutDir, stem, ".txt", outputs);
-                // Listed first: if the write dies halfway, the catch below deletes the partial file too.
+                var outPath = WinPdfRender.FreePath(request.OutDir, stem + "-ocr", ".pdf", outputs);
                 outputs.Add(outPath);
-                IoFile.WriteAllText(outPath, text.ToString(), new UTF8Encoding(false));
+                workPaths.Add(outPath);
+
+                IoFile.Copy(input, outPath, overwrite: true);
+                using (var pdf = PdfReader.Open(outPath, PdfDocumentOpenMode.Modify))
+                {
+                    var recognised = 0;
+                    for (var i = 0; i < total; i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var (pageText, width, height, glyphs) =
+                            await RecognisePageAsync(document, i, input, engine, ct);
+                        recognised += pageText.Count(c => !char.IsWhiteSpace(c));
+                        if (i < pdf.PageCount)
+                            PdfSearchableOcr.AppendInvisibleWords(pdf.Pages[i], width, height, glyphs);
+                        progress?.Report(new ToolProgress(
+                            (int)((f + (i + 1) / (double)total) * 100 / request.Files.Count),
+                            $"page {i + 1} of {total}"));
+                    }
+
+                    if (recognised == 0)
+                        throw new InvalidOperationException(
+                            "no text recognised on any page of " + input + " (language "
+                            + engine.RecognizerLanguage.LanguageTag + ")");
+
+                    pdf.Save(outPath);
+                }
             }
         }
         catch
         {
-            WinPdfRender.DeleteQuietly(outputs);
+            WinPdfRender.DeleteQuietly(workPaths);
             throw;
         }
         return outputs;
     }
 
-    /// <summary>Recognised text of one page, one line per recognised line.</summary>
-    private static async Task<string> RecognisePageAsync(
-        Windows.Data.Pdf.PdfDocument document, int index, string input, OcrEngine engine, CancellationToken ct)
+    private static async Task<(string Text, double RenderWidth, double RenderHeight, List<PdfSearchableOcr.OcrGlyph> Glyphs)>
+        RecognisePageAsync(
+            Windows.Data.Pdf.PdfDocument document, int index, string input, OcrEngine engine, CancellationToken ct)
     {
         using var page = document.GetPage((uint)index);
 
-        // 300 dpi, scaled down only when the page would exceed what the engine accepts.
         var scale = 1.0;
         var longest = Math.Max(page.Size.Width, page.Size.Height) / WinPdfRender.PageUnitsPerInch * OcrDpi;
         if (longest > OcrEngine.MaxImageDimension)
@@ -133,6 +139,22 @@ public sealed class PdfOcrToolProvider : IToolProvider
         using var bitmap = await decoder
             .GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied).AsTask(ct);
         var result = await engine.RecognizeAsync(bitmap).AsTask(ct);
-        return string.Join("\r\n", result.Lines.Select(l => l.Text));
+
+        var glyphs = new List<PdfSearchableOcr.OcrGlyph>();
+        foreach (var line in result.Lines)
+        {
+            foreach (var word in line.Words)
+            {
+                var r = word.BoundingRect;
+                if (r.Width <= 0 || r.Height <= 0 || string.IsNullOrWhiteSpace(word.Text))
+                    continue;
+                glyphs.Add(new PdfSearchableOcr.OcrGlyph(
+                    word.Text.Trim(),
+                    r.X, r.Y, r.Width, r.Height));
+            }
+        }
+
+        var text = string.Join("\r\n", result.Lines.Select(l => l.Text));
+        return (text, width, height, glyphs);
     }
 }

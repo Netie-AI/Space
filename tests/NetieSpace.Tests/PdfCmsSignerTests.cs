@@ -126,6 +126,112 @@ public class PdfCmsSignerTests
     }
 
     [Fact]
+    public void TryVerify_rejects_byte_range_that_does_not_span_entire_file()
+    {
+        var src = PdfCmsSigner.CreateMinimalPdf();
+        using var cert = PdfCmsSigner.CreateEphemeralSelfSigned();
+        var signed = PdfCmsSigner.Sign(src, cert);
+        Assert.True(PdfCmsSigner.TryVerify(signed, out _));
+
+        var trailing = new byte[signed.Length + 1];
+        Buffer.BlockCopy(signed, 0, trailing, 0, signed.Length);
+        trailing[^1] = (byte)' ';
+        Assert.False(PdfCmsSigner.TryVerify(trailing, out var err));
+        Assert.Contains("ByteRange", err ?? "", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TryVerify_byte_range_covers_file_except_contents_hex_hole()
+    {
+        var src = PdfCmsSigner.CreateMinimalPdf();
+        using var cert = PdfCmsSigner.CreateEphemeralSelfSigned();
+        var signed = PdfCmsSigner.Sign(src, cert);
+        Assert.True(PdfCmsSigner.TryVerify(signed, out _));
+
+        var text = System.Text.Encoding.ASCII.GetString(signed);
+        var m = System.Text.RegularExpressions.Regex.Match(
+            text, @"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]");
+        Assert.True(m.Success);
+        var r0 = int.Parse(m.Groups[1].Value);
+        var r1 = int.Parse(m.Groups[2].Value);
+        var r2 = int.Parse(m.Groups[3].Value);
+        var r3 = int.Parse(m.Groups[4].Value);
+        Assert.Equal(0, r0);
+        Assert.Equal(signed.Length, r2 + r3);
+        Assert.Equal((byte)'<', signed[r1]);
+        Assert.Equal((byte)'>', signed[r2 - 1]);
+    }
+
+    [Fact]
+    public void OpenSsl_cms_verify_matches_detached_signed_bytes()
+    {
+        var openssl = Which("openssl");
+        if (openssl is null)
+        {
+            Assert.False(
+                Environment.GetEnvironmentVariable("CI") is "1" or "true" or "True",
+                "openssl required on CI for CMS cross-check");
+            return;
+        }
+
+        var src = PdfCmsSigner.CreateMinimalPdf();
+        using var cert = PdfCmsSigner.CreateEphemeralSelfSigned();
+        var signed = PdfCmsSigner.Sign(src, cert);
+        Assert.True(PdfCmsSigner.TryVerify(signed, out var err), err);
+
+        var text = System.Text.Encoding.ASCII.GetString(signed);
+        var br = System.Text.RegularExpressions.Regex.Match(
+            text, @"/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]");
+        var r1 = int.Parse(br.Groups[2].Value);
+        var r2 = int.Parse(br.Groups[3].Value);
+        var r3 = int.Parse(br.Groups[4].Value);
+
+        var token = System.Text.Encoding.ASCII.GetBytes("/Contents <");
+        var open = text.LastIndexOf("/Contents <", StringComparison.Ordinal);
+        Assert.True(open >= 0);
+        var hexStart = open + token.Length;
+        var hexEnd = signed.AsSpan(hexStart).IndexOf((byte)'>');
+        Assert.True(hexEnd > 0);
+        var hex = text.Substring(hexStart, hexEnd);
+        var raw = Convert.FromHexString(hex.Trim());
+        var cmsLen = ReadDerSequenceLength(raw);
+        var cms = new byte[cmsLen];
+        Buffer.BlockCopy(raw, 0, cms, 0, cmsLen);
+
+        var payload = new byte[r1 + r3];
+        Buffer.BlockCopy(signed, 0, payload, 0, r1);
+        Buffer.BlockCopy(signed, r2, payload, r1, r3);
+
+        var dir = Path.Combine(Path.GetTempPath(), "netie-cms-ossl-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var sig = Path.Combine(dir, "sig.der");
+            var body = Path.Combine(dir, "signed.bin");
+            File.WriteAllBytes(sig, cms);
+            File.WriteAllBytes(body, payload);
+            Run(openssl, "cms", "-verify", "-inform", "DER", "-in", sig, "-content", body, "-noverify");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { /* temp */ }
+        }
+    }
+
+    private static int ReadDerSequenceLength(byte[] raw)
+    {
+        if (raw.Length < 2 || raw[0] != 0x30)
+            throw new InvalidOperationException("CMS is not a DER SEQUENCE.");
+        if ((raw[1] & 0x80) == 0)
+            return 2 + raw[1];
+        var n = raw[1] & 0x7F;
+        var contentLen = 0;
+        for (var i = 0; i < n; i++)
+            contentLen = (contentLen << 8) | raw[2 + i];
+        return 2 + n + contentLen;
+    }
+
+    [Fact]
     public void Sign_refuses_hybrid_trailer_plus_xref_stream()
     {
         // Classic xref keyword plus /Type /XRef -- startxref contains "xref" so the

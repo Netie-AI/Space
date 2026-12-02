@@ -8523,28 +8523,26 @@ def test_export_as_preview_audio() -> None:
         assert mp3.is_file() and mp3.stat().st_size > 200
 
 
-def test_pdf_ocr_force_uses_ocrmypdf_force_api() -> None:
-    """ocrmypdf 17: skip_text=False aborts on text pages. --force must send force_ocr."""
+def test_pdf_ocr_no_ocrmypdf_trap() -> None:
+    """pdf_ocr must not import AGPL ocrmypdf or PyMuPDF."""
     src = ENGINE.read_text(encoding="utf-8")
-    assert "skip_text=not force" not in src
-    assert "force_ocr=True" in src
-    assert "skip_text=True" in src
-
-
-def ocrmypdf_available() -> bool:
-    try:
-        import ocrmypdf  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    assert "import ocrmypdf" not in src
+    assert "ocrmypdf" not in src.split("def pdf_ocr")[1].split("def ")[0]
+    assert "3 Tr" in src
+    assert "pikepdf+tesseract" in src
 
 
 def test_pdf_ocr_force_live() -> None:
-    """Live --force on a text PDF. Skip if ocrmypdf/tesseract are not installed."""
+    """Live --force on a text PDF. Skip if tesseract/pikepdf are not installed."""
     import shutil
 
-    if not ocrmypdf_available() or shutil.which("tesseract") is None:
-        print("SKIP pdf-ocr --force live -- ocrmypdf or tesseract missing")
+    if shutil.which("tesseract") is None:
+        print("SKIP pdf-ocr --force live -- tesseract missing")
+        return
+    try:
+        import pikepdf  # noqa: F401
+    except ImportError:
+        print("SKIP pdf-ocr --force live -- pikepdf missing")
         return
     sample = ROOT / "src" / "NetieSpace" / "Assets" / "pdfjs" / "sample.pdf"
     if not sample.is_file():
@@ -8567,7 +8565,7 @@ def test_pdf_ocr_force_live() -> None:
         except Exception:
             res = {"success": False, "error": (proc.stderr or proc.stdout or "no json")[:400]}
         assert res.get("success"), res
-        assert res.get("tool") == "ocrmypdf", res
+        assert res.get("tool") == "pikepdf+tesseract", res
         assert dest.is_file() and dest.stat().st_size > 200
 
 
@@ -8719,6 +8717,6 @@ if __name__ == "__main__":
     test_code_drop_merge_lists()
     test_export_as_preview_video_gif()
     test_export_as_preview_audio()
-    test_pdf_ocr_force_uses_ocrmypdf_force_api()
+    test_pdf_ocr_no_ocrmypdf_trap()
     test_pdf_ocr_force_live()
     print("PASS test_convert_engine")
