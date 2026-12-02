@@ -13,26 +13,36 @@
     html, body { margin: 0; height: 100%; background: #10141c; color: #f2f4f8;
       font: 14px/1.55 "Segoe UI Variable", "Segoe UI", sans-serif; overflow: hidden; }
     html.light { color-scheme: light; }
-    html.light body { background: #f3f0e8; color: #1a1c1e; }
+    html.light body { background: #ffffff; color: #2c2c2c; }
     #bar {
-      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
-      padding: 8px 12px; background: rgba(22,28,38,0.85);
-      border-bottom: 1px solid rgba(255,255,255,0.12);
+      display: flex; gap: 2px; align-items: center; flex-wrap: nowrap;
+      height: 32px; padding: 0 8px; background: rgba(16,20,28,0.96);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
       transition: transform 0.18s ease, opacity 0.18s ease;
     }
-    html.light #bar { background: rgba(255,255,255,0.92); border-bottom-color: rgba(0,0,0,0.08); }
+    html.light #bar { background: rgba(255,255,255,0.96); border-bottom-color: rgba(0,0,0,0.08); }
     body.bar-off #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
-    body.bar-off #main { height: 100%; }
-    #bar button, #bar input {
-      background: rgba(42,49,64,0.85); color: #f2f4f8; border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 10px; padding: 6px 10px; font-weight: 600; font: inherit;
+    body.bar-off #main { height: calc(100% - 28px); }
+    #bar button, #fmt button {
+      background: transparent; color: inherit; border: 1px solid transparent;
+      border-radius: 4px; padding: 0 8px; font-weight: 500; font: 12px/1 "Segoe UI Variable", "Segoe UI", sans-serif;
+      height: 22px; min-height: 22px; cursor: pointer;
     }
     #bar button { cursor: pointer; }
     #bar button.on { outline: 1px solid var(--accent); }
-    html.light #bar button, html.light #bar input { background: #fff; color: #1a1c1e; border-color: rgba(0,0,0,0.12); }
-    #bar input { width: 140px; font-weight: 500; }
+    html.light #bar button, html.light #bar input { background: transparent; color: #1a1c1e; border-color: transparent; }
+    #bar input { width: 140px; height: 22px; font-weight: 500; font-size: 12px; }
     #bar .hint { color: #a8b0c0; font-size: 12px; margin-left: auto; }
-    #main { display: flex; height: calc(100% - 44px); min-height: 0; }
+    #main { display: flex; height: calc(100% - 60px); min-height: 0; }
+    #fmt {
+      display: flex; gap: 2px; align-items: center;
+      height: 28px; padding: 0 8px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      background: #161c26;
+    }
+    html.light #fmt { background: #f4f5f7; border-top-color: #d6d6d6; color: #2c2c2c; }
+    #fmt button:hover, #bar button:hover { background: rgba(94,196,184,0.18); }
+    #fmt .hint { margin-left: auto; color: #6e6e6e; font-size: 12px; }
     #side {
       display: none; flex: 0 0 188px; width: 188px; overflow: auto;
       border-right: 1px solid rgba(255,255,255,0.1); background: #0c1016; padding: 10px 8px 24px;
@@ -46,6 +56,11 @@
       border: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px;
     }
     #outline button:hover, #notes button:hover { background: rgba(94,196,184,0.16); }
+    #noteIn {
+      width: 100%; box-sizing: border-box; margin: 0 0 6px; height: 22px;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 4px; padding: 0 6px;
+      background: transparent; color: inherit; font: 12px/1 "Segoe UI Variable", "Segoe UI", sans-serif;
+    }
     #outline .l2 { padding-left: 12px; }
     #outline .l3 { padding-left: 20px; }
     #outline .l4 { padding-left: 28px; }
@@ -62,15 +77,16 @@
       background: #121820; color: #f2f4f8;
       font: var(--fs)/var(--lh) var(--ff); outline: none;
     }
-    html.light #src { background: #fff; color: #1a1c1e; }
+    html.light #src { background: #ffffff; color: #2c2c2c; }
     #prev {
       padding: 16px 22px 40px; border-left: 1px solid rgba(255,255,255,0.1);
-      background: #0e1218; font: var(--fs)/var(--lh) var(--ff);
+      background: #0e1218;
+      font: var(--fs)/var(--lh) "Segoe UI Variable", "Segoe UI", sans-serif;
     }
-    html.light #prev { background: #faf8f2; border-left-color: rgba(0,0,0,0.08); color: #1a1c1e; }
+    html.light #prev { background: #ffffff; border-left-color: #d6d6d6; color: #2c2c2c; }
     #prev.narrow { max-width: 720px; margin: 0 auto; }
     #prev h1, #prev h2, #prev h3 { color: #fff; font-weight: 700; }
-    html.light #prev h1, html.light #prev h2, html.light #prev h3 { color: #1a1c1e; }
+    html.light #prev h1, html.light #prev h2, html.light #prev h3 { color: #2c2c2c; }
     #prev a { color: var(--accent); }
     #prev code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
     #prev pre { background: rgba(0,0,0,0.35); padding: 12px; border-radius: 8px; overflow: auto; }
@@ -82,6 +98,9 @@
     #prev del, #prev s { text-decoration: line-through; opacity: 0.85; }
     #prev img { max-width: var(--imgmax); height: auto; }
     #prev h4 { color: inherit; font-weight: 700; }
+    #prev figcaption { color: #a8b0c0; font-size: 12px; margin-top: 4px; }
+    html.light #prev figcaption { color: #5c6570; }
+    #figmenu { position: fixed; z-index: 20; max-width: min(340px, 90vw); background: #1c2430; color: #f2f4f8; border-radius: 10px; padding: 10px 12px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
     #prev mark, #prev .md-mark {
       background: rgba(94,196,184,0.38); color: inherit; padding: 0 3px; border-radius: 3px;
     }
@@ -92,30 +111,42 @@
     <button type="button" id="btnSplit" class="on">Split</button>
     <button type="button" id="btnSource">Source</button>
     <button type="button" id="btnPreview">Preview</button>
-    <button type="button" id="btnSide" class="on">Side</button>
+    <button type="button" id="btnCopy" title="Copy the selection, or the whole note">Copy</button>
+    <button type="button" id="btnSide">Outline</button>
     <button type="button" id="btnWidth">Narrow</button>
-    <button type="button" id="btnTheme">Dark</button>
     <button type="button" id="btnSmaller" title="Smaller type">A-</button>
     <button type="button" id="btnLarger" title="Larger type">A+</button>
-    <button type="button" id="btnLh" title="Line spacing">Space</button>
-    <button type="button" id="btnFont" title="Typeface">Mono</button>
-    <button type="button" id="btnImg" title="Image width">Img</button>
-    <button type="button" id="btnAnnot" title="Wrap selection as a highlight that saves in the file">Annotate</button>
-    <input id="noteIn" type="text" maxlength="160" placeholder="optional note" title="Annotate uses this as the mark title"/>
-    <button type="button" id="btnAsk" title="Send selection to chat (host wires later)">Ask</button>
-    <span class="hint" id="hint">Offline Marked (MIT) · chrome hides idle</span>
+    <button type="button" id="btnLh" title="Line spacing">Lines</button>
+    <button type="button" id="btnFont" title="Source typeface">Mono</button>
+    <button type="button" id="btnImg" title="Picture width">Pictures</button>
+    <button type="button" id="btnAnnot" title="Highlight the selection. It saves in the file.">Highlight</button>
+    <button type="button" id="btnAsk" title="Send the selection to chat">Ask</button>
   </div>
-  <div id="main" class="side-on">
+  <div id="main">
     <aside id="side">
       <h2>Outline</h2>
       <div id="outline"><span class="empty">No headings</span></div>
       <h2 style="margin-top:14px">Notes</h2>
+      <input id="noteIn" type="text" placeholder="optional note" />
       <div id="notes"><span class="empty">No notes</span></div>
     </aside>
     <div id="split">
       <div id="srcWrap"><textarea id="src" spellcheck="false"></textarea></div>
       <div id="prevWrap"><div id="prev"></div></div>
     </div>
+  </div>
+  <div id="fmt">
+    <button type="button" id="fmtH" title="Heading">H</button>
+    <button type="button" id="fmtList" title="List">List</button>
+    <button type="button" id="fmtNum" title="Numbered list">1.</button>
+    <button type="button" id="fmtTask" title="Task">Task</button>
+    <button type="button" id="fmtB" title="Bold">B</button>
+    <button type="button" id="fmtI" title="Italic">I</button>
+    <button type="button" id="fmtCode" title="Code">Code</button>
+    <button type="button" id="fmtLink" title="Link">Link</button>
+    <button type="button" id="fmtQuote" title="Quote">Quote</button>
+    <button type="button" id="btnTheme" title="Light or dark">Light</button>
+    <span class="hint" id="hint"></span>
   </div>
   <script>
     const src = document.getElementById('src');
@@ -129,8 +160,8 @@
     let syncing = false;
     let narrow = true;
     let hideTimer = 0;
-    let typePx = 14.5;
-    let theme = 'dark';
+    let typePx = 17;
+    let theme = 'light';
 
     function post(obj) {
       try { chrome.webview.postMessage(JSON.stringify(obj)); } catch (_) {}
@@ -202,8 +233,8 @@
       if (unwrapHtml || unwrapEq) {
         next = unwrapHtml ? unwrapHtml[1] : unwrapEq[1];
       } else {
-        const note = (document.getElementById('noteIn').value || '').trim();
-        next = note ? ('<mark title="' + esc(note) + '">' + sel + '</mark>') : ('==' + sel + '==');
+        const note = (document.getElementById('noteIn').value || '').replace(/"/g, '').trim();
+        next = note ? '<mark title="' + note + '">' + sel + '</mark>' : '==' + sel + '==';
       }
       src.value = t.slice(0, a) + next + t.slice(b);
       src.selectionStart = a;
@@ -212,11 +243,11 @@
       scheduleSave();
     }
 
-    function mdAsk() {
+    function copyNote() {
       const a = src.selectionStart, b = src.selectionEnd;
-      const text = a !== b ? src.value.slice(a, b) : (src.value || '').slice(0, 4000);
-      post({ type: 'mdAsk', text: text });
-      document.getElementById('hint').textContent = 'Ask posted · chat wire waits host';
+      const text = a !== b ? src.value.slice(a, b) : (src.value || '');
+      post({ type: 'copyText', text: text });
+      document.getElementById('hint').textContent = text.length ? 'Copied' : 'Nothing to copy';
     }
 
     function emitSelection() {
@@ -228,8 +259,21 @@
       const light = theme === 'light' || (theme === 'system' && mqLight.matches);
       document.documentElement.classList.toggle('light', light);
       const btn = document.getElementById('btnTheme');
-      btn.textContent = theme === 'system' ? 'System' : (light ? 'Light' : 'Dark');
+      btn.textContent = light ? 'Light' : 'Dark';
       btn.classList.toggle('on', theme !== 'dark');
+    }
+
+    let assetBase = '';
+    function takeBase(msg) {
+      if (msg && typeof msg.base === 'string' && msg.base) assetBase = msg.base;
+    }
+    function bindAssets() {
+      if (!assetBase) return;
+      prev.querySelectorAll('img').forEach((img) => {
+        const src = img.getAttribute('src') || '';
+        if (!src || /^(https?:|data:|file:|blob:)/i.test(src)) return;
+        try { img.src = new URL(src, assetBase).href; } catch (_) {}
+      });
     }
 
     function render() {
@@ -237,11 +281,20 @@
         if (typeof marked !== 'undefined') {
           marked.setOptions({ gfm: true, breaks: false });
           prev.innerHTML = marked.parse(eqToMark(src.value || ''));
+          bindAssets();
           prev.querySelectorAll('input[type="checkbox"]').forEach((box, i) => {
             box.disabled = false;
             box.dataset.task = String(i);
           });
           prev.querySelectorAll('h1,h2,h3,h4').forEach((h, i) => { h.id = 'h-' + i; });
+          prev.querySelectorAll('img').forEach(img => {
+            if (!img.alt || img.closest('figure')) return;
+            const fig = document.createElement('figure');
+            const cap = document.createElement('figcaption');
+            cap.textContent = img.alt;
+            img.replaceWith(fig);
+            fig.append(img, cap);
+          });
           if (typeof renderMathInElement === 'function') {
             renderMathInElement(prev, {
               delimiters: [
@@ -286,6 +339,21 @@
       syncing = false;
     }
 
+    function lineMark(mark) {
+      const t = src.value || '';
+      const a = src.selectionStart;
+      const lineStart = t.lastIndexOf('\n', Math.max(0, a - 1)) + 1;
+      const lineEnd = t.indexOf('\n', a);
+      const end = lineEnd < 0 ? t.length : lineEnd;
+      const line = t.slice(lineStart, end);
+      const next = line.startsWith(mark) ? line.slice(mark.length) : mark + line;
+      src.value = t.slice(0, lineStart) + next + t.slice(end);
+      src.selectionStart = src.selectionEnd = lineStart + next.length;
+      src.focus();
+      render();
+      scheduleSave();
+    }
+
     function wrapSel(left, right) {
       const a = src.selectionStart, b = src.selectionEnd;
       const t = src.value || '';
@@ -310,11 +378,6 @@
 
     function showBar() {
       document.body.classList.remove('bar-off');
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        if (document.getElementById('bar').matches(':hover')) return;
-        document.body.classList.add('bar-off');
-      }, 2800);
     }
 
     function scheduleSave() {
@@ -353,9 +416,19 @@
     prev.classList.add('narrow');
     document.getElementById('btnWidth').classList.add('on');
     document.getElementById('btnTheme').onclick = () => {
-      theme = theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark';
+      theme = theme === 'light' ? 'dark' : 'light';
       applyTheme();
+      post({ type: 'mdTheme', theme: theme });
     };
+    document.getElementById('fmtH').onclick = () => lineMark('# ');
+    document.getElementById('fmtList').onclick = () => lineMark('- ');
+    document.getElementById('fmtNum').onclick = () => lineMark('1. ');
+    document.getElementById('fmtTask').onclick = () => lineMark('- [ ] ');
+    document.getElementById('fmtB').onclick = () => wrapSel('**', '**');
+    document.getElementById('fmtI').onclick = () => wrapSel('*', '*');
+    document.getElementById('fmtCode').onclick = () => wrapSel('`', '`');
+    document.getElementById('fmtLink').onclick = () => wrapSel('[', '](https://)');
+    document.getElementById('fmtQuote').onclick = () => lineMark('> ');
     mqLight.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
     document.getElementById('btnSmaller').onclick = () => {
       typePx = Math.max(12, typePx - 1);
@@ -386,10 +459,16 @@
     document.getElementById('btnImg').onclick = () => {
       imgI = (imgI + 1) % imgs.length;
       document.documentElement.style.setProperty('--imgmax', imgs[imgI]);
-      document.getElementById('btnImg').textContent = 'Img ' + imgs[imgI];
+      document.getElementById('btnImg').textContent = 'Pictures ' + imgs[imgI];
     };
+    function askSel() {
+      const a = src.selectionStart, b = src.selectionEnd;
+      const text = a === b ? (src.value || '') : (src.value || '').slice(a, b);
+      post({ type: 'mdAsk', text, start: a, end: b });
+    }
+    document.getElementById('btnCopy').onclick = copyNote;
     document.getElementById('btnAnnot').onclick = annotateSel;
-    document.getElementById('btnAsk').onclick = mdAsk;
+    document.getElementById('btnAsk').onclick = askSel;
     document.getElementById('outline').addEventListener('click', (ev) => {
       const btn = ev.target.closest('button[data-pos]');
       if (!btn) return;
@@ -401,12 +480,15 @@
       const btn = ev.target.closest('button[data-pos]');
       if (btn) jumpTo(btn.dataset.pos);
     });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'F2') { ev.preventDefault(); post({ type: 'rename' }); }
+    });
     src.addEventListener('keydown', (ev) => {
+      if (ev.key === 'F2') { ev.preventDefault(); post({ type: 'rename' }); return; }
       if (!(ev.ctrlKey || ev.metaKey)) return;
       if (ev.key === 'b' || ev.key === 'B') { ev.preventDefault(); wrapSel('**', '**'); }
       if (ev.key === 'i' || ev.key === 'I') { ev.preventDefault(); wrapSel('*', '*'); }
       if (ev.key === 'm' || ev.key === 'M') { ev.preventDefault(); annotateSel(); }
-      if (ev.key === 'Enter') { ev.preventDefault(); mdAsk(); }
     });
     src.addEventListener('mouseup', emitSelection);
     src.addEventListener('keyup', emitSelection);
@@ -425,6 +507,18 @@
         ev.preventDefault();
         toggleTask(Number(t.dataset.task));
       }
+      document.getElementById('figmenu').hidden = true;
+    });
+    prev.addEventListener('contextmenu', (ev) => {
+      const img = ev.target.closest && ev.target.closest('img');
+      const text = img && (img.alt || img.getAttribute('title'));
+      if (!text) return;
+      ev.preventDefault();
+      const menu = document.getElementById('figmenu');
+      menu.hidden = false;
+      menu.textContent = text;
+      menu.style.left = Math.min(ev.clientX, window.innerWidth - 360) + 'px';
+      menu.style.top = Math.min(ev.clientY, window.innerHeight - 80) + 'px';
     });
     src.addEventListener('blur', () => {
       post({ type: 'textEdit', text: src.value || '' });
@@ -438,7 +532,12 @@
       try {
         const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
         if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
+          takeBase(msg);
           src.value = msg.text;
+          if (msg.theme === 'dark' || msg.theme === 'light') {
+            theme = msg.theme;
+            applyTheme();
+          }
           render();
         }
       } catch (_) {}
@@ -449,7 +548,12 @@
         try {
           const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
           if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
+            takeBase(msg);
             src.value = msg.text;
+            if (msg.theme === 'dark' || msg.theme === 'light') {
+              theme = msg.theme;
+              applyTheme();
+            }
             render();
           }
         } catch (_) {}
@@ -465,5 +569,6 @@
     }
     src.focus();
   </script>
+  <div id="figmenu" hidden></div>
 </body>
 </html>

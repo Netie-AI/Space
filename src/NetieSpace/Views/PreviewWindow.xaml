@@ -11,7 +11,7 @@
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="True"
-        Topmost="True"
+        Topmost="False"
         KeyDown="Window_KeyDown"
         Loaded="Window_Loaded"
         Closing="Window_Closing"
@@ -22,11 +22,11 @@
 
     <Window.Resources>
         <Style x:Key="DocChip" TargetType="Button">
-            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Padding" Value="8,0"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,0,8,6"/>
-            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="MinHeight" Value="24"/>
             <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="BorderBrush" Value="#D6D6D6"/>
             <Setter Property="Foreground" Value="#2C2C2C"/>
@@ -55,11 +55,11 @@
             </Setter>
         </Style>
         <Style x:Key="DocChipPrimary" TargetType="Button">
-            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Padding" Value="8,0"/>
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Margin" Value="0,0,8,6"/>
-            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="MinHeight" Value="24"/>
             <Setter Property="Background" Value="#0B5CAB"/>
             <Setter Property="BorderBrush" Value="#0B5CAB"/>
             <Setter Property="Foreground" Value="#FFFFFF"/>
@@ -90,14 +90,14 @@
             <Setter Property="HorizontalAlignment" Value="Stretch"/>
             <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Margin" Value="0,0,0,6"/>
-            <Setter Property="Padding" Value="10,8"/>
-            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="MinHeight" Value="26"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="DocIconBtn" TargetType="Button">
-            <Setter Property="Width" Value="34"/>
-            <Setter Property="Height" Value="34"/>
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="26"/>
             <Setter Property="Padding" Value="7"/>
             <Setter Property="Margin" Value="1,0"/>
             <Setter Property="Background" Value="Transparent"/>
@@ -126,9 +126,9 @@
             </Setter>
         </Style>
         <Style x:Key="DocModeBtn" TargetType="Button">
-            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Padding" Value="8,0"/>
             <Setter Property="Margin" Value="0,0,4,0"/>
-            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="MinHeight" Value="24"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -188,13 +188,13 @@
             <Setter Property="MinHeight" Value="32"/>
         </Style>
         <Style x:Key="DocTabBtn" TargetType="Button">
-            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0,0,0,2"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="Foreground" Value="#6E6E6E"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -235,7 +235,7 @@
     <Border x:Name="RootBorder" Margin="0" Background="Transparent"
             SnapsToDevicePixels="True" UseLayoutRounding="True">
         <Border x:Name="GlassShell"
-                CornerRadius="24"
+                CornerRadius="4"
                 BorderThickness="1"
                 BorderBrush="{StaticResource GlassBorder}"
                 ClipToBounds="True"
@@ -252,7 +252,7 @@
 
             <Grid>
                 <!-- Specular wash overlay -->
-                <Border x:Name="SpecularWash" CornerRadius="24" IsHitTestVisible="False">
+                <Border x:Name="SpecularWash" CornerRadius="4" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,0.4">
                             <GradientStop Color="#22FFFFFF" Offset="0"/>
@@ -269,7 +269,7 @@
             </Grid.RowDefinitions>
 
             <!-- Glass title bar -->
-            <Border x:Name="TitleBarHost" Grid.Row="0" CornerRadius="24,24,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
+            <Border x:Name="TitleBarHost" Grid.Row="0" CornerRadius="4,4,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
                     BorderBrush="{StaticResource GlassHighlight}" BorderThickness="0,0,0,1">
                 <Border.Background>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" Opacity="0.5">
@@ -280,22 +280,22 @@
 
                 <!-- Peek glass title (hidden in PDF workbench). -->
                 <Grid>
-                <Grid x:Name="PeekTitleCluster" Margin="22,0,18,0" MinHeight="56">
+                <Grid x:Name="PeekTitleCluster" Margin="10,0,8,0" MinHeight="36">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
                     <DockPanel Grid.Column="0" VerticalAlignment="Center" LastChildFill="True" Margin="0,0,16,0">
-                        <Border x:Name="BrandDot" DockPanel.Dock="Left" Width="10" Height="10" CornerRadius="5"
-                                Margin="0,0,12,0" VerticalAlignment="Center"
+                        <Border x:Name="BrandDot" DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="4"
+                                Margin="0,0,8,0" VerticalAlignment="Center"
                                 Background="{StaticResource AccentBrush}" Opacity="0.95"/>
                         <TextBlock x:Name="BrandModeText" DockPanel.Dock="Left" Text="NETIE SPACE"
                                    FontFamily="{StaticResource DisplayFont}"
-                                   Foreground="{StaticResource TextBrush}" FontSize="15" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Border DockPanel.Dock="Left" Width="1" Height="16" Background="#33FFFFFF"
-                                Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                   Foreground="{StaticResource TextBrush}" FontSize="12" FontWeight="Medium"
+                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Border DockPanel.Dock="Left" Width="1" Height="12" Background="#33FFFFFF"
+                                Margin="0,0,8,0" VerticalAlignment="Center"/>
                         <TextBox x:Name="FileNameEditBox" DockPanel.Dock="Left" Visibility="Collapsed"
                                  FontFamily="{StaticResource BodyFont}"
                                  FontSize="13" FontWeight="Medium"
@@ -310,104 +310,50 @@
                         <!-- Fill child: takes the leftover width and ellipsises. Full name shows only on rename. -->
                         <TextBlock x:Name="FileNameText" Text="Preview"
                                    FontFamily="{StaticResource BodyFont}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="13" FontWeight="Medium"
+                                   Foreground="{StaticResource TextBrush}"
+                                   FontSize="12.5" FontWeight="Medium"
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center"
                                    HorizontalAlignment="Left"
                                    Cursor="Hand"
-                                   ToolTip="Click to rename"
+                                   ToolTip="Click or press F2 to rename"
                                    MouseLeftButtonUp="FileNameText_MouseLeftButtonUp"/>
                     </DockPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="EditModeButton" Content="Edit" Visibility="Collapsed"
-                                Style="{StaticResource AccentButton}" Margin="0,0,10,0" Padding="16,8"
-                                FontWeight="SemiBold" FontSize="13"
+                                Style="{StaticResource AccentButton}" Margin="0,0,4,0" Padding="8,0"
+                                MinHeight="24" Height="24"
+                                FontWeight="Medium" FontSize="12"
                                 Click="EditModeButton_Click"
                                 ToolTip="Light PDF / video tools in this preview"/>
                         <Button x:Name="EditInAppButton" Content="Edit in app" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,10,0" Padding="14,8"
-                                FontWeight="SemiBold" FontSize="13"
+                                Style="{StaticResource GhostButton}" Margin="0,0,4,0" Padding="8,0"
+                                MinHeight="24" Height="24"
+                                FontWeight="Medium" FontSize="12"
                                 Click="EditInAppButton_Click"
                                 ToolTip="PDFSpace workbench — Fill &amp; Sign, Edit PDF, Organize, right-rail tools"/>
                         <Button x:Name="OpenInAppButton" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,10,0" Padding="14,8"
-                                FontWeight="SemiBold" FontSize="13"
+                                Style="{StaticResource GhostButton}" Margin="0,0,4,0" Padding="8,0"
+                                MinHeight="24" Height="24"
+                                FontWeight="Medium" FontSize="12"
                                 Click="OpenInAppButton_Click"/>
                         <Button x:Name="TextEditButton" Content="Edit" Visibility="Collapsed"
-                                Style="{StaticResource AccentButton}" Margin="0,0,10,0" Padding="16,8"
-                                FontWeight="SemiBold" FontSize="13"
+                                Style="{StaticResource AccentButton}" Margin="0,0,4,0" Padding="8,0"
+                                MinHeight="24" Height="24"
+                                FontWeight="Medium" FontSize="12"
                                 Click="TextEditButton_Click"
                                 ToolTip="Edit text — autosaves as you type"/>
-                        <Button x:Name="SummaryToggleButton" Content="Summary"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0" Padding="12,6"
-                                Click="SummaryToggleButton_Click"
-                                ToolTip="Show or hide AI summary (off skips AI calls)"/>
-                        <Button x:Name="ProviderButton" Content="AI: —"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="ProviderButton_Click"
-                                ToolTip="Switch AI. Cloud path is on when the label says Cloud:"/>
-                        <Button x:Name="ContinueChatButton" Content="Chat"
-                                Style="{StaticResource TealButton}" Margin="0,0,8,0"
-                                Click="ContinueChatButton_Click"
-                                ToolTip="Side panel notes &amp; chat — saved on this file"/>
-                        <Button x:Name="LookupClipButton" Content="&#xE721;"
-                                Style="{StaticResource IconGhostButton}" Margin="0,0,8,0"
-                                Click="LookupClipButton_Click"
-                                ToolTip="Look Up highlighted text (or right-click the page)"/>
-                        <Button x:Name="RemoveBgButton" Content="Remove BG" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="RemoveBgButton_Click"/>
-                        <Button x:Name="OcrImageButton" Content="OCR" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="OcrImageButton_Click"
-                                ToolTip="Read text from this image (local OCR; cloud stays opt-in)"/>
-                        <Button x:Name="CopyImageButton" Content="Copy" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="CopyImageButton_Click"
-                                ToolTip="Copy this image (bitmap + file). Drag the picture out to drop it into a folder or chat."/>
-                        <Button x:Name="CompressImageButton" Content="Compress" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="CompressImageButton_Click"
-                                ToolTip="Lower JPEG file size (quality picker)"/>
-                        <Button x:Name="RotateImageButton" Content="Rotate 90" Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="RotateImageButton_Click"
-                                ToolTip="Write a 90-degree clockwise copy beside this file"/>
-                        <Button x:Name="SendToComfyButton" Content="Send to Comfy..." Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="SendToComfyButton_Click"
-                                ToolTip="Queue this image in local ComfyUI (127.0.0.1:8188). rembg / Copy still work if Comfy is down."/>
-                        <Button x:Name="WindowsAiButton" Content="Windows AI..." Visibility="Collapsed"
-                                Style="{StaticResource GhostButton}" Margin="0,0,8,0"
-                                Click="WindowsAiButton_Click"
-                                ToolTip="Probe local WinML / Windows AI. rembg / Copy still work if it is down."/>
-                        <!-- Share replaces the old text "convert" entry: icon only, sheet does the rest -->
-                        <Button x:Name="ShareButton"
-                                Style="{StaticResource IconGhostButton}" Margin="0,0,8,0"
-                                Click="ShareButton_Click"
-                                ToolTip="Share — the whole file, a converted copy, or just what you selected">
-                            <Path Stroke="{StaticResource TextBrush}" StrokeThickness="1.7"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                  Stretch="Uniform" Width="16" Height="16"
-                                  Data="M 12,3.4 L 12,14.6 M 8.2,7.2 L 12,3.4 L 15.8,7.2 M 7.6,10 L 5.6,10 C 4.7,10 4,10.7 4,11.6 L 4,19 C 4,19.9 4.7,20.6 5.6,20.6 L 18.4,20.6 C 19.3,20.6 20,19.9 20,19 L 20,11.6 C 20,10.7 19.3,10 18.4,10 L 16.4,10"/>
-                        </Button>
-                        <Button x:Name="SetupHelpButton" Content="&#xE713;"
-                                Style="{StaticResource IconGhostButton}" Margin="0,0,8,0"
-                                Click="SetupHelpButton_Click"
-                                ToolTip="Settings — plan · keys · My details · vault"/>
-                        <StackPanel x:Name="ZoomStrip" Orientation="Horizontal" Visibility="Collapsed" Margin="0,0,8,0">
-                            <Button x:Name="ZoomOutButton" Content="−" Style="{StaticResource GhostButton}"
-                                    Margin="0,0,4,0" Padding="10,4" Click="ZoomOutButton_Click"/>
-                            <TextBlock x:Name="ZoomLabel" Text="100%" VerticalAlignment="Center"
-                                       Foreground="{StaticResource MutedBrush}" FontSize="11.5" MinWidth="40" TextAlignment="Center"/>
-                            <Button x:Name="ZoomInButton" Content="+" Style="{StaticResource GhostButton}"
-                                    Margin="0,0,4,0" Padding="10,4" Click="ZoomInButton_Click"/>
-                            <Button x:Name="ZoomFitButton" Content="Fit" Style="{StaticResource GhostButton}"
-                                    Padding="10,4" Click="ZoomFitButton_Click"/>
-                        </StackPanel>
-                        <Button x:Name="CloseChromeButton" Content="✕" Style="{StaticResource IconCloseButton}" Click="CloseButton_Click"/>
+                        <Button x:Name="PeekPaneButton" Content="Pane" Style="{StaticResource GhostButton}"
+                                Margin="0,0,4,0" Padding="8,0" MinHeight="24" Height="24" FontSize="12"
+                                Click="PeekPaneButton_Click"
+                                ToolTip="Open the left pane for this file"/>
+                        <Button x:Name="PeekFrontButton" Content="In front" Style="{StaticResource GhostButton}"
+                                Margin="0,0,4,0" Padding="8,0" MinHeight="24" Height="24" FontSize="12"
+                                Click="PeekFrontButton_Click"
+                                ToolTip="Keep the window in front, or let it sit behind"/>
+                        <Button x:Name="CloseChromeButton" Content="✕" Style="{StaticResource IconCloseButton}"
+                                AutomationProperties.Name="Close" Click="CloseButton_Click"/>
                     </StackPanel>
 
                     <!-- Share sheet. Popups get their own HWND, so this draws cleanly over WebView2. -->
@@ -622,7 +568,7 @@
                             </Menu>
                         </DockPanel>
                     </Border>
-                    <Border Height="36" BorderBrush="#E8E8E8" BorderThickness="0,0,0,1">
+                    <Border Height="28" BorderBrush="#E8E8E8" BorderThickness="0,0,0,1">
                         <DockPanel Margin="8,0,12,0">
                             <Button x:Name="DocHomeTab" DockPanel.Dock="Left" Content="Home"
                                     Style="{StaticResource DocTabBtn}" Click="EditInAppButton_Click"
@@ -1063,10 +1009,86 @@
                 </Border>
 
                 <Border x:Name="ContentWellBorder" Grid.Column="2" Background="{StaticResource ContentWellBrush}"
-                        CornerRadius="0,0,22,22" ClipToBounds="True" Margin="1,0,1,1"
+                        CornerRadius="0,0,4,4" ClipToBounds="True" Margin="1,0,1,1"
                         SizeChanged="ContentWellBorder_SizeChanged">
                 <Grid ClipToBounds="True" x:Name="ContentHost">
-                    <Border x:Name="ContentWellInner" CornerRadius="0,0,21,21" ClipToBounds="True">
+                    <Border x:Name="PeekToolsPane" HorizontalAlignment="Left" Width="228" Visibility="Collapsed"
+                            Background="#F4F5F7" BorderBrush="#D6D6D6" BorderThickness="0,0,1,0" Panel.ZIndex="8">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="12,14,12,16">
+                                <TextBlock Text="This file" FontSize="13" FontWeight="SemiBold" Foreground="#2C2C2C" Margin="0,0,0,8"/>
+                                <Button x:Name="SummaryToggleButton" Content="Summary"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="SummaryToggleButton_Click"
+                                        ToolTip="Show or hide the summary"/>
+                                <Button x:Name="ProviderButton" Content="AI: —"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="ProviderButton_Click"
+                                        ToolTip="Switch the model. Your key is used when one is saved."/>
+                                <Button x:Name="ContinueChatButton" Content="Chat"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="ContinueChatButton_Click"
+                                        ToolTip="Notes and chat for this file"/>
+                                <Button x:Name="LookupClipButton" Content="Look up"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="LookupClipButton_Click"
+                                        ToolTip="Look up the highlighted text"/>
+                                <Button x:Name="ShareButton" Content="Share"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="ShareButton_Click"
+                                        ToolTip="Share the file, a converted copy, or the selection"/>
+                                <Button x:Name="SetupHelpButton" Content="Settings"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch"
+                                        Click="SetupHelpButton_Click"
+                                        ToolTip="Plan, keys, My details, vault"/>
+                                <TextBlock Text="For this type" FontSize="13" FontWeight="SemiBold" Foreground="#2C2C2C" Margin="0,14,0,8"/>
+                                <Button x:Name="RemoveBgButton" Content="Remove background" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="RemoveBgButton_Click"/>
+                                <Button x:Name="OcrImageButton" Content="Read text" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="OcrImageButton_Click"
+                                        ToolTip="Read text from this image"/>
+                                <Button x:Name="CopyImageButton" Content="Copy picture" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="CopyImageButton_Click"/>
+                                <Button x:Name="CompressImageButton" Content="Compress" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="CompressImageButton_Click"/>
+                                <Button x:Name="RotateImageButton" Content="Rotate" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="RotateImageButton_Click"/>
+                                <Button x:Name="SendToComfyButton" Content="Send to Comfy" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="SendToComfyButton_Click"/>
+                                <Button x:Name="DropConvertButton" Content="DropConvert" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="DropConvertButton_Click"
+                                        ToolTip="Send this file to local DropConvert in the type selected below"/>
+                                <ComboBox x:Name="DropConvertFormat" Visibility="Collapsed" SelectedIndex="0"
+                                          Margin="0,4,0,0" HorizontalAlignment="Stretch"
+                                          ToolTip="Output type. md stays in the DropConvert library. Other types use the Space export engine.">
+                                    <ComboBoxItem Content="md"/>
+                                    <ComboBoxItem Content="docx"/>
+                                    <ComboBoxItem Content="pdf"/>
+                                    <ComboBoxItem Content="html"/>
+                                    <ComboBoxItem Content="txt"/>
+                                    <ComboBoxItem Content="xlsx"/>
+                                    <ComboBoxItem Content="pptx"/>
+                                    <ComboBoxItem Content="png"/>
+                                </ComboBox>
+                                <Button x:Name="AirGptPromptButton" Content="AirGPT prompt" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="AirGptPromptButton_Click"
+                                        ToolTip="Show the AirGPT prompt in the note pane"/>
+                                <Button x:Name="WindowsAiButton" Content="Windows AI" Visibility="Collapsed"
+                                        Style="{StaticResource DocChip}" HorizontalAlignment="Stretch" Click="WindowsAiButton_Click"/>
+                                <StackPanel x:Name="ZoomStrip" Orientation="Horizontal" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <Button x:Name="ZoomOutButton" Content="−" Style="{StaticResource DocChip}"
+                                            Margin="0,0,4,0" Padding="10,4" Click="ZoomOutButton_Click"/>
+                                    <TextBlock x:Name="ZoomLabel" Text="100%" VerticalAlignment="Center"
+                                               Foreground="#2C2C2C" FontSize="13" MinWidth="44" TextAlignment="Center"/>
+                                    <Button x:Name="ZoomInButton" Content="+" Style="{StaticResource DocChip}"
+                                            Margin="0,0,4,0" Padding="10,4" Click="ZoomInButton_Click"/>
+                                    <Button x:Name="ZoomFitButton" Content="Fit" Style="{StaticResource DocChip}"
+                                            Padding="10,4" Click="ZoomFitButton_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <Border x:Name="ContentWellInner" CornerRadius="0,0,4,4" ClipToBounds="True">
                     <Grid>
                     <ScrollViewer x:Name="ImageScroll" Visibility="Collapsed"
                                   VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"

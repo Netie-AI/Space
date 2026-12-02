@@ -21,9 +21,22 @@ public partial class AppWindow : Window
         ApplyIcon();
         // Before the window is shown, so a taskbar pin relaunches this app and not Netie Space.
         SourceInitialized += (_, _) =>
+        {
             AppRelaunch.Apply(new System.Windows.Interop.WindowInteropHelper(this).Handle, _identity);
+            FitWorkArea();
+        };
         Shell.Initialize(identity, new RecentFiles(RecentFiles.DefaultPath(identity)), openPath);
         Loaded += async (_, _) => await LoadToolsAsync();
+    }
+
+    /// <summary>Stay inside the desktop. A fixed 1280 runs off a 150% laptop and hides the fourth tile.</summary>
+    private void FitWorkArea()
+    {
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(1180, Math.Max(MinWidth, work.Width - 64));
+        Height = Math.Min(800, Math.Max(MinHeight, work.Height - 80));
+        Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
+        Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
     }
 
     public string? SelectedFile => Shell.SelectedFile;

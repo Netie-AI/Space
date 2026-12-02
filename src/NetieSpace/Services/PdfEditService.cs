@@ -34,7 +34,7 @@ public sealed record PdfTextBox(int Page, double X, double Y, double Width, doub
 /// <summary>One Fill &amp; Sign typed-text box in PDF points, origin bottom-left (viewer convention).</summary>
 public sealed record PdfFillTextItem(
     int Page, double XPt, double YFromBottom, double WidthPt, double HeightPt,
-    double FontPt, string Text, bool CoverBackground = false);
+    double FontPt, string Text, bool CoverBackground = false, bool Center = false);
 
 /// <summary>
 /// Comment highlight or ink mark in PDF points, origin bottom-left (same as stamps/fills).
@@ -488,9 +488,10 @@ public sealed class PdfEditService
                 var x = Math.Clamp(t.XPt, 0, Math.Max(0, page.Width - 8));
                 if (t.CoverBackground)
                     gfx.DrawRectangle(XBrushes.White, x, yTop, wPt, hPt);
-                var rect = new XRect(x + 2, yTop, wPt - 4, hPt);
-                if (!TryDrawVectorText(gfx, t.Text, fontPt, rect))
-                    DrawTextAsImage(gfx, t.Text, fontPt, rect);
+                var inset = t.Center ? 0.4 : 2;
+                var rect = new XRect(x + inset, yTop, Math.Max(4, wPt - inset * 2), hPt);
+                if (!TryDrawVectorText(gfx, t.Text, fontPt, rect, t.Center))
+                    DrawTextAsImage(gfx, t.Text, fontPt, rect, t.Center);
             }
         }
 
@@ -590,14 +591,21 @@ public sealed class PdfEditService
         LineAlignment = XLineAlignment.Center
     };
 
-    private static bool TryDrawVectorText(XGraphics gfx, string text, double fontPt, XRect rect)
+    private static readonly XStringFormat FillTextCenterFormat = new()
     {
+        Alignment = XStringAlignment.Center,
+        LineAlignment = XLineAlignment.Center
+    };
+
+    private static bool TryDrawVectorText(XGraphics gfx, string text, double fontPt, XRect rect, bool center)
+    {
+        var format = center ? FillTextCenterFormat : FillTextFormat;
         foreach (var family in new[] { "Segoe UI", "Arial", "Helvetica" })
         {
             try
             {
                 var font = new XFont(family, fontPt, XFontStyle.Regular);
-                gfx.DrawString(text, font, new XSolidBrush(XColor.FromArgb(255, 26, 26, 26)), rect, FillTextFormat);
+                gfx.DrawString(text, font, new XSolidBrush(XColor.FromArgb(255, 26, 26, 26)), rect, format);
                 return true;
             }
             catch (Exception ex)
@@ -609,7 +617,7 @@ public sealed class PdfEditService
     }
 
     /// <summary>GDI fallback: render at 4× and place at 1/4 size so text stays sharp.</summary>
-    private static void DrawTextAsImage(XGraphics gfx, string text, double fontPt, XRect rect)
+    private static void DrawTextAsImage(XGraphics gfx, string text, double fontPt, XRect rect, bool center)
     {
         const float ss = 4f;
         var tmp = IoPath.Combine(IoPath.GetTempPath(), $"netie_filltx_{Guid.NewGuid():N}.png");
@@ -645,7 +653,10 @@ public sealed class PdfEditService
             var drawW = Math.Min(rect.Width, img.PixelWidth / ss);
             var drawH = img.PixelHeight / ss;
             var top = rect.Y + Math.Max(0, (rect.Height - drawH) / 2);
-            gfx.DrawImage(img, rect.X, top, drawW, drawH);
+            var left = center
+                ? rect.X + Math.Max(0, (rect.Width - drawW) / 2)
+                : rect.X;
+            gfx.DrawImage(img, left, top, drawW, drawH);
         }
         finally
         {

@@ -5,29 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Netie CSV</title>
   <style>
+    :root { --accent: #5ec4b8; }
     html, body { margin: 0; height: 100%; background: #10141c; color: #f2f4f8;
-      font: 13px/1.4 "Segoe UI Variable", "Segoe UI", sans-serif; overflow: hidden; }
+      font: 12px/1.4 "Segoe UI Variable", "Segoe UI", sans-serif; overflow: hidden; }
+    html.light { color-scheme: light; }
+    html.light body { background: #ffffff; color: #2c2c2c; }
     #bar {
-      display: flex; gap: 8px; align-items: center; padding: 8px 12px;
-      background: rgba(22,28,38,0.9); border-bottom: 1px solid rgba(255,255,255,0.12);
+      display: flex; gap: 2px; align-items: center; height: 32px; padding: 0 8px;
+      background: rgba(16,20,28,0.96); border-bottom: 1px solid rgba(255,255,255,0.08);
     }
+    html.light #bar { background: rgba(255,255,255,0.96); border-bottom-color: rgba(0,0,0,0.08); }
     #bar button {
-      background: rgba(42,49,64,0.85); color: #f2f4f8; border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 600;
+      background: transparent; color: inherit; border: 1px solid transparent;
+      border-radius: 4px; padding: 0 8px; height: 22px; cursor: pointer;
+      font: 12px/1 "Segoe UI Variable", "Segoe UI", sans-serif; font-weight: 500;
     }
-    #wrap { height: calc(100% - 42px); overflow: auto; }
+    #bar button:hover { background: rgba(94,196,184,0.18); }
+    #bar button.on { outline: 1px solid var(--accent); }
+    #bar .hint { color: #a8b0c0; font-size: 12px; margin-left: auto; }
+    #wrap { height: calc(100% - 32px); overflow: auto; }
     table { border-collapse: collapse; min-width: 100%; }
     th, td {
-      border: 1px solid rgba(255,255,255,0.12); padding: 4px 8px; min-width: 72px;
+      border: 1px solid rgba(255,255,255,0.12); padding: 3px 8px; min-width: 72px;
       background: #141a24; vertical-align: top;
     }
-    th { background: #1c2430; position: sticky; top: 0; z-index: 1; font-weight: 700; }
+    html.light th, html.light td { background: #fff; border-color: rgba(0,0,0,0.08); }
+    th { background: #1c2430; position: sticky; top: 0; z-index: 1; font-weight: 600; font-size: 11px; color: #a8b0c0; }
+    html.light th { background: #f4f5f7; color: #5c6570; }
     td[contenteditable="true"]:focus { outline: 1px solid #5ec4b8; background: #182030; }
   </style>
 </head>
 <body>
   <div id="bar">
-    <span>CSV editor</span>
     <button type="button" id="btnAddRow">+ row</button>
     <button type="button" id="btnAddCol">+ col</button>
     <button type="button" id="btnDelRow">- row</button>

@@ -60,18 +60,19 @@
       #viewer { scroll-behavior: auto !important; }
     }
     #toolbar {
-      flex: 0 0 auto; display: flex; gap: 8px; align-items: center; padding: 6px 10px; flex-wrap: wrap;
-      background: var(--glass); border-bottom: 1px solid var(--glass-border); box-shadow: none; }
+      flex: 0 0 32px; display: flex; gap: 2px; align-items: center; height: 32px; padding: 0 8px;
+      flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+      background: rgba(16,20,28,0.96); border-bottom: 1px solid rgba(255,255,255,0.08); box-shadow: none; }
     html.doc-app #toolbar { background: var(--doc-toolbar); }
     #toolbar button, #toolbar input[type="number"], #toolbar input[type="search"] {
       background: var(--chip); color: var(--text); border: 1px solid var(--glass-border);
-      border-radius: 4px; padding: 6px 8px; cursor: pointer;
-      font: 600 12px "Segoe UI", sans-serif;
+      border-radius: 4px; padding: 0 8px; height: 22px; cursor: pointer;
+      font: 500 12px "Segoe UI", sans-serif;
       letter-spacing: 0; box-shadow: none;
       transition: background 120ms ease-out, border-color 120ms ease-out;
       touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
     #toolbar button { display: inline-flex; align-items: center; gap: 5px; }
-    #toolbar button svg { width: 18px; height: 18px; flex: 0 0 18px; }
+    #toolbar button svg { width: 14px; height: 14px; flex: 0 0 14px; }
     #toolbar button .lbl { font-weight: 600; }
     #toolbar button:active { transform: none; }
     #toolbar button:hover { background: var(--doc-hover, rgba(94, 196, 184, 0.22));
@@ -222,6 +223,14 @@
     .fill-text .fill-inner {
       display: block; width: 100%; height: 100%; box-sizing: border-box;
       padding: 0 3px; outline: none; overflow: hidden; }
+    /* Printed letter boxes: the glyph sits in the square. The ring shows only the caret box. */
+    .fill-text.comb { background: transparent; border-color: transparent; border-radius: 0;
+      text-transform: none; }
+    .fill-text.comb .fill-inner {
+      padding: 0; text-align: center; text-transform: none;
+      font-weight: 600; caret-color: #1a1a1a; }
+    .fill-text.comb .handle { display: none; }
+    .fill-text.comb.active { border-color: #1a56a8; background: rgba(219, 234, 254, 0.42); }
     .fill-text.active { border-color: #1a56a8; background: rgba(219, 234, 254, 0.45);
       box-shadow: 0 0 0 1px #2b6cb055, 0 4px 14px #0004; }
     .fill-text .handle { position: absolute; width: 10px; height: 10px; background: #2b6cb0;
@@ -1633,8 +1642,8 @@
       fillBtn.classList.add('on');
       viewer.classList.add('fill-mode');
       banner.style.display = 'block';
-      banner.textContent = 'Click a field, or drag to draw a fill box · A / A / 🗑 · Save writes into this PDF';
-      status.textContent = 'Fill mode — type, or drag a box to add';
+      banner.textContent = 'Click a letter box and type one letter. Capitals and small letters stay as typed. Drag draws a free box. Save writes into this PDF';
+      status.textContent = 'Fill mode — click a letter box, or drag a free box';
     }
 
     function exitFillMode() {
@@ -1661,6 +1670,98 @@
           return { xPt: f.x + 1, yFromBottom: f.y + 1, wPt: f.w - 2, hPt: f.h - 2 };
       }
       return null;
+    }
+
+    /**
+     * Printed letter boxes (government forms): short vertical walls on a steady
+     * pitch, about 9-24pt. A long table rule fills the sample window and is
+     * ignored, so a normal cell still goes to detectCellAt.
+     * Returns canvas-pixel cells for the whole run, and the index under the click.
+     */
+    function detectCombAt(entry, px, py) {
+      const cv = entry.canvas;
+      if (!cv.width || !cv.height) return null;
+      const pxPerPt = cv.width / entry.widthPt;
+      const pt = (n) => n * pxPerPt;
+      const yPad = Math.max(8, Math.round(pt(18)));
+      const x0 = 0, x1 = cv.width - 1;
+      const y0 = Math.max(0, Math.round(py - yPad));
+      const y1 = Math.min(cv.height - 1, Math.round(py + yPad));
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      if (h < 8 || w < 16) return null;
+      let data;
+      try { data = cv.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, w, h).data; }
+      catch (_) { return null; }
+      const darkAt = (x, y) => {
+        if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+        const i = ((y - y0) * w + (x - x0)) * 4;
+        return data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 < 140;
+      };
+      const minRun = Math.max(4, Math.round(pt(6.5)));
+      const maxRun = Math.round(pt(28));
+      const ruleAt = (x) => {
+        let best = 0, bestY = 0, run = 0, runY = 0;
+        for (let y = y0; y <= y1; y++) {
+          const d = darkAt(x, y) || darkAt(x - 1, y) || darkAt(x + 1, y);
+          if (d) {
+            if (run === 0) runY = y;
+            run++;
+          } else if (run) {
+            if (run > best) { best = run; bestY = runY; }
+            run = 0;
+          }
+        }
+        if (run > best) { best = run; bestY = runY; }
+        if (best < minRun || best > maxRun) return null;
+        if (bestY <= y0 + 1 && bestY + best - 1 >= y1 - 1) return null;
+        if (Math.abs(bestY + best / 2 - py) > pt(12)) return null;
+        return { y0: bestY, y1: bestY + best - 1 };
+      };
+      const raw = [];
+      for (let x = x0 + 1; x < x1; x++) {
+        const r = ruleAt(x);
+        if (r) raw.push({ x, y0: r.y0, y1: r.y1 });
+      }
+      if (raw.length < 3) return null;
+      const join = Math.max(2, Math.round(pt(2.4)));
+      const walls = [];
+      for (const r of raw) {
+        const last = walls[walls.length - 1];
+        if (last && r.x - last.x1 <= join) {
+          last.x1 = r.x;
+          last.y0 = Math.min(last.y0, r.y0);
+          last.y1 = Math.max(last.y1, r.y1);
+        } else walls.push({ x0: r.x, x1: r.x, y0: r.y0, y1: r.y1 });
+      }
+      const centers = walls.map(wl => ({ x: (wl.x0 + wl.x1) / 2, y0: wl.y0, y1: wl.y1 }));
+      let left = -1;
+      for (let i = 0; i < centers.length; i++) if (centers[i].x < px - 0.5) left = i;
+      const right = left + 1;
+      if (left < 0 || right >= centers.length) return null;
+      const pitchPt = (centers[right].x - centers[left].x) / pxPerPt;
+      if (pitchPt < 9 || pitchPt > 24) return null;
+      const pitchOk = (gapPx) => {
+        const g = gapPx / pxPerPt;
+        return g >= 9 && g <= 24 && Math.abs(g - pitchPt) / pitchPt <= 0.22;
+      };
+      let i0 = left, i1 = right;
+      while (i0 > 0 && pitchOk(centers[i0].x - centers[i0 - 1].x)) i0--;
+      while (i1 < centers.length - 1 && pitchOk(centers[i1 + 1].x - centers[i1].x)) i1++;
+      if (i1 - i0 < 2) return null;
+      const inset = Math.max(1, Math.round(pt(0.8)));
+      const cells = [];
+      for (let i = i0; i < i1; i++) {
+        const a = centers[i], b = centers[i + 1];
+        const top = Math.min(a.y0, b.y0);
+        const bot = Math.max(a.y1, b.y1);
+        cells.push({
+          x: a.x + inset,
+          y: top + inset,
+          w: Math.max(4, b.x - a.x - inset * 2),
+          h: Math.max(4, bot - top - inset * 2)
+        });
+      }
+      return { cells, index: left - i0 };
     }
 
     /**
@@ -1734,14 +1835,116 @@
       setTimeout(() => el.remove(), 900);
     }
 
+    function pxCellToPt(entry, cell) {
+      return {
+        xPt: (cell.x / entry.canvas.width) * entry.widthPt,
+        yFromBottom: entry.heightPt - ((cell.y + cell.h) / entry.canvas.height) * entry.heightPt,
+        wPt: (cell.w / entry.canvas.width) * entry.widthPt,
+        hPt: (cell.h / entry.canvas.height) * entry.heightPt
+      };
+    }
+
+    function setFillText(f, text) {
+      f.text = text;
+      const inner = fillInner(f.el);
+      if (inner && inner.textContent !== text) inner.textContent = text;
+      scheduleFillPost();
+    }
+
+    /** Move inside a letter-box run. ch === undefined leaves the slot text alone. */
+    function focusCombSlot(src, index, ch) {
+      const cells = src.combCells;
+      if (!cells || index < 0 || index >= cells.length) return null;
+      let n = fillFields.find(x => x.combChain === src.combChain && x.combIndex === index && x.el?.isConnected);
+      if (!n) {
+        const c = cells[index];
+        return addFillField({
+          page: src.page,
+          xPt: c.xPt, yFromBottom: c.yFromBottom, wPt: c.wPt, hPt: c.hPt,
+          fontPt: src.fontPt,
+          text: ch == null ? '' : ch,
+          snapped: 'comb', cover: false, focus: true,
+          combChain: src.combChain, combIndex: index, combCells: cells
+        });
+      }
+      if (ch != null) setFillText(n, ch);
+      const inner = fillInner(n.el);
+      n.el.classList.add('active');
+      activeFillId = n.id;
+      inner?.focus();
+      positionFillFloatBar();
+      return n;
+    }
+
+    function combSlotAt(page, xPt, yBotPt) {
+      const pad = 0.8;
+      for (const f of fillFields) {
+        if (f.snapped !== 'comb' || f.page !== page || !f.combCells) continue;
+        for (let i = 0; i < f.combCells.length; i++) {
+          const c = f.combCells[i];
+          if (xPt >= c.xPt - pad && xPt <= c.xPt + c.wPt + pad &&
+              yBotPt >= c.yFromBottom - pad && yBotPt <= c.yFromBottom + c.hPt + pad)
+            return { src: f, index: i };
+        }
+      }
+      return null;
+    }
+
+    /** true = key consumed. Case is whatever the key produced. */
+    function handleCombKey(f, inner, ev) {
+      if (ev.isComposing || ev.keyCode === 229) return false;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+      if (ev.key === 'ArrowLeft' || (ev.key === 'Tab' && ev.shiftKey)) {
+        ev.preventDefault();
+        focusCombSlot(f, f.combIndex - 1);
+        return true;
+      }
+      if (ev.key === 'ArrowRight' || ev.key === 'Tab') {
+        ev.preventDefault();
+        focusCombSlot(f, f.combIndex + 1);
+        return true;
+      }
+      if (ev.key === 'Backspace') {
+        ev.preventDefault();
+        if ((f.text || '').length) setFillText(f, '');
+        else if (f.combIndex > 0) {
+          const prev = focusCombSlot(f, f.combIndex - 1);
+          if (prev) setFillText(prev, '');
+        }
+        return true;
+      }
+      if (ev.key === 'Delete') {
+        ev.preventDefault();
+        setFillText(f, '');
+        return true;
+      }
+      if (ev.key === 'Enter' || ev.key === 'Escape') return false;
+      if (ev.key.length !== 1) return false;
+      ev.preventDefault();
+      setFillText(f, ev.key);
+      focusCombSlot(f, f.combIndex + 1);
+      return true;
+    }
+
+    function spreadCombChars(f, chars) {
+      const list = Array.from(chars || '');
+      if (!list.length) return;
+      setFillText(f, list[0]);
+      for (let i = 1; i < list.length; i++) {
+        if (!focusCombSlot(f, f.combIndex + i, list[i])) break;
+      }
+    }
+
     function createFillEl(f) {
       const el = document.createElement('div');
-      el.className = 'fill-text';
+      el.className = 'fill-text' + (f.snapped === 'comb' ? ' comb' : '');
       el.dataset.id = f.id;
       const inner = document.createElement('div');
       inner.className = 'fill-inner';
-      inner.contentEditable = 'true';
+      inner.contentEditable = f.snapped === 'comb' ? 'plaintext-only' : 'true';
       inner.spellcheck = false;
+      inner.autocapitalize = 'off';
+      inner.autocorrect = 'off';
       inner.textContent = f.text || '';
       const handle = document.createElement('div');
       handle.className = 'handle';
@@ -1765,8 +1968,29 @@
         positionFillFloatBar();
       });
       inner.addEventListener('input', () => {
+        if (f.snapped === 'comb') {
+          if (inner._netieCombLock) return;
+          const t = (inner.textContent || '').replace(/[\r\n]/g, '');
+          const chars = Array.from(t);
+          if (chars.length <= 1) {
+            f.text = t;
+            if (inner.textContent !== t) inner.textContent = t;
+            scheduleFillPost();
+            return;
+          }
+          inner._netieCombLock = true;
+          spreadCombChars(f, t);
+          inner._netieCombLock = false;
+          return;
+        }
         f.text = inner.textContent || '';
         scheduleFillPost();
+      });
+      inner.addEventListener('paste', (ev) => {
+        if (f.snapped !== 'comb') return;
+        ev.preventDefault();
+        const raw = (ev.clipboardData?.getData('text/plain') || '').replace(/[\r\n]+/g, '');
+        spreadCombChars(f, raw);
       });
       inner.addEventListener('focus', () => {
         activeFillId = f.id;
@@ -1791,6 +2015,7 @@
       });
       inner.addEventListener('keydown', (ev) => {
         ev.stopPropagation();
+        if (f.snapped === 'comb' && handleCombKey(f, inner, ev)) return;
         if (ev.key === 'Enter') { ev.preventDefault(); inner.blur(); }
         else if (ev.key === 'Escape') { ev.preventDefault(); inner.blur(); }
       });
@@ -1851,7 +2076,18 @@
     function scaleActiveFill(k) {
       const f = fillFields.find(x => x.id === activeFillId);
       if (!f) return;
-      f.fontPt = Math.min(48, Math.max(6, f.fontPt * k));
+      const next = Math.min(48, Math.max(6, f.fontPt * k));
+      if (f.snapped === 'comb' && f.combChain) {
+        for (const x of fillFields) {
+          if (x.combChain !== f.combChain) continue;
+          x.fontPt = next;
+          layoutFillField(x);
+        }
+        positionFillFloatBar();
+        scheduleFillPost();
+        return;
+      }
+      f.fontPt = next;
       if (f.snapped !== 'cell' && f.snapped !== 'acroform')
         f.hPt = Math.max(f.hPt, f.fontPt * 1.4);   // free boxes grow with the text
       layoutFillField(f);
@@ -1881,6 +2117,29 @@
       const yBotPt = p.entry.heightPt - (p.y / p.entry.canvas.height) * p.entry.heightPt;
       let rect = fillFieldRectAt(p.page, xPt, yBotPt);
       let snapped = rect ? 'acroform' : '';
+      if (!rect) {
+        const slot = combSlotAt(p.page, xPt, yBotPt);
+        if (slot) {
+          focusCombSlot(slot.src, slot.index);
+          status.textContent = 'Letter box — type. The next letter moves to the next box. Case stays as you type.';
+          return;
+        }
+        const comb = detectCombAt(p.entry, p.x, p.y);
+        if (comb && comb.cells.length >= 2) {
+          const cells = comb.cells.map(c => pxCellToPt(p.entry, c));
+          const hit = cells[comb.index] || cells[0];
+          const fontPt = Math.min(28, Math.max(6, hit.hPt * 0.68));
+          addFillField({
+            page: p.page,
+            xPt: hit.xPt, yFromBottom: hit.yFromBottom, wPt: hit.wPt, hPt: hit.hPt,
+            fontPt, text: '', snapped: 'comb', cover: false, focus: true,
+            combChain: uid(), combIndex: comb.index, combCells: cells
+          });
+          flashCell(p.entry, comb.cells[comb.index]);
+          status.textContent = 'Letter box — type. The next letter moves to the next box. Case stays as you type.';
+          return;
+        }
+      }
       if (!rect) {
         const cell = detectCellAt(p.entry, p.x, p.y);
         if (cell) {
@@ -1993,7 +2252,7 @@
         texts: fillFields.filter(f => (f.text || '').trim()).map(f => ({
           id: f.id, page: f.page, xPt: f.xPt, yFromBottom: f.yFromBottom,
           wPt: f.wPt, hPt: f.hPt, fontPt: f.fontPt, text: f.text,
-          cover: !!f.cover
+          cover: !!f.cover, center: f.snapped === 'comb'
         }))
       });
     }
@@ -2039,6 +2298,9 @@
         text: t.text || '',
         snapped: t.snapped || '',
         cover: !!t.cover,
+        combChain: t.combChain || '',
+        combIndex: t.combIndex | 0,
+        combCells: t.combCells || null,
         el: null
       };
       f.el = createFillEl(f);
@@ -2804,7 +3066,9 @@
         const savedFills = keep ? fillFields.map(f => ({
           id: f.id, page: f.page, xPt: f.xPt, yFromBottom: f.yFromBottom,
           wPt: f.wPt, hPt: f.hPt, fontPt: f.fontPt, text: f.text, snapped: f.snapped,
-          cover: !!f.cover, el: null
+          cover: !!f.cover, combChain: f.combChain || '', combIndex: f.combIndex | 0,
+          combCells: f.combCells ? f.combCells.map(c => ({ xPt: c.xPt, yFromBottom: c.yFromBottom, wPt: c.wPt, hPt: c.hPt })) : null,
+          el: null
         })) : [];
         const savedHighlights = keep ? snapshotHighlights() : [];
         for (const o of overlays) o.el?.remove();

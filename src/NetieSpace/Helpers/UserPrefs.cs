@@ -6,6 +6,41 @@ public static class UserPrefs
     private static readonly object Gate = new();
     private static string PrefsPath => IoPath.Combine(EnvLoader.UserDataDirectory, "prefs.env");
 
+    /// <summary>Markdown editor paper. light or dark.</summary>
+    public static string MarkdownTheme
+    {
+        get => Read("MarkdownTheme") == "dark" ? "dark" : "light";
+        set => Write("MarkdownTheme", value == "dark" ? "dark" : "light");
+    }
+
+    /// <summary>Peek stays above other windows. Off lets it sit behind.</summary>
+    public static bool PeekAlwaysOnTop
+    {
+        get => ReadBool("PeekAlwaysOnTop", defaultValue: false);
+        set => Write("PeekAlwaysOnTop", value ? "1" : "0");
+    }
+
+    /// <summary>Virtual-key code that opens peek. Space (0x20) until changed in the tray.</summary>
+    public static int PeekHotkeyVk
+    {
+        get
+        {
+            if (_peekHotkeyVk >= 0)
+                return _peekHotkeyVk;
+            var raw = Read("PeekHotkeyVk");
+            _peekHotkeyVk = int.TryParse(raw, out var n) && n is >= 8 and <= 254 ? n : 0x20;
+            return _peekHotkeyVk;
+        }
+        set
+        {
+            var n = value is >= 8 and <= 254 ? value : 0x20;
+            _peekHotkeyVk = n;
+            Write("PeekHotkeyVk", n.ToString());
+        }
+    }
+
+    private static int _peekHotkeyVk = -1;
+
     public static bool SummaryBarEnabled
     {
         get => ReadBool("SummaryBarEnabled", defaultValue: true);

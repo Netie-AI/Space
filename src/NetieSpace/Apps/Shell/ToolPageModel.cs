@@ -12,7 +12,9 @@ public sealed record OptionDescriptor(
     string Default,
     IReadOnlyList<string> Choices,
     int? Min,
-    int? Max);
+    int? Max,
+    string? ShowWhen = null,
+    bool Compact = false);
 
 public sealed record FilesCheck(bool Ok, string? Message);
 
@@ -173,6 +175,84 @@ public sealed class ToolPageModel
             ToolOptionKind.Choice or ToolOptionKind.Grid => choices.Count > 0 ? choices[0] : "",
             _ => "",
         };
-        return new OptionDescriptor(o.Key, control, o.Label, def, choices, min, max);
+        var compact = control == OptionControl.NumberBox || o.Kind == ToolOptionKind.Color;
+        return new OptionDescriptor(o.Key, control, o.Label, def, choices, min, max, o.ShowWhen, compact);
+    }
+
+    /// <summary>True when <paramref name="showWhen"/> is empty or the named option currently matches.</summary>
+    public static bool IsShown(string? showWhen, IReadOnlyDictionary<string, string> values)
+    {
+        if (string.IsNullOrEmpty(showWhen))
+            return true;
+        var eq = showWhen.IndexOf('=');
+        if (eq <= 0)
+            return true;
+        var key = showWhen.Substring(0, eq);
+        values.TryGetValue(key, out var current);
+        var allowed = showWhen.Substring(eq + 1).Split('|');
+        return allowed.Any(a => string.Equals(a, current, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Person-facing label for a stored choice. The value sent to the runner stays unchanged.</summary>
+    public static string ChoiceLabel(string value)
+    {
+        if (value == "n") return "1, 2, 3";
+        if (value == "page-n") return "Page 1";
+        if (value == "n-of-total") return "1 of 5";
+        if (value == "image") return "Picture";
+        if (value.Length > 0 && value.All(char.IsDigit)) return value;
+        var parts = value.Split(new[] { '-', '_' }, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 0 ? value : string.Join(" ", parts.Select(FormatChoiceToken));
+    }
+
+    /// <summary>Short line for a tile or an unavailable page. The registry text stays on the tooltip.</summary>
+    public static string FriendlyReason(string registryText)
+    {
+        if (registryText.StartsWith(ToolAvailabilityRules.PrefixEngineMissing, StringComparison.Ordinal))
+        {
+            var detail = registryText.Substring(ToolAvailabilityRules.PrefixEngineMissing.Length).Trim();
+            return "Needs " + PersonName(detail);
+        }
+        if (registryText.StartsWith(ToolAvailabilityRules.PrefixLicence, StringComparison.Ordinal))
+            return "Not included";
+        if (registryText == ToolAvailabilityRules.TextNotBuilt)
+            return "Not in this version";
+        if (registryText == ToolAvailabilityRules.TextNeedsDisclose)
+            return "Not available yet";
+        if (registryText == ToolAvailabilityRules.TextCloudOnly)
+            return "Needs an internet service";
+        return registryText;
+    }
+
+    private static string PersonName(string detail) => detail switch
+    {
+        "Word COM" => "Microsoft Word",
+        "Excel COM" => "Microsoft Excel",
+        "PowerPoint COM" => "Microsoft PowerPoint",
+        "Ghostscript" or "gs" => "Ghostscript",
+        "rembg" => "the background remover",
+        "whisper.cpp" => "Whisper",
+        "WebView2 runtime" => "WebView2",
+        "Windows 10 1809 or later" => "a newer Windows",
+        "cloud service" => "an internet service",
+        "Real-ESRGAN (ONNX Runtime)" => "the Real-ESRGAN model",
+        "PyMuPDF" or "pymupdf4llm" => "an engine this app does not ship",
+        _ => detail,
+    };
+
+    private static readonly HashSet<string> UpperTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "svg", "ico",
+        "mp3", "mp4", "avi", "mov", "webm", "wmv", "mkv", "wav", "m4a", "aac", "flac", "ogg",
+        "pdf", "dpi", "3gp",
+    };
+
+    private static string FormatChoiceToken(string token)
+    {
+        if (token.Equals("a4", StringComparison.OrdinalIgnoreCase)) return "A4";
+        if (UpperTokens.Contains(token)) return token.ToUpperInvariant();
+        if (token.All(char.IsDigit)) return token;
+        if (token.Length == 1) return token.ToUpperInvariant();
+        return char.ToUpperInvariant(token[0]) + token.Substring(1).ToLowerInvariant();
     }
 }

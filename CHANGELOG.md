@@ -2,8 +2,20 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-11-13 -- DropConvert peek chips
+
+- Peek (not the PDF workbench) can queue the open file in local DropConvert and drop the AirGPT prompt into the note pane. Loopback only. If port 8765 is AirGPT, convert says so and the prompt view still works.
+
 ## 2026-11-13
 
+- Peek top bar is Edit, Pane, In front, and Close. Summary, chat, share, settings, zoom, and image tools sit in the left pane. Corners are 4px. In front or Behind is remembered.
+- Peek corners are 8px, buttons 6px. Markdown edit keeps a bottom bar: heading, lists, bold, italic, code, link, quote, and a Light or Dark switch that is remembered.
+- Peek bar: buttons are 40px, icons 18px, the file name is full contrast, and a keyboard focus ring shows. Icon-only buttons have names.
+- Markdown page uses the Netie PDF paper (white, #2C2C2C, teal). Pressing Summary uses your API key when one is saved. Opening a short note still stays local.
+- Markdown edit opens at 17px with the outline closed, so the page is the note. Copy copies the selection. F2 renames the file. Ask is gone: it posted a message nothing handled.
+- Markdown peek embeds a picture that sits next to the note. The preview HTML is cached elsewhere, so a relative image was a broken icon.
+- Shell window fits the desktop (a fixed 1280 ran off this 150% screen and hid the fourth tile). Home tiles are four equal columns, so the row fills whatever width is left.
+- Shell: a tool page shows only the options that apply to the current choice (watermark text vs picture, split mode, resize by pixels vs percent). Position is a 3 by 3 picker. Consecutive number fields sit side by side. Unavailable tiles say "Needs Microsoft Word" (and the same for the other engines); the registry reason stays on the tooltip.
 - Peek: an "Open in Netie PDF / Image / Video" button on PDFs, images and videos starts that app with the file (`Apps/Shell/PeekBridge.cs`; argv passed as separate arguments). First ticket-sized step of EPIC-S50-E6 #304; "Edit" and "Edit in app" are still there. Compile-checked and unit-tested; peek itself has no headless mode, so the button has not been seen or clicked.
 - Removed code nothing referenced: `Services/AirGptChatSync.cs`, `Services/PdfMergeService.cs`, `FfmpegService.DeleteMiddleAsync`, `OfficePreviewService.XlsxToMarkdown` (210 lines). The unreachable OpenVault login fallback is left alone: it is one of the four paths Space#3 says not to close by deletion.
 - Shell layout fixed from the first look at the rendered screens (CI snapshot artifact): search field 38 px wide is now 440 px with a glyph and hint; tool page fills up to 680 px with a dashed drop area (the file box had shrunk to 200 px); "All tools" back button on every tool page; tiles one line, four across, reason line only when a tool cannot run; no Recent heading over an empty list; Save to shows the folder name before a file is chosen; unavailable page headed "Not available".

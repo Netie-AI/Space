@@ -1,7 +1,7 @@
 # Self-check: AcroForm / fill bbox alignment markers
 
 $ErrorActionPreference = "Stop"
-$v = "D:\Space\src\NetieSpace\Assets\pdfjs\netie-viewer.html"
+$v = Join-Path (Split-Path $PSScriptRoot -Parent) "src\NetieSpace\Assets\pdfjs\netie-viewer.html"
 $t = Get-Content -Raw $v
 $need = @(
   "--scale-factor",

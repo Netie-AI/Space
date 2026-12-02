@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -100,10 +101,10 @@ public partial class HomeView : UserControl
         header.Style = (Style)FindResource("ShellSection");
         ToolsHost.Children.Add(header);
 
-        var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+        var grid = new UniformGrid { Columns = 4 };
         foreach (var tile in tiles)
-            wrap.Children.Add(TileButton(tile));
-        ToolsHost.Children.Add(wrap);
+            grid.Children.Add(TileButton(tile));
+        ToolsHost.Children.Add(grid);
     }
 
     private Button RecentRow(RecentEntry r)
@@ -198,7 +199,7 @@ public partial class HomeView : UserControl
         {
             text.Children.Add(new TextBlock
             {
-                Text = tile.ReasonLine,
+                Text = tile.FriendlyReason,
                 Style = (Style)FindResource("ShellMutedText"),
                 FontSize = 11.5,
                 TextWrapping = TextWrapping.NoWrap,

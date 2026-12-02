@@ -327,6 +327,68 @@ public class ToolPageModelTests
         Assert.Equal("/select,\"C:\\o\\a b.txt\"", ToolPageModel.ExplorerSelectArguments(@"C:\o\a b.txt"));
     }
 
+    [Theory]
+    [InlineData(null, "text", true)]
+    [InlineData("mode=text", "text", true)]
+    [InlineData("mode=text", "image", false)]
+    [InlineData("mode=image", "image", true)]
+    [InlineData("split_mode=ranges|remove_pages", "remove_pages", true)]
+    [InlineData("split_mode=ranges|remove_pages", "filesize", false)]
+    public void ShowWhen_matches_the_current_value(string? when, string current, bool shown)
+    {
+        var values = new Dictionary<string, string> { ["mode"] = current, ["split_mode"] = current };
+        Assert.Equal(shown, ToolPageModel.IsShown(when, values));
+    }
+
+    [Fact]
+    public void Watermark_hides_the_fields_the_other_mode_does_not_use()
+    {
+        var entry = ToolRegistry.BuildCatalog().Single(e => e.Id == "pdf-watermark");
+        var m = new ToolPageModel(new RegisteredTool(entry, null, ToolAvailability.Yes));
+        string? When(string key) => m.Options.Single(o => o.Key == key).ShowWhen;
+        var text = new Dictionary<string, string> { ["mode"] = "text" };
+        var image = new Dictionary<string, string> { ["mode"] = "image" };
+
+        Assert.True(ToolPageModel.IsShown(When("text"), text));
+        Assert.True(ToolPageModel.IsShown(When("color"), text));
+        Assert.True(ToolPageModel.IsShown(When("size"), text));
+        Assert.False(ToolPageModel.IsShown(When("image"), text));
+        Assert.False(ToolPageModel.IsShown(When("scale"), text));
+        Assert.True(ToolPageModel.IsShown(When("opacity"), text));
+        Assert.True(ToolPageModel.IsShown(When("position"), text));
+
+        Assert.True(ToolPageModel.IsShown(When("image"), image));
+        Assert.True(ToolPageModel.IsShown(When("scale"), image));
+        Assert.False(ToolPageModel.IsShown(When("text"), image));
+        Assert.False(ToolPageModel.IsShown(When("size"), image));
+    }
+
+    [Theory]
+    [InlineData("text", "Text")]
+    [InlineData("image", "Picture")]
+    [InlineData("middle-center", "Middle Center")]
+    [InlineData("fixed_range", "Fixed Range")]
+    [InlineData("jpg", "JPG")]
+    [InlineData("1080", "1080")]
+    [InlineData("n", "1, 2, 3")]
+    [InlineData("page-n", "Page 1")]
+    [InlineData("above", "Above")]
+    public void Choice_label_is_readable_and_the_stored_value_is_unchanged(string raw, string label) =>
+        Assert.Equal(label, ToolPageModel.ChoiceLabel(raw));
+
+    [Theory]
+    [InlineData("engine missing: Word COM", "Needs Microsoft Word")]
+    [InlineData("engine missing: Excel COM", "Needs Microsoft Excel")]
+    [InlineData("engine missing: PowerPoint COM", "Needs Microsoft PowerPoint")]
+    [InlineData("engine missing: Ghostscript", "Needs Ghostscript")]
+    [InlineData("engine missing: rembg", "Needs the background remover")]
+    [InlineData("not built in this version", "Not in this version")]
+    [InlineData("licence not cleared for shipping: PyMuPDF", "Not included")]
+    [InlineData("needs Space#3 disclose", "Not available yet")]
+    [InlineData("cloud only", "Needs an internet service")]
+    public void Friendly_reason_is_a_person_line_and_does_not_replace_the_registry_text(string registry, string person) =>
+        Assert.Equal(person, ToolPageModel.FriendlyReason(registry));
+
     [Fact]
     public void Default_out_dir_is_beside_the_first_input()
     {
@@ -379,6 +441,7 @@ public class HomeModelTests
         Assert.Null(ok.ReasonLine);
         Assert.False(no.Available);
         Assert.Equal("engine missing: gs", no.ReasonLine);
+        Assert.Equal("Needs Ghostscript", no.FriendlyReason);
     }
 
     [Fact]

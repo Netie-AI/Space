@@ -1,6 +1,6 @@
 # Self-check: offline Markdown + CSV editor assets and PreviewWindow wiring
 $ErrorActionPreference = "Stop"
-$root = "D:\Space"
+$root = Split-Path $PSScriptRoot -Parent
 $md = Join-Path $root "src\NetieSpace\Assets\markdown"
 $bin = Join-Path $root "src\NetieSpace\bin\Debug\net8.0-windows10.0.19041.0\Assets\markdown"
 $cs = Join-Path $root "src\NetieSpace\Views\PreviewWindow.xaml.cs"

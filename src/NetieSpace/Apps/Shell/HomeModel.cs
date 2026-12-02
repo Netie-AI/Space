@@ -9,6 +9,9 @@ public sealed record HomeTile(
 {
     /// <summary>Line-icon geometry for the tile, by category (see <see cref="TileGlyphs"/>).</summary>
     public string PathData => TileGlyphs.ForCategory(Category);
+
+    /// <summary>The line under the name. Shorter than <see cref="ReasonLine"/>, which stays on the tooltip.</summary>
+    public string? FriendlyReason => ReasonLine is null ? null : ToolPageModel.FriendlyReason(ReasonLine);
 }
 
 public sealed record HomeCategory(string Name, IReadOnlyList<HomeTile> Tiles);

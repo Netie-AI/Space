@@ -47,8 +47,7 @@ public sealed class OfficePreviewService
 
     private PreviewContent FromXlsx(string path, string name, long size)
     {
-        var htmlBody = XlsxToHtml(path);
-        var html = WrapHtml($"<article class='office-body'>{htmlBody}</article>");
+        var html = WrapHtml(XlsxToHtml(path));
         return new PreviewContent
         {
             FilePath = path,
@@ -184,26 +183,33 @@ public sealed class OfficePreviewService
             return "<p><em>Empty workbook</em></p>";
 
         var sb = new StringBuilder();
-        sb.Append($"<h1>{System.Net.WebUtility.HtmlEncode(IoPath.GetFileNameWithoutExtension(path))}</h1>");
+        var sheets = (workbook.Workbook.Sheets?.Elements<Sheet>() ?? []).ToList();
+        sb.Append("<div id=\"bar\">");
+        sb.Append($"<span class=\"hint\">{System.Net.WebUtility.HtmlEncode(IoPath.GetFileName(path))}</span>");
+        var tabIndex = 0;
+        foreach (var sheet in sheets)
+        {
+            tabIndex++;
+            var sheetName = sheet.Name?.Value ?? $"Sheet {tabIndex}";
+            var encName = System.Net.WebUtility.HtmlEncode(sheetName);
+            var on = tabIndex == 1 ? " on" : "";
+            sb.Append($"<button type=\"button\" class=\"sheet-tab{on}\" data-sheet=\"{encName}\">{encName}</button>");
+        }
+        sb.Append("</div><div id=\"wrap\">");
 
         var shared = workbook.SharedStringTablePart?.SharedStringTable;
         var sheetIndex = 0;
-        foreach (var sheet in workbook.Workbook.Sheets?.Elements<Sheet>() ?? [])
+        foreach (var sheet in sheets)
         {
             sheetIndex++;
             var sheetName = sheet.Name?.Value ?? $"Sheet {sheetIndex}";
-            var wrapDetails = sheetIndex > 1;
             var encName = System.Net.WebUtility.HtmlEncode(sheetName);
-            if (wrapDetails)
-                sb.Append($"<details class='xlsx-sheet' data-sheet='{encName}'><summary>{encName}</summary>");
-            else
-                sb.Append($"<section class='xlsx-sheet' data-sheet='{encName}' open><h2>{encName}</h2>");
+            var on = sheetIndex == 1 ? " on" : "";
+            sb.Append($"<section class='xlsx-sheet{on}' data-sheet='{encName}'>");
 
             if (sheet.Id?.Value is null)
             {
-                sb.Append("<p><em>Missing sheet data</em></p>");
-                if (wrapDetails) sb.Append("</details>");
-                else sb.Append("</section>");
+                sb.Append("<p><em>Missing sheet data</em></p></section>");
                 continue;
             }
 
@@ -211,9 +217,7 @@ public sealed class OfficePreviewService
             var rows = part.Worksheet.Descendants<Row>().Take(maxRows).ToList();
             if (rows.Count == 0)
             {
-                sb.Append("<p><em>Empty sheet</em></p>");
-                if (wrapDetails) sb.Append("</details>");
-                else sb.Append("</section>");
+                sb.Append("<p><em>Empty sheet</em></p></section>");
                 continue;
             }
 
@@ -240,12 +244,10 @@ public sealed class OfficePreviewService
             if (totalRows > maxRows || WidthHint(part, maxCols) > maxCols)
                 sb.Append($"<p class='xlsx-note'>Showing first {Math.Min(maxRows, totalRows)} rows × {width} cols</p>");
 
-            if (wrapDetails)
-                sb.Append("</details>");
-            else
-                sb.Append("</section>");
+            sb.Append("</section>");
         }
 
+        sb.Append("</div>");
         return sb.ToString();
     }
 
@@ -532,20 +534,27 @@ public sealed class OfficePreviewService
           table{border-collapse:collapse;width:100%;margin:1em 0}
           th,td{border:1px solid rgba(255,255,255,.12);padding:8px 10px}
           th{background:#1a2030}
-          .xlsx-wrap{overflow:auto;max-height:calc(100vh - 120px);border:1px solid rgba(255,255,255,.1);
-            border-radius:10px;margin:12px 0}
+          body:has(#bar){display:flex;flex-direction:column;overflow:hidden;font:12px/1.4 "Segoe UI Variable","Segoe UI",sans-serif}
+          #bar{flex:0 0 32px;height:32px;display:flex;align-items:center;gap:2px;padding:0 8px;
+            background:rgba(16,20,28,.96);border-bottom:1px solid rgba(255,255,255,.08)}
+          #bar button{background:transparent;color:inherit;border:1px solid transparent;border-radius:4px;
+            height:22px;padding:0 8px;font:12px/1 "Segoe UI Variable","Segoe UI",sans-serif;font-weight:500;cursor:pointer}
+          #bar button.on{outline:1px solid #5ec4b8}
+          #bar button:hover{background:rgba(94,196,184,.18)}
+          #bar .hint{color:#a8b0c0;font-size:12px;margin-right:6px}
+          #wrap{flex:1;min-height:0;overflow:hidden}
+          .xlsx-sheet{display:none;height:100%}
+          .xlsx-sheet.on{display:block}
+          .xlsx-wrap{overflow:auto;height:100%;max-height:none;border:0;border-radius:0;margin:0}
           table.xlsx-grid{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;margin:0;
             font:12.5px/1.35 "Cascadia Code","Consolas",monospace}
           .xlsx-grid th,.xlsx-grid td{border-bottom:1px solid rgba(255,255,255,.1);
-            border-right:1px solid rgba(255,255,255,.08);padding:6px 10px;white-space:nowrap;max-width:280px;
+            border-right:1px solid rgba(255,255,255,.08);padding:3px 8px;white-space:nowrap;max-width:280px;
             overflow:hidden;text-overflow:ellipsis}
-          .xlsx-grid thead th{position:sticky;top:0;z-index:2;background:#1a2030;color:#9fd4c8;
-            box-shadow:0 1px 0 rgba(255,255,255,.12)}
+          .xlsx-grid thead th{position:sticky;top:0;z-index:2;background:#1c2430;color:#a8b0c0;
+            font-weight:600;font-size:11px;box-shadow:0 1px 0 rgba(255,255,255,.12)}
           .xlsx-grid tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
-          .xlsx-note{color:#8a93a6;font-size:12px;margin-top:8px}
-          details.xlsx-sheet{margin:16px 0;padding:10px 12px;border-radius:10px;
-            background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
-          details.xlsx-sheet summary{cursor:pointer;color:#9fd4c8;font-weight:600;margin-bottom:8px}
+          .xlsx-note{color:#8a93a6;font-size:12px;margin:0;padding:4px 8px 8px}
           @media (max-width:700px){
             article.office-body{padding:16px}
             body{font-size:14px}
@@ -584,16 +593,17 @@ public sealed class OfficePreviewService
         }
         function netieWireSheets(){
           var sheets=document.querySelectorAll('.xlsx-sheet[data-sheet]');
+          var tabs=document.querySelectorAll('.sheet-tab');
           if(!sheets.length)return;
+          function show(name){
+            sheets.forEach(function(el){el.classList.toggle('on', el.getAttribute('data-sheet')===name);});
+            tabs.forEach(function(el){el.classList.toggle('on', el.getAttribute('data-sheet')===name);});
+            if(name) netiePostActiveSheet(name);
+          }
           var first=sheets[0].getAttribute('data-sheet');
-          if(first) netiePostActiveSheet(first);
-          sheets.forEach(function(el){
-            el.addEventListener('toggle',function(){
-              if(el.open) netiePostActiveSheet(el.getAttribute('data-sheet'));
-            });
-            el.addEventListener('click',function(){
-              netiePostActiveSheet(el.getAttribute('data-sheet'));
-            });
+          if(first) show(first);
+          tabs.forEach(function(el){
+            el.addEventListener('click',function(){show(el.getAttribute('data-sheet'));});
           });
         }
         document.addEventListener('DOMContentLoaded',netieWireSheets);

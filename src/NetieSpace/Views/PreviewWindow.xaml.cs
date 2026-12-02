@@ -106,6 +106,7 @@ public partial class PreviewWindow : Window
     private bool _zoomAtFit = true;
     private bool _summaryBarEnabled = true;
     private bool _textEditMode;
+    private bool _mdHoldPreview;
     private CancellationTokenSource? _textAutosaveCts;
     private readonly Stack<string> _previewStack = new();
     private bool _webViewHandlersWired;
@@ -159,6 +160,7 @@ public partial class PreviewWindow : Window
         public double FontPt { get; set; }
         public string Text { get; set; } = "";
         public bool CoverBackground { get; set; }
+        public bool Center { get; set; }
     }
 
     /// <summary>Comment highlight or ink mark from the viewer (PDF points, origin bottom-left).</summary>
@@ -238,7 +240,8 @@ public partial class PreviewWindow : Window
 
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
-        GlassHelper.ApplyGlass(this, 0.94, useAcrylic: true, cornerRadius: 24);
+        GlassHelper.ApplyGlass(this, 0.94, useAcrylic: true, cornerRadius: 4);
+        ApplyPeekFront();
     }
 
     public void PositionOnOwnerMonitor(IntPtr ownerHwnd)
@@ -297,7 +300,7 @@ public partial class PreviewWindow : Window
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (_pdfSpaceMode || !UserPrefs.PeekAlwaysOnTop)
             return;
         try
         {
@@ -326,7 +329,10 @@ public partial class PreviewWindow : Window
         // Persist chat for the previous file before swapping
         try { ChatPanel.Persist(); } catch { /* ignore */ }
         if (!string.Equals(_currentFilePath, filePath, StringComparison.OrdinalIgnoreCase))
+        {
             ClearStampSession();
+            _mdHoldPreview = false;
+        }
         _currentFilePath = filePath;
         _activeSheetName = null;
         // Binding does a synchronous JSON read + full bubble rebuild. Only pay it when the panel is
@@ -554,6 +560,13 @@ public partial class PreviewWindow : Window
             RotateImageButton.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
         if (SendToComfyButton is not null)
             SendToComfyButton.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
+        var showDrop = !_pdfSpaceMode && !string.IsNullOrEmpty(_currentFilePath);
+        if (DropConvertButton is not null)
+            DropConvertButton.Visibility = showDrop ? Visibility.Visible : Visibility.Collapsed;
+        if (DropConvertFormat is not null)
+            DropConvertFormat.Visibility = showDrop ? Visibility.Visible : Visibility.Collapsed;
+        if (AirGptPromptButton is not null)
+            AirGptPromptButton.Visibility = showDrop ? Visibility.Visible : Visibility.Collapsed;
         if (WindowsAiButton is not null)
             WindowsAiButton.Visibility = isImage ? Visibility.Visible : Visibility.Collapsed;
 
@@ -853,18 +866,18 @@ public partial class PreviewWindow : Window
         }
         else
         {
-            Topmost = true;
+            Topmost = UserPrefs.PeekAlwaysOnTop;
             if (GlassShell is not null)
             {
                 if (_workbenchGlassRest is not null)
                     GlassShell.Background = _workbenchGlassRest;
-                GlassShell.CornerRadius = new CornerRadius(24);
+                GlassShell.CornerRadius = new CornerRadius(4);
             }
             if (TitleBarHost is not null)
             {
                 if (_workbenchTitleRest is not null)
                     TitleBarHost.Background = _workbenchTitleRest;
-                TitleBarHost.CornerRadius = new CornerRadius(24, 24, 0, 0);
+                TitleBarHost.CornerRadius = new CornerRadius(4, 4, 0, 0);
             }
             if (RibbonBand is not null && _workbenchRibbonRest is not null)
                 RibbonBand.Background = _workbenchRibbonRest;
@@ -1193,6 +1206,13 @@ public partial class PreviewWindow : Window
                 ConvertStatusText.Text = "Windows preview handler";
                 return;
             }
+        }
+
+        if (content.Kind == PreviewKind.Markdown && !_mdHoldPreview)
+        {
+            PreviewWebView.Visibility = Visibility.Visible;
+            await EnterTextEditorAsync();
+            return;
         }
 
         PreviewWebView.Visibility = Visibility.Visible;
@@ -2699,6 +2719,35 @@ public partial class PreviewWindow : Window
                 return;
             }
 
+            if (type == "copyText")
+            {
+                var text = root.TryGetProperty("text", out var copyEl) ? copyEl.GetString() : null;
+                if (!string.IsNullOrEmpty(text) && TrySetClipboardText(text))
+                    ConvertStatusText.Text = "Copied";
+                return;
+            }
+
+            if (type == "rename")
+            {
+                StartFileRename();
+                return;
+            }
+
+            if (type == "mdAsk")
+            {
+                var ask = root.TryGetProperty("text", out var askEl) ? askEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(ask))
+                    AddSelectionToChat(ask);
+                return;
+            }
+
+            if (type == "mdTheme")
+            {
+                var mode = root.TryGetProperty("theme", out var themeEl) ? themeEl.GetString() : null;
+                UserPrefs.MarkdownTheme = mode == "dark" ? "dark" : "light";
+                return;
+            }
+
             if (type == "htmlEdit")
             {
                 if (_textEditMode && IsHtmlWordEditable())
@@ -2836,7 +2885,9 @@ public partial class PreviewWindow : Window
                             FontPt = el.TryGetProperty("fontPt", out var fp) ? fp.GetDouble() : 11,
                             Text = text!,
                             CoverBackground = el.TryGetProperty("cover", out var cov) &&
-                                             cov.ValueKind is System.Text.Json.JsonValueKind.True
+                                             cov.ValueKind is System.Text.Json.JsonValueKind.True,
+                            Center = el.TryGetProperty("center", out var cen) &&
+                                     cen.ValueKind is System.Text.Json.JsonValueKind.True
                         });
                     }
                 }
@@ -3330,7 +3381,7 @@ public partial class PreviewWindow : Window
             if (_pendingFillTexts.Count > 0)
             {
                 var fillItems = _pendingFillTexts
-                    .Select(f => new PdfFillTextItem(f.Page, f.XPt, f.YFromBottom, f.WPt, f.HPt, f.FontPt, f.Text, f.CoverBackground))
+                    .Select(f => new PdfFillTextItem(f.Page, f.XPt, f.YFromBottom, f.WPt, f.HPt, f.FontPt, f.Text, f.CoverBackground, f.Center))
                     .ToList();
                 path = await Task.Run(() => _pdfEdit.DrawFillTexts(path, fillItems));
             }
@@ -5530,6 +5581,64 @@ public partial class PreviewWindow : Window
             ConvertStatusText.Text = $"Copy failed: {err}";
     }
 
+    private async void DropConvertButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryRequireFile(out var path))
+            return;
+        try
+        {
+            var client = new DropConvertClient();
+            var target = (DropConvertFormat?.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString() ?? "md";
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = "Sending to DropConvert as " + target + "...";
+            var msg = await client.ExportFileAsync(path, target);
+            if (msg.StartsWith("Saved ", StringComparison.Ordinal))
+            {
+                var dest = msg["Saved ".Length..].Trim();
+                if (IoFile.Exists(dest))
+                {
+                    if (ConvertStatusText is not null)
+                        ConvertStatusText.Text = "Opened " + IoPath.GetFileName(dest);
+                    await LoadFileAsync(dest);
+                    return;
+                }
+            }
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = msg;
+        }
+        catch (Exception ex)
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = ex.Message;
+        }
+    }
+
+    private async void AirGptPromptButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var client = new DropConvertClient();
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = "Reading AirGPT prompt...";
+            var text = await client.ReadPromptAsync();
+            if (text.Length > 12000)
+                text = text[..12000];
+            if (ChatPanel is not null)
+            {
+                if (!_chatOpen)
+                    OpenChatPanel();
+                ChatPanel.AddNote(text);
+            }
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = "AirGPT prompt is in the note.";
+        }
+        catch (Exception ex)
+        {
+            if (ConvertStatusText is not null)
+                ConvertStatusText.Text = ex.Message;
+        }
+    }
+
     private async void SendToComfyButton_Click(object sender, RoutedEventArgs e)
     {
         if (_content?.Kind != PreviewKind.Image || !TryRequireFile(out var path))
@@ -5781,6 +5890,28 @@ public partial class PreviewWindow : Window
         e.Handled = true;
     }
 
+    private void StartFileRename()
+    {
+        if (string.IsNullOrWhiteSpace(_currentFilePath))
+            return;
+        if (!IoFile.Exists(_currentFilePath) && !IoDirectory.Exists(_currentFilePath))
+            return;
+        if (FileNameEditBox is null || FileNameText is null)
+            return;
+        if (FileNameEditBox.Visibility == Visibility.Visible)
+            return;
+
+        var isDir = IoDirectory.Exists(_currentFilePath);
+        var stem = isDir
+            ? IoPath.GetFileName(_currentFilePath.TrimEnd('\\', '/'))
+            : IoPath.GetFileNameWithoutExtension(_currentFilePath);
+        FileNameText.Visibility = Visibility.Collapsed;
+        FileNameEditBox.Visibility = Visibility.Visible;
+        FileNameEditBox.Text = stem;
+        FileNameEditBox.SelectAll();
+        FileNameEditBox.Focus();
+    }
+
     private void FileNameEditBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
@@ -5859,6 +5990,31 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private void PeekPaneButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (PeekToolsPane is null) return;
+        var open = PeekToolsPane.Visibility != Visibility.Visible;
+        PeekToolsPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (PeekPaneButton is not null)
+            PeekPaneButton.Content = open ? "Pane on" : "Pane";
+    }
+
+    private void PeekFrontButton_Click(object sender, RoutedEventArgs e)
+    {
+        UserPrefs.PeekAlwaysOnTop = !UserPrefs.PeekAlwaysOnTop;
+        ApplyPeekFront();
+    }
+
+    public void ApplyPeekFront()
+    {
+        var front = UserPrefs.PeekAlwaysOnTop && !_pdfSpaceMode;
+        Topmost = front;
+        if (PeekFrontButton is not null)
+            PeekFrontButton.Content = UserPrefs.PeekAlwaysOnTop ? "In front" : "Behind";
+        if (front)
+            EnsureTopmostNoActivate();
+    }
+
     private void SummaryToggleButton_Click(object sender, RoutedEventArgs e)
     {
         _summaryBarEnabled = !_summaryBarEnabled;
@@ -5870,7 +6026,7 @@ public partial class PreviewWindow : Window
         if (_summaryBarEnabled && _content is not null && _content.Kind != PreviewKind.Video)
         {
             SummaryText.Text = "Generating summary...";
-            _ = LoadSummaryAsync(_content, _cts?.Token ?? CancellationToken.None);
+            _ = LoadSummaryAsync(_content, _cts?.Token ?? CancellationToken.None, userAsked: true);
         }
         else if (!_summaryBarEnabled)
         {
@@ -6028,15 +6184,29 @@ public partial class PreviewWindow : Window
         if (_content?.Kind is not (PreviewKind.Text or PreviewKind.Markdown))
             return;
 
-        _textEditMode = !_textEditMode;
+        if (_textEditMode)
+        {
+            _mdHoldPreview = _content.Kind == PreviewKind.Markdown;
+            await LeaveTextEditorAsync();
+            return;
+        }
+
+        _mdHoldPreview = false;
+        await EnterTextEditorAsync();
+    }
+
+    private async Task EnterTextEditorAsync()
+    {
+        if (_content?.Kind is not (PreviewKind.Text or PreviewKind.Markdown))
+            return;
+
+        _textEditMode = true;
         UpdateActionButtons(_content.Kind);
         await EnsureWebViewAsync();
         if (PreviewWebView.CoreWebView2 is not { } core)
             return;
 
-        if (_textEditMode)
-        {
-            // Markdown dual-pane, or CSV grid, else contenteditable code.
+        // Markdown dual-pane, or CSV grid, else contenteditable code.
             var isMd = _content.Kind == PreviewKind.Markdown;
             var isCsv = string.Equals(IoPath.GetExtension(_currentFilePath), ".csv", StringComparison.OrdinalIgnoreCase);
             if (isMd || isCsv)
@@ -6071,10 +6241,16 @@ public partial class PreviewWindow : Window
                             }
                             catch { /* ignore */ }
                         }
+                        var folder = IoPath.GetDirectoryName(_currentFilePath);
+                        var assetBase = "";
+                        if (!string.IsNullOrEmpty(folder))
+                            assetBase = new Uri(folder.TrimEnd('\\') + "\\").AbsoluteUri;
                         var payload = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             type = isCsv ? "setCsv" : "setMarkdown",
-                            text = _content.RawText ?? ""
+                            text = _content.RawText ?? "",
+                            theme = UserPrefs.MarkdownTheme,
+                            @base = assetBase
                         });
                         core.PostWebMessageAsJson(payload);
                     }
@@ -6138,8 +6314,13 @@ public partial class PreviewWindow : Window
             }
             ConvertStatusText.Text = "Editing — autosaves as you type.";
             _webViewTyping = true;
-        }
-        else
+    }
+
+    private async Task LeaveTextEditorAsync()
+    {
+        UpdateActionButtons(_content!.Kind);
+        await EnsureWebViewAsync();
+        if (PreviewWebView.CoreWebView2 is { } core)
         {
             await core.ExecuteScriptAsync("""
                 (function(){
@@ -6149,11 +6330,12 @@ public partial class PreviewWindow : Window
                   try{chrome.webview.postMessage(JSON.stringify({type:'netieTyping',typing:false}));}catch(e){}
                 })();
                 """);
-            _webViewTyping = false;
-            ConvertStatusText.Text = "Edit closed.";
-            if (_content is not null)
-                await LoadFileAsync(_currentFilePath!);
         }
+        _textEditMode = false;
+        _webViewTyping = false;
+        ConvertStatusText.Text = "Edit closed.";
+        if (_content is not null && !string.IsNullOrWhiteSpace(_currentFilePath))
+            await LoadFileAsync(_currentFilePath);
     }
 
     /// <summary>Save dialog prefilled with sibling default; cancel aborts the edit.</summary>
@@ -6491,7 +6673,7 @@ public partial class PreviewWindow : Window
         SetPdfToolMode("fillsign");
         PdfFillForm_Click(sender, e);
         ConvertStatusText.Text =
-            "Fill & Sign — click a cell to type, or use Sign below to place a signature · Save writes into this file";
+            "Fill & Sign — click a letter box and type. One letter per box. Capitals and small letters stay as typed. Save writes into this file";
     }
 
     private void PdfModeComment_Click(object sender, RoutedEventArgs e)
@@ -7015,7 +7197,7 @@ public partial class PreviewWindow : Window
         PostFormFieldsToViewer(_currentFilePath!);
         core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = "enterFillMode" }));
         ConvertStatusText.Text =
-            "Fill — type in the blue fields, or click a blank line, then press Save";
+            "Fill — click a letter box and type one letter. Capitals and small letters stay as typed. Save writes into this file";
     }
 
     private async void PdfOcrSeed_Click(object sender, RoutedEventArgs e)
@@ -8213,7 +8395,7 @@ public partial class PreviewWindow : Window
 
     // Window_Closing moved next to CloseButton_Click
 
-    private async Task LoadSummaryAsync(PreviewContent content, CancellationToken ct)
+    private async Task LoadSummaryAsync(PreviewContent content, CancellationToken ct, bool userAsked = false)
     {
         if (!_summaryBarEnabled)
             return;
@@ -8229,9 +8411,18 @@ public partial class PreviewWindow : Window
             return;
         }
 
+        if (userAsked && !_ai.IsConfigured)
+        {
+            ConvertStatusText.Text = "Local summary. Add your API key in Setup, then press Summary again.";
+            return;
+        }
+
+        if (userAsked)
+            ConvertStatusText.Text = "Summarizing with your API key...";
+
         try
         {
-            var summary = await _ai.SummarizeAsync(content, ct);
+            var summary = await _ai.SummarizeAsync(content, ct, userAsked);
             // SummarizeAsync already falls back to local on provider failure — never dump JSON here
             SummaryText.Text = string.IsNullOrWhiteSpace(summary) ? local : summary;
             PaintCloudPathChip();
@@ -8689,6 +8880,11 @@ public partial class PreviewWindow : Window
             e.Handled = true;
             PdfSaveStamps_Click(sender, e);
         }
+        else if (e.Key == Key.F2 && FileNameEditBox?.Visibility != Visibility.Visible)
+        {
+            e.Handled = true;
+            StartFileRename();
+        }
         else if (e.Key == Key.Delete && !IsTypingOrEditCapture)
         {
             // Playbook: Press Delete (or the ribbon delete).
@@ -8715,7 +8911,7 @@ public partial class PreviewWindow : Window
     {
         get
         {
-            if (_webViewTyping)
+            if (_webViewTyping || _textEditMode)
                 return true;
             if (ChatPanel.IsKeyboardFocusWithin)
                 return true;

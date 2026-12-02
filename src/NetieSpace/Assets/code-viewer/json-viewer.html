@@ -29,20 +29,21 @@
     }
     #bar {
       position: sticky; top: 0; z-index: 3;
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      padding: 8px 12px;
-      background: var(--glass);
-      border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(10px);
+      display: flex; align-items: center; gap: 2px; flex-wrap: nowrap;
+      height: 32px; padding: 0 8px;
+      background: rgba(16,20,28,0.96);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
     }
     #bar button, #bar input {
-      background: rgba(42,49,64,0.85); color: var(--fg);
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px; padding: 5px 10px; font: inherit;
+      background: transparent; color: var(--fg);
+      border: 1px solid transparent;
+      border-radius: 4px; padding: 0 8px; height: 22px;
+      font: 12px/1 "Segoe UI Variable", "Segoe UI", sans-serif;
     }
-    #bar button { cursor: pointer; font-weight: 600; }
+    #bar button { cursor: pointer; font-weight: 500; }
+    #bar button:hover { background: rgba(94,196,184,0.18); }
     #bar button.on { outline: 1px solid var(--accent2); }
-    #q { min-width: 160px; flex: 1; max-width: 280px; font-weight: 500; }
+    #q { min-width: 120px; flex: 1; max-width: 220px; font-weight: 500; }
     #name { color: var(--muted); font-size: 12px; margin-left: auto; }
     .result {
       margin: 8px 12px 0; padding: 8px 12px; border-radius: 8px;
@@ -50,7 +51,7 @@
       font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
     }
     .result.err { background: rgba(240,120,120,0.14); color: #ffc4c4; }
-    #tree { padding: 10px 12px 40px; font: 13px/1.45 "Cascadia Code", Consolas, monospace; }
+    #tree { padding: 10px 12px 40px; font: var(--fs, 13px)/1.45 "Cascadia Code", Consolas, monospace; }
     .row { display: flex; align-items: flex-start; gap: 6px; padding: 1px 4px; border-radius: 6px; cursor: default; }
     .row:hover { background: rgba(255,255,255,0.04); }
     .row.sel { background: rgba(94,235,216,0.14); }
@@ -71,7 +72,7 @@
       display: none; margin: 0; padding: 18px 16px 40px;
       white-space: pre-wrap; overflow-wrap: anywhere;
       background: transparent !important;
-      font: 13px/1.55 "Cascadia Code", Consolas, monospace;
+      font: var(--fs, 13px)/1.55 "Cascadia Code", Consolas, monospace;
     }
     code.hljs { background: transparent !important; padding: 0; }
     body.raw #tree { display: none; }
@@ -90,6 +91,8 @@
     <button type="button" id="btnCollapse" title="Collapse">Collapse</button>
     <button type="button" id="btnPretty" class="on" title="Pretty">Pretty</button>
     <button type="button" id="btnRaw" title="Raw">Raw</button>
+    <button type="button" id="btnSmaller" title="Smaller type">A-</button>
+    <button type="button" id="btnLarger" title="Larger type">A+</button>
     <span id="name">__NETIE_NAME__</span>
   </div>
   <div id="result" class="result" hidden></div>
@@ -347,6 +350,18 @@
       document.getElementById("btnCopy").addEventListener("click", function () {
         copyText(selPath);
         showResult(selPath, false);
+      });
+      let typePx = 13;
+      function applyType() {
+        document.documentElement.style.setProperty("--fs", typePx + "px");
+      }
+      document.getElementById("btnSmaller").addEventListener("click", function () {
+        typePx = Math.max(11, typePx - 1);
+        applyType();
+      });
+      document.getElementById("btnLarger").addEventListener("click", function () {
+        typePx = Math.min(22, typePx + 1);
+        applyType();
       });
       let t = 0;
       q.addEventListener("input", function () {

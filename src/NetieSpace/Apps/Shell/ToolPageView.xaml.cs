@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Microsoft.Win32;
 using NetieSpace.Apps.Tools;
 using NetieSpace.Helpers;
@@ -14,6 +16,7 @@ namespace NetieSpace.Apps.Shell;
 public partial class ToolPageView : UserControl
 {
     private readonly Dictionary<string, Func<string>> _values = new(StringComparer.Ordinal);
+    private readonly List<(OptionDescriptor Desc, FrameworkElement Block)> _blocks = new();
     private ToolPageModel? _model;
     private RecentFiles? _recent;
     private IReadOnlyList<string> _files = Array.Empty<string>();
@@ -65,7 +68,8 @@ public partial class ToolPageView : UserControl
 
         var reason = _model.UnavailableLine;
         UnavailableBox.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
-        ReasonText.Text = reason ?? "";
+        ReasonText.Text = reason is null ? "" : ToolPageModel.FriendlyReason(reason);
+        ReasonText.ToolTip = reason is null ? null : reason;
         var offer = _model.InstallOfferLine;
         OfferText.Text = offer ?? "";
         OfferText.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
@@ -82,77 +86,202 @@ public partial class ToolPageView : UserControl
     private void BuildOptions()
     {
         OptionsHost.Children.Clear();
+        _blocks.Clear();
+        WrapPanel? numbers = null;
+
+        void FlushNumbers()
+        {
+            if (numbers is null) return;
+            OptionsHost.Children.Add(numbers);
+            numbers = null;
+        }
+
         foreach (var d0 in _model!.Options)
         {
             // The last used value, when the store still holds a valid one, replaces the entry default.
             var d = _memory.Options.TryGetValue(d0.Key, out var remembered) ? d0 with { Default = remembered } : d0;
-            var block = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-            FrameworkElement control;
-            switch (d.Control)
+            var block = BuildBlock(d);
+            _blocks.Add((d, block));
+            if (d.Compact)
             {
-                case OptionControl.CheckBox:
-                {
-                    var cb = new CheckBox { Content = d.Label, IsChecked = d.Default == "true" };
-                    _values[d.Key] = () => cb.IsChecked == true ? "true" : "false";
-                    block.Children.Add(cb);
-                    OptionsHost.Children.Add(block);
-                    continue;
-                }
-                case OptionControl.ComboBox:
-                case OptionControl.GridCombo:
-                {
-                    var combo = new ComboBox { ItemsSource = d.Choices, MaxWidth = 320, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 220 };
-                    combo.SelectedItem = d.Choices.FirstOrDefault(c => string.Equals(c, d.Default, StringComparison.OrdinalIgnoreCase))
-                                         ?? d.Choices.FirstOrDefault();
-                    _values[d.Key] = () => combo.SelectedItem as string ?? "";
-                    control = combo;
-                    break;
-                }
-                case OptionControl.NumberBox:
-                {
-                    var tb = new TextBox { Text = d.Default, MaxWidth = 140, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 100 };
-                    var allowMinus = d.Min is null or < 0;
-                    tb.PreviewTextInput += (_, e) =>
-                        e.Handled = !e.Text.All(ch => char.IsDigit(ch) || (allowMinus && ch == '-'));
-                    if (d.Min is not null || d.Max is not null)
-                        tb.ToolTip = $"{d.Min?.ToString() ?? "..."} - {d.Max?.ToString() ?? "..."}";
-                    _values[d.Key] = () => tb.Text;
-                    control = tb;
-                    break;
-                }
-                case OptionControl.FileBrowse:
-                {
-                    var tb = new TextBox { Text = d.Default };
-                    var browse = new Button { Content = "Browse", Margin = new Thickness(8, 0, 0, 0) };
-                    browse.Click += (_, _) =>
-                    {
-                        var dlg = new OpenFileDialog();
-                        if (dlg.ShowDialog() == true)
-                            tb.Text = dlg.FileName;
-                    };
-                    var row = new DockPanel();
-                    DockPanel.SetDock(browse, Dock.Right);
-                    row.Children.Add(browse);
-                    row.Children.Add(tb);
-                    _values[d.Key] = () => tb.Text;
-                    control = row;
-                    break;
-                }
-                default:
-                {
-                    var tb = new TextBox { Text = d.Default };
-                    _values[d.Key] = () => tb.Text;
-                    control = tb;
-                    break;
-                }
+                numbers ??= new WrapPanel { Orientation = Orientation.Horizontal };
+                block.Width = 318;
+                block.Margin = new Thickness(0, 12, 16, 0);
+                numbers.Children.Add(block);
             }
-
-            var label = new TextBlock { Text = d.Label, Margin = new Thickness(0, 0, 0, 4) };
-            label.Style = (Style)FindResource("ShellMutedText");
-            block.Children.Add(label);
-            block.Children.Add(control);
-            OptionsHost.Children.Add(block);
+            else
+            {
+                FlushNumbers();
+                block.Margin = new Thickness(0, 12, 0, 0);
+                OptionsHost.Children.Add(block);
+            }
         }
+        FlushNumbers();
+        ApplyVisibility();
+    }
+
+    private StackPanel BuildBlock(OptionDescriptor d)
+    {
+        var block = new StackPanel();
+        if (d.Control == OptionControl.CheckBox)
+        {
+            var cb = new CheckBox { Content = d.Label, IsChecked = d.Default == "true" };
+            _values[d.Key] = () => cb.IsChecked == true ? "true" : "false";
+            block.Children.Add(cb);
+            return block;
+        }
+
+        FrameworkElement control = d.Control switch
+        {
+            OptionControl.ComboBox => BuildCombo(d),
+            OptionControl.GridCombo => BuildGrid(d),
+            OptionControl.NumberBox => BuildNumber(d),
+            OptionControl.FileBrowse => BuildFile(d),
+            _ => BuildText(d),
+        };
+
+        var label = new TextBlock { Text = d.Label, Margin = new Thickness(0, 0, 0, 4) };
+        label.Style = (Style)FindResource("ShellMutedText");
+        block.Children.Add(label);
+        block.Children.Add(control);
+        return block;
+    }
+
+    private ComboBox BuildCombo(OptionDescriptor d)
+    {
+        var items = d.Choices.Select(c => new ChoiceRow(c, ToolPageModel.ChoiceLabel(c))).ToList();
+        var combo = new ComboBox
+        {
+            ItemsSource = items,
+            MaxWidth = 320,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            MinWidth = 220,
+        };
+        combo.SelectedItem = items.FirstOrDefault(c => string.Equals(c.Value, d.Default, StringComparison.OrdinalIgnoreCase))
+                             ?? items.FirstOrDefault();
+        _values[d.Key] = () => (combo.SelectedItem as ChoiceRow)?.Value ?? "";
+        combo.SelectionChanged += (_, _) => ApplyVisibility();
+        return combo;
+    }
+
+    /// <summary>Nine cells. A position the tool does not offer keeps its slot so the grid stays 3 by 3.</summary>
+    private FrameworkElement BuildGrid(OptionDescriptor d)
+    {
+        var selected = d.Choices.FirstOrDefault(c => string.Equals(c, d.Default, StringComparison.OrdinalIgnoreCase))
+                       ?? d.Choices.FirstOrDefault()
+                       ?? "middle-center";
+        var buttons = new List<(string Pos, Button Button)>();
+        var grid = new UniformGrid
+        {
+            Columns = 3,
+            Rows = 3,
+            Width = 132,
+            Height = 132,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        var caption = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
+        caption.Style = (Style)FindResource("ShellMutedText");
+
+        void Paint()
+        {
+            caption.Text = ToolPageModel.ChoiceLabel(selected);
+            foreach (var (pos, button) in buttons)
+            {
+                var on = string.Equals(pos, selected, StringComparison.OrdinalIgnoreCase);
+                button.Background = (Brush)FindResource(on ? "ShellAccent" : "ShellPaper");
+                button.BorderBrush = (Brush)FindResource(on ? "ShellAccentPress" : "ShellLine");
+            }
+        }
+
+        foreach (var pos in ToolPageModel.GridChoices)
+        {
+            var offered = d.Choices.Any(c => string.Equals(c, pos, StringComparison.OrdinalIgnoreCase));
+            var button = new Button
+            {
+                Width = 36,
+                Height = 36,
+                Margin = new Thickness(4),
+                Padding = new Thickness(0),
+                MinHeight = 0,
+                MinWidth = 0,
+                ToolTip = ToolPageModel.ChoiceLabel(pos),
+                Visibility = offered ? Visibility.Visible : Visibility.Hidden,
+                IsEnabled = offered,
+                Focusable = offered,
+            };
+            var captured = pos;
+            button.Click += (_, _) =>
+            {
+                selected = captured;
+                Paint();
+            };
+            buttons.Add((pos, button));
+            grid.Children.Add(button);
+        }
+
+        _values[d.Key] = () => selected;
+        Paint();
+        var stack = new StackPanel { Orientation = Orientation.Vertical };
+        stack.Children.Add(grid);
+        stack.Children.Add(caption);
+        return stack;
+    }
+
+    private TextBox BuildNumber(OptionDescriptor d)
+    {
+        var tb = new TextBox { Text = d.Default, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var allowMinus = d.Min is null or < 0;
+        tb.PreviewTextInput += (_, e) =>
+            e.Handled = !e.Text.All(ch => char.IsDigit(ch) || (allowMinus && ch == '-'));
+        if (d.Min is not null || d.Max is not null)
+            tb.ToolTip = $"{d.Min?.ToString() ?? "..."} - {d.Max?.ToString() ?? "..."}";
+        _values[d.Key] = () => tb.Text;
+        return tb;
+    }
+
+    private FrameworkElement BuildFile(OptionDescriptor d)
+    {
+        var tb = new TextBox { Text = d.Default };
+        var browse = new Button { Content = "Browse", Margin = new Thickness(8, 0, 0, 0) };
+        browse.Click += (_, _) =>
+        {
+            var dlg = new OpenFileDialog();
+            if (dlg.ShowDialog() == true)
+                tb.Text = dlg.FileName;
+        };
+        var row = new DockPanel();
+        DockPanel.SetDock(browse, Dock.Right);
+        row.Children.Add(browse);
+        row.Children.Add(tb);
+        _values[d.Key] = () => tb.Text;
+        return row;
+    }
+
+    private TextBox BuildText(OptionDescriptor d)
+    {
+        var tb = new TextBox { Text = d.Default };
+        _values[d.Key] = () => tb.Text;
+        return tb;
+    }
+
+    private void ApplyVisibility()
+    {
+        var values = _values.ToDictionary(kv => kv.Key, kv => kv.Value(), StringComparer.Ordinal);
+        foreach (var (desc, block) in _blocks)
+            block.Visibility = ToolPageModel.IsShown(desc.ShowWhen, values) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private sealed class ChoiceRow
+    {
+        public ChoiceRow(string value, string label)
+        {
+            Value = value;
+            Label = label;
+        }
+
+        public string Value { get; }
+        public string Label { get; }
+        public override string ToString() => Label;
     }
 
     private void SetFiles(IReadOnlyList<string> files)

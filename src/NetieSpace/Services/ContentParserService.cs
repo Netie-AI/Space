@@ -456,6 +456,8 @@ public sealed class ContentParserService
     {
         var markdown = await File.ReadAllTextAsync(filePath, ct);
         var body = Markdown.ToHtml(markdown, _markdownPipeline);
+        var dir = IoPath.GetDirectoryName(IoPath.GetFullPath(filePath)) ?? "";
+        body = EmbedLocalImages(body, dir);
         var html = WrapHtml($"<article class='markdown-body'>{body}</article>");
         return new PreviewContent
         {
@@ -467,6 +469,62 @@ public sealed class ContentParserService
             RenderedHtml = html
         };
     }
+    /// <summary>
+    /// A picture next to the note is a relative src. The preview HTML is saved in a cache
+    /// folder, so that src would point at the cache and show a broken icon. Embed the file.
+    /// </summary>
+    private static string EmbedLocalImages(string html, string directory)
+    {
+        if (directory.Length == 0 || !IoDirectory.Exists(directory))
+            return html;
+        return System.Text.RegularExpressions.Regex.Replace(
+            html,
+            "(<img\\b[^>]*?\\bsrc\\s*=\\s*)([\"'])([^\"']+)\\2",
+            match =>
+            {
+                var url = match.Groups[3].Value.Trim();
+                if (url.Length == 0
+                    || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("https:", StringComparison.OrdinalIgnoreCase)
+                    || url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                    return match.Value;
+
+                var rel = url.Replace('/', IoPath.DirectorySeparatorChar).Replace('\\', IoPath.DirectorySeparatorChar);
+                if (rel.StartsWith("." + IoPath.DirectorySeparatorChar, StringComparison.Ordinal))
+                    rel = rel.Substring(2);
+                string full;
+                try
+                {
+                    full = IoPath.GetFullPath(IoPath.IsPathRooted(rel) ? rel : IoPath.Combine(directory, rel));
+                }
+                catch (Exception)
+                {
+                    return match.Value;
+                }
+                if (!IoFile.Exists(full))
+                    return match.Value;
+                var info = new FileInfo(full);
+                if (info.Length <= 0 || info.Length > 8L * 1024 * 1024)
+                    return match.Value;
+                var mime = IoPath.GetExtension(full).ToLowerInvariant() switch
+                {
+                    ".png" => "image/png",
+                    ".jpg" or ".jpeg" => "image/jpeg",
+                    ".gif" => "image/gif",
+                    ".webp" => "image/webp",
+                    ".svg" => "image/svg+xml",
+                    ".bmp" => "image/bmp",
+                    _ => "",
+                };
+                if (mime.Length == 0)
+                    return match.Value;
+                var data = "data:" + mime + ";base64," + Convert.ToBase64String(IoFile.ReadAllBytes(full));
+                return match.Groups[1].Value + match.Groups[2].Value + data + match.Groups[2].Value;
+            },
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
     private async Task<PreviewContent> ParseHtmlAsync(string filePath, string fileName, long size, CancellationToken ct)
     {
         var html = await File.ReadAllTextAsync(filePath, ct);
@@ -684,54 +742,57 @@ public sealed class ContentParserService
           <meta charset="utf-8"/>
           <style>
             :root {
-              color-scheme: dark;
-              --bg: #10141c;
-              --fg: #f2f4f8;
-              --muted: #99a3b8;
-              --accent: #8b9dff;
-              --accent2: #5eebd8;
-              --border: rgba(255,255,255,0.12);
-              --glass: rgba(255,255,255,0.06);
+              color-scheme: light;
+              --bg: #ffffff;
+              --fg: #2c2c2c;
+              --muted: #6e6e6e;
+              --accent: #1f6f68;
+              --accent2: #5ec4b8;
+              --border: #d6d6d6;
+              --glass: #f4f5f7;
+              --card: #ffffff;
             }
             * { box-sizing: border-box; }
             {{GlassScrollbarCss.StyleBlock}}
             html, body {
               margin: 0;
-              padding: 32px 36px 52px;
+              padding: 28px 32px 64px;
               background: var(--bg);
               color: var(--fg);
-              font: 15px/1.75 "Segoe UI Variable Text", "SF Pro Text", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+              font: 16.5px/1.65 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", sans-serif;
               -webkit-font-smoothing: antialiased;
               overflow-wrap: anywhere;
             }
-            ::selection { background: rgba(139, 157, 255, 0.38); }
+            .markdown-body { max-width: 680px; }
+            ::selection { background: #e3f4f2; }
             h1,h2,h3 {
-              font-family: "Segoe UI Variable Display", "SF Pro Display", "Helvetica Neue", sans-serif;
-              color: #fff; margin-top: 1.5em; letter-spacing: -0.025em; font-weight: 600;
+              font-family: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+              color: #2c2c2c; margin-top: 1.4em; letter-spacing: -0.02em; font-weight: 600;
             }
-            h1 { font-size: 1.9em; }
+            h1 { font-size: 1.85em; margin-top: 0; }
             a { color: var(--accent); text-decoration: none; }
             blockquote {
-              border-left: 2px solid var(--accent);
+              border-left: 3px solid var(--accent2);
               margin: 1.2em 0;
-              padding: 10px 18px;
+              padding: 8px 16px;
               background: var(--glass);
-              border-radius: 0 14px 14px 0;
+              border-radius: 0 8px 8px 0;
               color: var(--muted);
-              backdrop-filter: blur(12px);
             }
             pre, code {
-              font-family: "Cascadia Code", "SF Mono", Consolas, monospace;
-              font-size: 13px;
+              font-family: "Cascadia Code", Consolas, monospace;
+              font-size: 13.5px;
             }
             pre {
-              background: rgba(0,0,0,0.35);
+              background: var(--glass);
               border: 1px solid var(--border);
-              border-radius: 14px;
-              padding: 20px;
+              border-radius: 8px;
+              padding: 16px;
               overflow-x: auto;
               white-space: pre-wrap;
             }
+            code { background: var(--glass); padding: 1px 5px; border-radius: 4px; }
+            pre code { background: transparent; padding: 0; }
             .convert-badge {
               display: inline-block;
               background: linear-gradient(135deg, rgba(100,120,255,0.5), rgba(60,200,180,0.4));
@@ -746,7 +807,7 @@ public sealed class ContentParserService
               margin-bottom: 22px;
               backdrop-filter: blur(8px);
             }
-            .markdown-body img { max-width: 100%; border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+            .markdown-body img { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 16px 0; }
             .markdown-body table {
               border-collapse: collapse;
               width: 100%;
@@ -759,12 +820,12 @@ public sealed class ContentParserService
               border: 1px solid var(--border);
               padding: 10px 14px;
             }
-            .markdown-body th { background: #1a2030; color: var(--accent2); }
+            .markdown-body th { background: var(--glass); font-weight: 600; text-align: left; }
             hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
             .md-toc {
               position: sticky; top: 0; z-index: 5; margin: -8px 0 18px;
               padding: 10px 12px; border-radius: 12px;
-              background: rgba(16,20,28,0.88); border: 1px solid rgba(255,255,255,0.1);
+              background: var(--glass); border: 1px solid var(--border);
               backdrop-filter: blur(12px); display: none; gap: 8px; flex-wrap: wrap;
             }
             .md-toc a {

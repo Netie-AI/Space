@@ -66,7 +66,7 @@ public sealed class AiService
         return true;
     }
 
-    public async Task<string> SummarizeAsync(PreviewContent content, CancellationToken ct = default)
+    public async Task<string> SummarizeAsync(PreviewContent content, CancellationToken ct = default, bool userAsked = false)
     {
         var local = LocalSummaryService.Build(content);
 
@@ -80,8 +80,9 @@ public sealed class AiService
             return cached!;
         }
 
-        // Rung 2: small / metadata docs — local extractive summary is enough (0 tokens)
-        if (LocalSummaryService.IsSufficientWithoutAi(content, local))
+        // Rung 2: small / metadata docs — local extractive summary is enough (0 tokens).
+        // A click on Summary is the person asking, so their own key is used.
+        if (!userAsked && LocalSummaryService.IsSufficientWithoutAi(content, local))
         {
             AppLogger.Info("AI summary skipped — local summary sufficient for small file");
             _cache.Set(content, local);

@@ -42,7 +42,7 @@
 
             <StackPanel x:Name="WorkPanel" Margin="0,20,0,0">
                 <TextBlock Text="Files" Style="{StaticResource ShellSection}"/>
-                <Grid x:Name="DropZone" AllowDrop="True" Margin="0,8,0,0" MinHeight="132" Background="Transparent">
+                <Grid x:Name="DropZone" AllowDrop="True" Margin="0,8,0,0" MinHeight="100" Background="Transparent">
                     <Rectangle Fill="{StaticResource ShellSidebar}" Stroke="{StaticResource ShellThumb}"
                                StrokeThickness="1.5" StrokeDashArray="4 3" RadiusX="8" RadiusY="8"/>
                     <StackPanel Margin="16" VerticalAlignment="Center">

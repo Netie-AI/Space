@@ -1,6 +1,6 @@
 # Self-check: JSON peek tree assets (row 51). Does not touch PreviewWindow.
 $ErrorActionPreference = "Stop"
-$root = "D:\Space"
+$root = Split-Path $PSScriptRoot -Parent
 $fail = @()
 
 $htmlPath = Join-Path $root "src\NetieSpace\Assets\code-viewer\json-viewer.html"
