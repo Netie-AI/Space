@@ -50,7 +50,7 @@
       font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
     }
     .result.err { background: rgba(240,120,120,0.14); color: #ffc4c4; }
-    #tree { padding: 10px 12px 40px; font: 13px/1.45 "Cascadia Code", Consolas, monospace; }
+    #tree { padding: 10px 12px 40px; font: var(--fs, 13px)/1.45 "Cascadia Code", Consolas, monospace; }
     .row { display: flex; align-items: flex-start; gap: 6px; padding: 1px 4px; border-radius: 6px; cursor: default; }
     .row:hover { background: rgba(255,255,255,0.04); }
     .row.sel { background: rgba(94,235,216,0.14); }
@@ -71,7 +71,7 @@
       display: none; margin: 0; padding: 18px 16px 40px;
       white-space: pre-wrap; overflow-wrap: anywhere;
       background: transparent !important;
-      font: 13px/1.55 "Cascadia Code", Consolas, monospace;
+      font: var(--fs, 13px)/1.55 "Cascadia Code", Consolas, monospace;
     }
     code.hljs { background: transparent !important; padding: 0; }
     body.raw #tree { display: none; }
@@ -90,6 +90,8 @@
     <button type="button" id="btnCollapse" title="Collapse">Collapse</button>
     <button type="button" id="btnPretty" class="on" title="Pretty">Pretty</button>
     <button type="button" id="btnRaw" title="Raw">Raw</button>
+    <button type="button" id="btnSmaller" title="Smaller type">A-</button>
+    <button type="button" id="btnLarger" title="Larger type">A+</button>
     <span id="name">__NETIE_NAME__</span>
   </div>
   <div id="result" class="result" hidden></div>
@@ -347,6 +349,18 @@
       document.getElementById("btnCopy").addEventListener("click", function () {
         copyText(selPath);
         showResult(selPath, false);
+      });
+      let typePx = 13;
+      function applyType() {
+        document.documentElement.style.setProperty("--fs", typePx + "px");
+      }
+      document.getElementById("btnSmaller").addEventListener("click", function () {
+        typePx = Math.max(11, typePx - 1);
+        applyType();
+      });
+      document.getElementById("btnLarger").addEventListener("click", function () {
+        typePx = Math.min(22, typePx + 1);
+        applyType();
       });
       let t = 0;
       q.addEventListener("input", function () {
