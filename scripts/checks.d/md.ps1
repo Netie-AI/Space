@@ -104,9 +104,25 @@ if ($size -gt 0) {
     $dim = "$($probe.Width)x$($probe.Height)"
     $probe.Dispose()
     $magenta = Get-PixelCount $png 233 30 99 6
-    $border = Get-PixelCount $png 189 189 189 3
     Check "md snapshot shows the local picture" ($magenta -gt 1000) "size=$dim sampled-magenta-pixels=$magenta"
-    Check "md snapshot draws table borders" ($border -gt 60) "sampled-grey-border-pixels=$border"
+
+    # Table borders use the theme line colour (NetieTheme light palette `Line`), which headings, the code
+    # block and rules share. So render the same page without the table and require the table to add pixels.
+    $themeSrc = [System.IO.File]::ReadAllText((Join-Path $Root "src\NetieSpace\Helpers\NetieTheme.cs"))
+    $lm = [regex]::Match($themeSrc, 'Line:\s*"#([0-9A-Fa-f]{6})"')
+    Check "theme line colour found in NetieTheme.cs" $lm.Success ""
+    if ($lm.Success) {
+        $hex = $lm.Groups[1].Value
+        $lr = [Convert]::ToInt32($hex.Substring(0, 2), 16); $lg = [Convert]::ToInt32($hex.Substring(2, 2), 16); $lb = [Convert]::ToInt32($hex.Substring(4, 2), 16)
+        $noTable = Join-Path $mdDir "doc-no-table.md"
+        $noTableLines = @($lines | Where-Object { -not $_.StartsWith('|') })
+        [System.IO.File]::WriteAllText($noTable, ($noTableLines -join "`n"), (New-Object System.Text.UTF8Encoding $false))
+        $png0 = Join-Path $mdDir "md-snapshot-no-table.png"
+        $r0 = Invoke-App @("--app", "md", "--open", $noTable, "--snapshot", $png0) 150
+        $withTable = Get-PixelCount $png $lr $lg $lb 3
+        $without = if (Test-Path $png0) { Get-PixelCount $png0 $lr $lg $lb 3 } else { -1 }
+        Check "md snapshot draws table borders" (($without -ge 0) -and (($withTable - $without) -gt 60)) "line=#$hex with-table=$withTable without-table=$without exit=$($r0.Code)"
+    }
 }
 
 # 2. The PDF is a real PDF with the document in it.
