@@ -631,9 +631,7 @@ internal static class Win32Api
     public const int VkLwin = 0x5B;
     public const int VkRwin = 0x5C;
 
-    [DllImport("user32.dll")]
-    public static extern short GetAsyncKeyState(int vKey);
-
+    // GetAsyncKeyState is declared once, above (IsCtrlDown).
     private static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     /// <summary>Modifiers held right now. Read on the hook thread when Space goes down.</summary>
