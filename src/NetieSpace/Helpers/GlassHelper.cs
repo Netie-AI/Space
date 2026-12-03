@@ -14,7 +14,8 @@ public static class GlassHelper
 {
     private const int AccentEnableAcrylicBlurBehind = 4;
     private const int AccentEnableBlurBehind = 3;
-    private const int AcrylicTintAbgr = unchecked((int)0x48101820);
+    // Dark or light frost, from the shared Netie theme.
+    private static int AcrylicTintAbgr => unchecked((int)NetieTheme.Current.AcrylicTintAbgr);
 
     /// <param name="opacity">Window opacity (1 = solid).</param>
     /// <param name="useAcrylic">When false, XAML transparency only (dialogs stay crisp rounded).</param>
@@ -23,7 +24,10 @@ public static class GlassHelper
     {
         window.AllowsTransparency = true;
         window.Background = Brushes.Transparent;
-        window.Opacity = Math.Clamp(opacity, 0.55, 1.0);
+        // Flat design: windows are solid. The opacity and acrylic arguments are kept for the callers, but
+        // nothing is see-through any more, so text never sits on whatever is behind the window.
+        window.Opacity = 1.0;
+        useAcrylic = false;
 
         window.SourceInitialized += (_, _) =>
         {

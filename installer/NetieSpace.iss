@@ -41,8 +41,9 @@ LicenseFile=..\LICENSE
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+; The package already holds THIRD-PARTY-NOTICES.txt (publish.ps1 copies it, and the Python runtime build
+; appends every bundled Python package and its licence). Copying the repo file again here wiped that list.
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\Netie Space"; Filename: "{app}\{#MyAppExe}"; IconFilename: "{app}\Assets\netie.ico"

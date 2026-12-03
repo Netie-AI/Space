@@ -1,6 +1,6 @@
 mammoth>=1.8.0
+markdownify>=0.13       # MIT; DOCX -> Markdown (mammoth HTML -> Markdown). Was only present through markitdown.
 markitdown[pdf]>=0.1.0  # MIT; [pdf] adds pdfminer.six + pdfplumber (both MIT) for PDF text
-pdfmd>=1.6.0
 # PDF engines below replace PyMuPDF / pymupdf4llm (AGPL, must never ship).
 # Licences read from the installed package metadata (pip show / importlib.metadata).
 pdfminer.six>=20231228   # MIT; text extraction markitdown uses for PDF

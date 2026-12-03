@@ -4,7 +4,8 @@ Known geometry (page 612x792, origin bottom-left), page 1:
   Table X edges: 50, 175, 285, 375, 465, 530, 562
   Table Y edges: 580, 620, 660, 700  (data2, data1, colheader rows), green bar 700-724
 So the empty row-2 "Name" cell = x 50..175, y 580..620.
-Page 2: Yes/No grid. Page 3: plain text.
+Page 2: Yes/No grid, and a row of 12 block-letter boxes (IC No) at x 60..276, y 180..200.
+Page 3: plain text.
 """
 import sys
 
@@ -65,7 +66,15 @@ def page2_stream():
     for yy in (300, 340, 380):
         ops.append(f"60 {yy} m 340 {yy} l S")
     txt(64, 356, 9, "Class:")
+    # Block-letter boxes (IC number): 12 boxes, pitch 18, x 60..276, y 180..200
+    txt(60, 206, 9, "IC No:")
+    ops.append(f"{COMB_X} {COMB_Y} {COMB_N * COMB_PITCH} {COMB_H} re S")
+    for i in range(1, COMB_N):
+        x = COMB_X + i * COMB_PITCH
+        ops.append(f"{x} {COMB_Y} m {x} {COMB_Y + COMB_H} l S")
     return "\n".join(ops)
+
+COMB_X, COMB_Y, COMB_N, COMB_PITCH, COMB_H = 60, 180, 12, 18, 20
 
 def page3_stream():
     ops = []

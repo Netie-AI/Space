@@ -190,6 +190,7 @@ public sealed class MdView : Grid
         var env = await Environment();
         await _web.EnsureCoreWebView2Async(env);
         var core = _web.CoreWebView2;
+        await NetieSpace.Helpers.NetieThemeWpf.ApplyAsync(core);
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultScriptDialogsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;

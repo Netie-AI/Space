@@ -36,14 +36,18 @@
    (Space#3). Proven on CI with AirGPT absent; never run against a live AirGPT.
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
+   **Bundled Python (DR-0003, Lean, accepted):** `publish.ps1` puts python.org 3.14.10 + `requirements-ship.lock`
+   (23 pkgs, 104.5 MB) in `python\`; installed builds never use PATH python. Smoke 9/9 here; CI + clean machine unrun.
 12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
-13. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
+13. **Peek speed (#346)** -- keyboard hook on its own thread; Explorer lookups off the UI thread (4 s limit);
+   each open logs `Peek timing`. Key and on-top settings are items 14 and 16 (#346's own pair was dropped).
+14. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
    Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
-14. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
+15. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
     Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
-15. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
+16. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
    "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
 
 ## Next

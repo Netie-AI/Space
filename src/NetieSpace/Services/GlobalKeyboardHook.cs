@@ -8,6 +8,8 @@ public sealed class GlobalKeyboardHook : IDisposable
 {
     private readonly Win32Api.LowLevelKeyboardProc _proc;
     private IntPtr _hookId = IntPtr.Zero;
+    private Thread? _thread;
+    private uint _threadId;
     private bool _disposed;
 
     /// <summary>Invoked on the preview hotkey (see <see cref="PreviewHotkey"/>). Return true to swallow the key.</summary>
@@ -41,32 +43,71 @@ public sealed class GlobalKeyboardHook : IDisposable
         _proc = HookCallback;
     }
 
+    /// <summary>
+    /// Installs the hook on its own thread. Windows calls a low-level keyboard hook for every key on the PC
+    /// and waits for it; on the UI thread any busy moment in Space (a PDF render, a big parse, an export)
+    /// made typing lag in every app. This thread does nothing but pump messages for the hook.
+    /// </summary>
     public void Start()
     {
-        if (_hookId != IntPtr.Zero)
+        if (_thread is not null)
             return;
 
-        using var curProcess = Process.GetCurrentProcess();
-        using var curModule = curProcess.MainModule
-            ?? throw new InvalidOperationException("Unable to resolve main module for keyboard hook.");
+        using var ready = new ManualResetEventSlim();
+        Exception? error = null;
+        _thread = new Thread(() =>
+        {
+            try
+            {
+                _threadId = Win32Api.GetCurrentThreadId();
+                using var curProcess = Process.GetCurrentProcess();
+                using var curModule = curProcess.MainModule
+                    ?? throw new InvalidOperationException("Unable to resolve main module for keyboard hook.");
+                _hookId = Win32Api.SetWindowsHookEx(
+                    Win32Api.WhKeyboardLl,
+                    _proc,
+                    Win32Api.GetModuleHandle(curModule.ModuleName),
+                    0);
+                if (_hookId == IntPtr.Zero)
+                    throw new InvalidOperationException("Failed to register global keyboard hook.");
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+                ready.Set();
+                return;
+            }
 
-        _hookId = Win32Api.SetWindowsHookEx(
-            Win32Api.WhKeyboardLl,
-            _proc,
-            Win32Api.GetModuleHandle(curModule.ModuleName),
-            0);
+            ready.Set();
+            while (Win32Api.GetMessage(out _, IntPtr.Zero, 0, 0) > 0)
+            {
+                // The hook callback runs inside GetMessage; nothing else is posted here except WM_QUIT.
+            }
 
-        if (_hookId == IntPtr.Zero)
-            throw new InvalidOperationException("Failed to register global keyboard hook.");
+            Win32Api.UnhookWindowsHookEx(_hookId);
+            _hookId = IntPtr.Zero;
+        })
+        {
+            IsBackground = true,
+            Name = "Netie keyboard hook",
+            Priority = ThreadPriority.AboveNormal,
+        };
+        _thread.Start();
+        ready.Wait(TimeSpan.FromSeconds(5));
+        if (error is not null)
+        {
+            _thread = null;
+            throw new InvalidOperationException("Failed to register global keyboard hook.", error);
+        }
     }
 
     public void Stop()
     {
-        if (_hookId != IntPtr.Zero)
-        {
-            Win32Api.UnhookWindowsHookEx(_hookId);
-            _hookId = IntPtr.Zero;
-        }
+        if (_thread is null)
+            return;
+        Win32Api.PostThreadMessage(_threadId, Win32Api.WmQuit, IntPtr.Zero, IntPtr.Zero);
+        _thread.Join(1000);
+        _thread = null;
     }
 
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -109,6 +150,12 @@ public sealed class GlobalKeyboardHook : IDisposable
 
     public static bool IsExplorerOrDesktopForeground()
     {
+        // The window you are typing in must be Explorer / the Desktop. The cursor alone used to be enough,
+        // so typing in Word with the mouse resting on the Desktop opened a peek and ate the space.
+        var fg = Win32Api.GetForegroundWindow();
+        if (fg != IntPtr.Zero && !IsExplorerProcess(fg))
+            return false;
+
         // Prefer cursor: clicking a Desktop icon often leaves focus quirks on Win11
         var candidates = new[]
         {
@@ -152,6 +199,22 @@ public sealed class GlobalKeyboardHook : IDisposable
         }
 
         return false;
+    }
+
+    private static bool IsExplorerProcess(IntPtr hwnd)
+    {
+        Win32Api.GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0)
+            return false;
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public void Dispose()

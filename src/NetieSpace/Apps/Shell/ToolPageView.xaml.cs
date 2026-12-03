@@ -415,7 +415,7 @@ public partial class ToolPageView : UserControl
         ResultText.Foreground = summary.Ok ? (Brush)FindResource("ShellMuted") : danger;
         ResultCard.BorderBrush = summary.Ok ? (Brush)FindResource("ShellAccent") : danger;
         ResultMark.Background = summary.Ok ? (Brush)FindResource("ShellAccent") : danger;
-        ResultMarkGlyph.Foreground = summary.Ok ? (Brush)FindResource("ShellAccentInk") : Brushes.White;
+        ResultMarkGlyph.Foreground = summary.Ok ? (Brush)FindResource("ShellAccentInk") : (Brush)FindResource("NetieOnPrimary");
         // Check mark / cross in the icon font; plain letters if no icon font exists.
         ResultMarkGlyph.Text = IconFont.Available ? (summary.Ok ? "\uE73E" : "\uE711") : (summary.Ok ? "+" : "x");
         ResultButtons.Visibility = _output is null ? Visibility.Collapsed : Visibility.Visible;

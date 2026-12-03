@@ -11,9 +11,9 @@
                 Padding="16,12" ClipToBounds="True">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#A8181C28" Offset="0"/>
-                    <GradientStop Color="#78101420" Offset="0.55"/>
-                    <GradientStop Color="#90101828" Offset="1"/>
+                    <GradientStop Color="{StaticResource NetieGlassTopColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetieGlassMidColor}" Offset="0.55"/>
+                    <GradientStop Color="{StaticResource NetieGlassBottomColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
             <Grid>

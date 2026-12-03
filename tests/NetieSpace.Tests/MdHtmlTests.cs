@@ -158,7 +158,8 @@ public class MdHtmlTests : IDisposable
         Assert.DoesNotContain("connect-src", page);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<script"));
         Assert.Contains("<script nonce=\"ABC123\">", page);
-        Assert.Contains("border:1px solid #bdbdbd", page); // table borders
+        Assert.Contains(".md th,.md td{border:1px solid var(--n-line)", page); // table borders, in the shared theme
+        Assert.Contains("--n-paper:#faf9f5;", page); // the light and dark palettes ride along
     }
 
     [Fact]

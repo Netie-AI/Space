@@ -42,6 +42,26 @@ internal static class Win32Api
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnhookWindowsHookEx(IntPtr hhk);
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Msg
+    {
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public POINT pt;
+    }
+
+    public const uint WmQuit = 0x0012;
+
+    [DllImport("user32.dll")]
+    public static extern int GetMessage(out Msg lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+
     [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     public static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -68,6 +88,15 @@ internal static class Win32Api
 
     [DllImport("user32.dll")]
     public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    /// <summary>
+    /// Ctrl as the user holds it right now. WPF's Keyboard.Modifiers only tracks keys sent to this app's
+    /// thread, so over a peek that was opened without taking focus it never sees Ctrl.
+    /// </summary>
+    public static bool IsCtrlDown() => (GetAsyncKeyState(0x11) & 0x8000) != 0;
 
     /// <summary>Keep HWND_TOPMOST without stealing focus (acrylic/WebView2 often drops it).</summary>
     public static void EnsureTopmostNoActivate(IntPtr hwnd)
@@ -236,6 +265,43 @@ internal static class Win32Api
 
         return false;
     }
+
+    /// <summary>
+    /// True when the foreground window's keyboard focus is somewhere Space must type or press, not peek:
+    /// any system caret (classic Edit, F2 rename, WPF and Chromium text fields), a classic edit class,
+    /// or a XAML island. On Win11 Explorer the address bar, search box, tabs and command bar all live in
+    /// XAML islands (focus = InputSiteWindowClass); the file list itself is DirectUIHWND and the Desktop
+    /// is SysListView32, so a real file selection never matches.
+    /// Measured 2026-12-01: list focus = DirectUIHWND, no caret; search focus = InputSiteWindowClass, no caret.
+    /// </summary>
+    public static bool IsForegroundTextFocus()
+    {
+        try
+        {
+            var info = new GuiThreadInfo { cbSize = Marshal.SizeOf<GuiThreadInfo>() };
+            if (!GetGUIThreadInfo(0, ref info))
+                return false;
+            if (info.hwndCaret != IntPtr.Zero)
+                return true;
+            if (info.hwndFocus == IntPtr.Zero)
+                return false;
+            var cls = GetWindowClass(info.hwndFocus);
+            return IsEditClass(cls) || IsXamlInputClass(cls) || cls is "ComboBox" or "ComboBoxEx32";
+        }
+        catch { return false; }
+    }
+
+    private static bool IsXamlInputClass(string cls) =>
+        cls is "InputSiteWindowClass" or "Windows.UI.Input.InputSite.WindowClass"
+            or "Microsoft.UI.Content.DesktopChildSiteBridge" or "XamlExplorerHostIslandWindow"
+            or "UIXamlHostWindowClass" or "Windows.UI.Core.CoreWindow";
+
+    /// <summary>Modifier keys held right now (safe on the low-level hook thread).</summary>
+    public static (bool ctrl, bool shift, bool alt, bool win) HeldModifiers() => (
+        (GetAsyncKeyState(0x11) & 0x8000) != 0,
+        (GetAsyncKeyState(0x10) & 0x8000) != 0,
+        (GetAsyncKeyState(0x12) & 0x8000) != 0,
+        (GetAsyncKeyState(0x5B) & 0x8000) != 0 || (GetAsyncKeyState(0x5C) & 0x8000) != 0);
 
     private static bool IsEditClass(string cls) =>
         cls is "Edit" or "RichEdit20W" or "RichEdit20A" or "RichEdit50W" ||
@@ -565,9 +631,7 @@ internal static class Win32Api
     public const int VkLwin = 0x5B;
     public const int VkRwin = 0x5C;
 
-    [DllImport("user32.dll")]
-    public static extern short GetAsyncKeyState(int vKey);
-
+    // GetAsyncKeyState is declared once, above (IsCtrlDown).
     private static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
     /// <summary>Modifiers held right now. Read on the hook thread when Space goes down.</summary>
