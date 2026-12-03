@@ -702,11 +702,11 @@ public partial class App : Application
                 i + 1 < args.Length)
             {
                 var p = args[i + 1].Trim('"');
-                if (IoFile.Exists(p))
+                if (IoFile.Exists(p) || IoDirectory.Exists(p))
                     return p;
             }
 
-            if (i == 0 && !args[i].StartsWith('-') && IoFile.Exists(args[i]))
+            if (i == 0 && !args[i].StartsWith('-') && (IoFile.Exists(args[i]) || IoDirectory.Exists(args[i])))
                 return args[i];
         }
 
@@ -1248,7 +1248,7 @@ public partial class App : Application
                                 var edit = pending.StartsWith("edit|", StringComparison.OrdinalIgnoreCase);
                                 if (edit)
                                     pending = pending[5..];
-                                if (!string.IsNullOrWhiteSpace(pending) && IoFile.Exists(pending))
+                                if (!string.IsNullOrWhiteSpace(pending) && (IoFile.Exists(pending) || IoDirectory.Exists(pending)))
                                 {
                                     AppLogger.Info($"Pending preview from second instance: {pending}");
                                     await OpenPreviewAsync(pending, enterPdfWorkbench: edit);
