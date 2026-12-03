@@ -4,6 +4,7 @@ Append-only. Never edited, only added to. Newest first.
 
 ## 2026-12-03
 
+- SP-PEEK (#348, founder brief section 4): peek opens DropConvert output. A folder `X` holding `X.md`, or an `.md` beside `<stem>.assets`, renders in the existing peek markdown view: Markdig tables, pictures resolved by the pure `Apps/Md/DropConvertOutput.cs` (reuses the `MdPictures` inside-the-folder rule, embeds as data: URIs, 8 MB per picture, 32 MB per page) and a page CSP that fetches nothing. Remote, missing, escaping or oversize pictures become a visible note. Edit on a peeked folder saves to its `.md`. Fixture `tests/fixtures/dropconvert/Quarterly`; xunit `DropConvertOutputTests`. The optional :8765 chip is not built here (PR #340 owns `DropConvertClient`). Windows look not yet seen by a person.
 - license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
 
 ## 2026-11-20
