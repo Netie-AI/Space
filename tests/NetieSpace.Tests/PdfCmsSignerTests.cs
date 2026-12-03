@@ -210,7 +210,8 @@ public class PdfCmsSignerTests
             var body = Path.Combine(dir, "signed.bin");
             File.WriteAllBytes(sig, cms);
             File.WriteAllBytes(body, payload);
-            Run(openssl, "cms", "-verify", "-inform", "DER", "-in", sig, "-content", body, "-noverify");
+            // -binary: without it openssl rewrites the content to CRLF before hashing (PDF bytes use LF), exit 4.
+            Run(openssl, "cms", "-verify", "-binary", "-inform", "DER", "-in", sig, "-content", body, "-noverify");
         }
         finally
         {
