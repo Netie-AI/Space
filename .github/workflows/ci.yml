@@ -113,6 +113,8 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run typecheck
+      - name: test
+        run: npm test
 
   # No 4th aggregator job. Workflow already fails if any of the three fail.
   # After #25, aggregator `ci` never started: GitHub billing/spending limit.
