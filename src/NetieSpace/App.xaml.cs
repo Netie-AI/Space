@@ -43,6 +43,7 @@ public partial class App : Application
     private DateTime _lastSpaceUtc = DateTime.MinValue;
     private int _spaceTaps;
     private bool _pendingPdfWorkbench;
+    private int _replayVk;
     private bool _openInFlight;
     private DateTime _lastUiErrorPopupUtc = DateTime.MinValue;
     private string? _lastUiErrorMessage;
@@ -293,8 +294,14 @@ public partial class App : Application
     /// </summary>
     private bool HandleSpacePressed()
     {
-        // Explorer F2 rename / in-place label edit — Space must insert a space character.
-        if (Win32Api.IsExplorerLabelEdit())
+        var hotkey = Win32Api.VkSpace; // SP-HK (#347) keys are Space plus modifiers
+        if (_replayVk == hotkey)
+        {
+            _replayVk = 0;
+            return false;
+        }
+
+        if (Win32Api.IsTextCaretFocused() || Win32Api.IsExplorerLabelEdit())
             return false;
 
         // Never close / open while typing in chat, signature, API keys, etc.
@@ -403,8 +410,8 @@ public partial class App : Application
                     var path = _explorerService?.GetSelectedFilePath(contextHwnd, cursorHwnd);
                     if (string.IsNullOrWhiteSpace(path) || !ExplorerFileService.PathExists(path))
                     {
-                        AppLogger.Warn("Space pressed but no file selected in Explorer");
-                        ShowBalloon("Select a file first", "Click a file in Explorer or Desktop, then press Space.");
+                        AppLogger.Warn("Peek hotkey with no file selected — key returned");
+                        ReplayHotkey(hotkey);
                         return;
                     }
 
@@ -429,6 +436,15 @@ public partial class App : Application
     {
         var t = (int)Win32Api.GetDoubleClickTime();
         return t < 200 ? 500 : t;
+    }
+
+    private void ReplayHotkey(int vk)
+    {
+        if (vk is < 8 or > 254)
+            return;
+        _replayVk = vk;
+        Win32Api.keybd_event((byte)vk, 0, 0, UIntPtr.Zero);
+        Win32Api.keybd_event((byte)vk, 0, Win32Api.KeyeventfKeyup, UIntPtr.Zero);
     }
 
     /// <summary>Hook-thread tap counter. True when this Space is the second tap inside the Windows double-click window.</summary>

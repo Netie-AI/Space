@@ -21,34 +21,37 @@
    put secrets. license-api route tests: `npm test` (91 vitest, local D1) in CI job `license-api`.
 5. **Cert sign** -- xunit `PdfClassicXref`. UI `LoadPfx` EphemeralKeySet then
    PersistKeySet. Adobe Reader check still human.
-6. **S50 integration branch (#311, wave 4 consolidated)** -- 12 lanes merged, every lane
-   branch proven an ancestor. Windows CI green at 762860f: xunit 1365 passed 0 skipped,
-   exe checks PASS, desktop (real windows, UI Automation) PASS, installer PASS. Linux 1275.
-7. **Tools** -- 91 catalog rows, **68 available on the Windows runner** (floor enforced in
-   `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-repair, pdf-sign-self,
-   pdf-redact, pdf-from-html, img-html-to-image, vid-meme, vid-stop-motion, vid-screen-record.
-   `--doctor [--json]` gives every engine a definite state (13 of 31 present on the runner).
-8. **Apps** -- Netie PDF / Image / Video / MD (`--app md`, local pictures only, print to PDF).
+6. **S50 + Wave 6 consolidated (`feat/s50-wave6-complete-suite`)** -- Windows xunit **1663
+   passed, 0 failed, 0 skipped**; Linux shape 0 errors; all 9 `scripts/checks.d/*.ps1` lanes
+   and Python contract gates PASS; `WinPdfRender` exact physical pixels on HiDPI displays.
+7. **Tools** -- 91 catalog rows, **74 available on the Windows runner** (floor enforced in
+   `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-from-word/powerpoint/excel,
+   pdf-scan, pdf-ocr (`*-ocr.pdf` `3 Tr` text layer), img-photo-editor, img-repair, WIC tif/webp.
+   `--doctor [--json]` gives every engine a definite state.
+8. **Apps** -- Netie PDF / Image / Video / MD (`--app md`, GFM + subfolder pics + print to PDF).
    Four Start Menu shortcuts; every icon checked before any shortcut is written.
 9. **Install** -- per-user Inno Setup (`installer/NetieSpace.iss`, package.yml): silent
    install, tools, shortcuts, uninstall green on CI. Clean machine and upgrade unverified.
-10. **Send to phone** -- `--send-to-phone FILE [--yes]`: no --yes = disclosure, nothing sent
-   (Space#3). Proven on CI with AirGPT absent; never run against a live AirGPT.
+10. **Ecosystem & Light Share** -- `DropConvertClient` (`127.0.0.1:8790`, `wait=1`, sibling pics),
+   Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336).
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
-12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
-   actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
-   clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
-13. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
+12. **Peek chrome (S50 wave 5)** -- header is one row, secondary actions in a More sheet, Fit never
+   enlarges, tooltips guarded, summary hidden for pictures/clips, configurable caret-safe hotkey.
+13. **Wave 6 visual flows** -- PDF panels (`Apps/Shell/Panels/Pdf/`), Image live before/after + crop +
+   watermark pad (`Apps/Shell/Panels/Image/`), Video filmstrip + presets (`vid-flow`).
+14. **GIF + audio peek (#338)** -- `vid-to-gif` stacks stills (loop, boomerang, caption). GIF studio
+   reverses, boomerangs, loops, captions. Peek kind Audio plays and trims to a new audio file.
+15. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
    Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
-14. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
+16. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
     Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
-15. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
+17. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
    "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
 
 ## Next
 
-- SP-PEEK #348: DropConvert folder / `.md`+`.assets` peek renders md with local pictures (`DropConvertOutput.cs`). Linux xunit only; Windows look is a human check. :8765 chip waits PR #340.
+- SP-PEEK #348: DropConvert folder / `.md`+`.assets` peek renders md with local pictures (`DropConvertOutput.cs`). Linux xunit only; Windows look is a human check. :8790 chip via `DropConvertClient` (#352).
 - EP FORM in pdf.js: widgets are on **page 2** (page 1 empty). 37 widgets glued Fit/scroll/zoom 2 (wrap-rel x~0.05865). Copy gitignored. Still open: other pages, WPF host, PPTX (no soffice), Rotate90 not process-tested. P7 PARK.
 - Space#3 OPEN: disclose-first shipped (tray Cloud AI notice + Cloud: chip). Do not silent-ungate; do not close by deleting the four paths. ChatPanel widget API still waits #3. FILL_ONLY this wave.
 - Space stays PDF-local. Markdown PRD-001: outline/annotate/system-theme/`mdAsk` live in `md-editor.html`. Click Edit on a `.md` (auto-open waits row 45). Host is AirGPT. JSON peek tree (row 51) is `Assets/code-viewer/json-viewer.html` via `ContentParserService` - PreviewWindow frozen. Self-checks: `scripts/check-pdf-bbox-glue.ps1`, `check-widget-align.ps1`, `check-multieditor-assets.ps1`, `check-acrobat-chrome.ps1`, `check-json-viewer.ps1`.

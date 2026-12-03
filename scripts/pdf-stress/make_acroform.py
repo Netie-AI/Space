@@ -1,7 +1,7 @@
 """One-page AcroForm with a Name widget at a known rect (origin bottom-left)."""
 from pathlib import Path
 
-out = Path(r"D:\Space\src\NetieSpace\Assets\pdfjs\__stress\acroform.pdf")
+out = Path(__file__).resolve().parents[2] / "src" / "NetieSpace" / "Assets" / "pdfjs" / "__stress" / "acroform.pdf"
 out.parent.mkdir(parents=True, exist_ok=True)
 
 # Widget: x=72..252, y=690..714  (under printed "Name" at y=720)

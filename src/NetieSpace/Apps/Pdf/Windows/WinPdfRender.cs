@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Data.Pdf;
@@ -15,9 +16,26 @@ namespace NetieSpace.Apps.Pdf.WinRt;
 /// </summary>
 internal static class WinPdfRender
 {
-    // Windows.Data.Pdf reports page sizes in 96-per-inch units.
+    // Windows.Data.Pdf reports page sizes in 96-per-inch units, and PdfPageRenderOptions.DestinationWidth/Height
+    // are device-independent pixels (multiplied by the system display scale internally by RenderToStreamAsync).
     public const double PageUnitsPerInch = 96.0;
     public const int MaxSidePixels = 20000;
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    private static double SystemDipScale()
+    {
+        try
+        {
+            var dpi = GetDpiForSystem();
+            return dpi >= 48 ? dpi / 96.0 : 1.0;
+        }
+        catch
+        {
+            return 1.0;
+        }
+    }
 
     public static async Task<PdfDocument> OpenAsync(string input, CancellationToken ct)
     {
@@ -47,14 +65,15 @@ internal static class WinPdfRender
         return (width, height);
     }
 
-    /// <summary>Renders one page onto white paper into a new stream positioned at 0.</summary>
+    /// <summary>Renders one page onto white paper into a new stream positioned at 0 at exact physical pixel dimensions.</summary>
     public static async Task<InMemoryRandomAccessStream> RenderAsync(
         PdfPage page, uint width, uint height, Guid encoderId, int pageNumber, string input, CancellationToken ct)
     {
+        var dipScale = SystemDipScale();
         var options = new PdfPageRenderOptions
         {
-            DestinationWidth = width,
-            DestinationHeight = height,
+            DestinationWidth = Math.Max(1u, (uint)Math.Round(width / dipScale)),
+            DestinationHeight = Math.Max(1u, (uint)Math.Round(height / dipScale)),
             BitmapEncoderId = encoderId,
             // Without a paper colour a transparent page comes out black in JPEG and confuses OCR.
             BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
@@ -66,7 +85,42 @@ internal static class WinPdfRender
             if (stream.Size == 0)
                 throw new InvalidOperationException($"page {pageNumber} of {input} rendered to nothing");
             stream.Seek(0);
-            return stream;
+
+            var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(ct);
+            if (decoder.PixelWidth == width && decoder.PixelHeight == height)
+            {
+                stream.Seek(0);
+                return stream;
+            }
+
+            // Compensate any residual display-DPI rounding so callers always receive exact physical pixels.
+            using var bitmap = await decoder.GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied,
+                new BitmapTransform
+                {
+                    ScaledWidth = width,
+                    ScaledHeight = height,
+                    InterpolationMode = BitmapInterpolationMode.Fant,
+                },
+                ExifOrientationMode.IgnoreExifOrientation,
+                ColorManagementMode.DoNotColorManage).AsTask(ct);
+            stream.Dispose();
+
+            var exact = new InMemoryRandomAccessStream();
+            try
+            {
+                var encoder = await BitmapEncoder.CreateAsync(encoderId, exact).AsTask(ct);
+                encoder.SetSoftwareBitmap(bitmap);
+                await encoder.FlushAsync().AsTask(ct);
+                exact.Seek(0);
+                return exact;
+            }
+            catch
+            {
+                exact.Dispose();
+                throw;
+            }
         }
         catch
         {

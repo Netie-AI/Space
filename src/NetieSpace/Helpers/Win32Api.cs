@@ -210,6 +210,34 @@ internal static class Win32Api
     public static bool IsDesktopClass(string className) =>
         className is "Progman" or "WorkerW";
 
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    public const uint KeyeventfKeyup = 0x0002;
+
+    /// <summary>True when the foreground thread has a text caret or an edit control focused.</summary>
+    public static bool IsTextCaretFocused()
+    {
+        try
+        {
+            var info = new GuiThreadInfo { cbSize = Marshal.SizeOf<GuiThreadInfo>() };
+            if (!GetGUIThreadInfo(0, ref info))
+                return false;
+            if (info.hwndCaret != IntPtr.Zero && (info.flags & 0x1) != 0)
+                return true;
+            foreach (var hwnd in new[] { info.hwndFocus, info.hwndCaret })
+            {
+                if (hwnd == IntPtr.Zero)
+                    continue;
+                if (IsEditClass(GetWindowClass(hwnd)))
+                    return true;
+            }
+        }
+        catch { /* not typing */ }
+
+        return false;
+    }
+
     /// <summary>
     /// True when Explorer/Desktop F2 rename (or in-place label edit) owns the caret.
     /// Space must type a space, not open/close preview.

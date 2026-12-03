@@ -19,8 +19,25 @@ public static class ImageIo
 {
     private static readonly HashSet<string> NotBuilt = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".tif", ".tiff", ".webp", ".heic", ".heif", ".psd", ".svg", ".jp2", ".ppm",
+        ".heic", ".heif", ".psd", ".svg", ".jp2", ".ppm",
     };
+
+    private static readonly HashSet<string> WicExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".tif", ".tiff", ".webp",
+    };
+
+    /// <summary>
+    /// Set by the Windows WIC bridge at startup. Null in a build with no WIC. Returns an ImageSharp
+    /// picture and the container it will be saved as (png: this build does not write tif or webp).
+    /// </summary>
+    public static Func<string, (Image<Rgba32> Image, ImageKind Kind)>? WicLoadPath { get; set; }
+
+    /// <summary>
+    /// Set by the Windows WIC bridge. Tolerant decode of a repaired byte buffer (truncated JPEG scan).
+    /// Null when this build has no WIC. Returns null when the bytes are not a picture.
+    /// </summary>
+    public static Func<byte[], Image<Rgba32>?>? WicLoadBytes { get; set; }
 
     /// <summary>
     /// The one pixel budget for every image these tools open or create: 64 megapixels (8000 x 8000).
@@ -124,6 +141,14 @@ public static class ImageIo
 
     public static (Image<Rgba32> Image, ImageKind Kind) Load(string path)
     {
+        var ext = IoPath.GetExtension(path);
+        if (WicExtensions.Contains(ext))
+        {
+            if (WicLoadPath is null)
+                throw new NotSupportedException(
+                    $"{ext.ToLowerInvariant()} images need Windows imaging (WIC), which this build does not include: {path}");
+            return WicLoadPath(path);
+        }
         RequireBuiltFormat(path);
         try
         {

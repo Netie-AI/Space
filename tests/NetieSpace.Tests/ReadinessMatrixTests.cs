@@ -138,6 +138,8 @@ public sealed class ReadinessMatrixTests
             case "pdf-sign-self": return (".pdf", new() { Pdf() }, O(("mode", "name"), ("name", "Netie Tester")));
             case "img-watermark": return (".png", new() { Png() }, O(("text", "NETIE")));
             case "img-convert-any": return (".png to jpg", new() { Png() }, O(("to", "jpg")));
+            case "img-photo-editor": return (".png", new() { Png() }, O(("filter", "vivid")));
+            case "img-repair": return (".png", new() { Png() }, O());
             case "vid-merge": return ("2x .mp4", new() { Mp4(1), Mp4(2) }, O());
             case "vid-resize": return (".mp4", new() { Mp4() }, O(("width", "160")));
             case "vid-add-text": return (".mp4", new() { Mp4() }, O(("text", "NETIE"), ("end", "2")));

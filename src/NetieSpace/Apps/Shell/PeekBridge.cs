@@ -6,12 +6,13 @@ namespace NetieSpace.Apps.Shell;
 /// </summary>
 public static class PeekBridge
 {
-    /// <summary>The app for a preview kind name ("Pdf", "Image", "Video"); null for every other kind.</summary>
+    /// <summary>The app for a preview kind name ("Pdf", "Image", "Video", "Audio"); null for every other kind.</summary>
     public static AppIdentity? ForKind(string? kind) => kind switch
     {
         "Pdf" => AppIdentity.Pdf,
         "Image" => AppIdentity.Image,
         "Video" => AppIdentity.Video,
+        "Audio" => AppIdentity.Video,
         _ => null,
     };
 

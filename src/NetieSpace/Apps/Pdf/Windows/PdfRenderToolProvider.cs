@@ -65,31 +65,15 @@ public sealed class PdfRenderToolProvider : IToolProvider
                 {
                     ct.ThrowIfCancellationRequested();
                     using var page = document.GetPage((uint)i);
-                    var width = (uint)Math.Round(page.Size.Width / PageUnitsPerInch * dpi);
-                    var height = (uint)Math.Round(page.Size.Height / PageUnitsPerInch * dpi);
-                    if (width == 0 || height == 0 || width > MaxSidePixels || height > MaxSidePixels)
-                        throw new InvalidOperationException(
-                            $"page {i + 1} of {input} would be {width}x{height} pixels at {dpi} dpi; lower option 'dpi'");
-
-                    var options = new PdfPageRenderOptions
-                    {
-                        DestinationWidth = width,
-                        DestinationHeight = height,
-                        BitmapEncoderId = BitmapEncoder.JpegEncoderId,
-                        // JPEG has no alpha: without a paper colour, transparent pages come out black.
-                        BackgroundColor = Windows.UI.Color.FromArgb(255, 255, 255, 255),
-                    };
+                    var (width, height) = WinPdfRender.PixelSize(page, dpi, input, i + 1);
 
                     var outPath = FreePath(request.OutDir, $"{stem}-p{i + 1:000}", ".jpg", outputs);
                     // Listed before the file exists: a failed or cancelled write leaves a partial file, and the
                     // rollback below can only delete what it has been told about.
                     outputs.Add(outPath);
-                    using (var stream = new InMemoryRandomAccessStream())
+                    using (var stream = await WinPdfRender.RenderAsync(
+                        page, width, height, BitmapEncoder.JpegEncoderId, i + 1, input, ct))
                     {
-                        await page.RenderToStreamAsync(stream, options);
-                        if (stream.Size == 0)
-                            throw new InvalidOperationException($"page {i + 1} of {input} rendered to nothing");
-                        stream.Seek(0);
                         using var source = stream.AsStreamForRead();
                         using var target = IoFile.Create(outPath);
                         await source.CopyToAsync(target, ct);

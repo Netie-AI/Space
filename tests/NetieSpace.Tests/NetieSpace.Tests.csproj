@@ -28,6 +28,7 @@
     <PackageReference Include="PdfSharpCore" Version="1.3.65" />
     <PackageReference Include="PdfPig" Version="0.1.9" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -65,7 +66,20 @@
     <Compile Include="..\..\src\NetieSpace\Helpers\PeekTopmostPolicy.cs" Link="Linked\PeekTopmostPolicy.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegExportGraph.cs" Link="Linked\FfmpegExportGraph.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ContentParserService.Kind.cs" Link="Linked\ContentParserService.Kind.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\AppLogger.cs" Link="Linked\AppLogger.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DropConvertClient.cs" Link="Linked\DropConvertClient.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\AiService.cs" Link="Linked\AiService.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\SummaryCache.cs" Link="Linked\SummaryCache.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ConversationMemoryCache.cs" Link="Linked\ConversationMemoryCache.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\CortexClient.cs" Link="Linked\CortexClient.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DitchContext.cs" Link="Linked\DitchContext.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\PdfPageMaterializer.cs" Link="Linked\PdfPageMaterializer.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalSummaryErrors.cs" Link="Linked\LocalSummaryErrors.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalEmbeddingBrain.cs" Link="Linked\LocalEmbeddingBrain.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalRedisStore.cs" Link="Linked\LocalRedisStore.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ManagedSparseEmbed.cs" Link="Linked\ManagedSparseEmbed.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\DocumentContextPacker.cs" Link="Linked\DocumentContextPacker.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\ProjectRoot.cs" Link="Linked\ProjectRoot.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ComfyUiClient.cs" Link="Linked\ComfyUiClient.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\WindowsAiClient.cs" Link="Linked\WindowsAiClient.cs" />
@@ -98,6 +112,8 @@
     <Compile Include="..\..\src\NetieSpace\Apps\Pdf\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Pdf\Windows\**" Link="Linked\Apps\Pdf\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Image\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Image\Windows\**" Link="Linked\Apps\Image\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Video\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Video\Windows\**" Link="Linked\Apps\Video\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- W6-4 video quick edit: the rules of the filmstrip page, no WPF. The views sit in Panels\Video\Wpf and are not linked here. -->
+    <Compile Include="..\..\src\NetieSpace\Apps\Shell\Panels\Video\*.cs" Link="Linked\Apps\Shell\Panels\Video\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Bridge\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Bridge\Windows\**" Link="Linked\Apps\Bridge\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\NetieSpace\Apps\Md\**\*.cs" Exclude="..\..\src\NetieSpace\Apps\Md\Windows\**" Link="Linked\Apps\Md\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Condition="'$(NetieWindowsTests)' == 'true'" Include="..\..\src\NetieSpace\Apps\*\Windows\**\*.cs" Link="Linked\Apps\Windows\%(RecursiveDir)%(Filename)%(Extension)" />

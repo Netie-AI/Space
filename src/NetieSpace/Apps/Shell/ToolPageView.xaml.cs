@@ -4,8 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using NetieSpace.Apps.Bridge;
+using NetieSpace.Apps.Shell.Panels.Video;
 using NetieSpace.Apps.Tools;
 using NetieSpace.Helpers;
+using NetieSpace.Services;
 
 namespace NetieSpace.Apps.Shell;
 
@@ -28,6 +31,8 @@ public partial class ToolPageView : UserControl
     private bool _running;
     private CancellationTokenSource? _previewCts;
     private CancellationTokenSource? _resultCts;
+    private bool _airGptConfirmAnswered;
+    private VideoFlowSession? _flow; // W6-4 video flow hook
 
     public ToolPageView()
     {
@@ -36,6 +41,9 @@ public partial class ToolPageView : UserControl
         ActionButton.Click += async (_, _) => await RunAsync();
         OpenButton.Click += (_, _) => OpenOutput();
         ShowButton.Click += (_, _) => ShowOutput();
+        CopyResultButton.Click += (_, _) => CopyResult();
+        SendPhoneButton.Click += async (_, _) => await SendToAirGptAsync();
+        ToMarkdownButton.Click += async (_, _) => await ToMarkdownAsync();
         BackButton.Click += (_, _) => BackRequested?.Invoke();
         DropZone.DragOver += OnDragOver;
         DropZone.Drop += OnDrop;
@@ -69,6 +77,7 @@ public partial class ToolPageView : UserControl
         ActionButton.Content = _model.ActionLabel;
         RunPanel.Visibility = Visibility.Collapsed;
         ResultPanel.Visibility = Visibility.Collapsed;
+        VideoFlowHook.ShowResult(ResultPlayHost, null); // W6-4 video flow hook
 
         var reason = _model.UnavailableLine;
         UnavailableBox.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
@@ -80,11 +89,14 @@ public partial class ToolPageView : UserControl
         // An unavailable tool shows its reason and offer, and no controls that cannot act.
         WorkPanel.Visibility = _model.Available ? Visibility.Visible : Visibility.Collapsed;
 
+        AttachPanel(tool);
         BuildOptions();
-        OptionsCard.Visibility = _model.Options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        OptionsCard.Visibility = _model.Options.Any(o => !PanelHides(o.Key)) ? Visibility.Visible : Visibility.Collapsed;
+        ImageFlow.Attach(_model, OptionsHost, PreviewPanel, files => SetFiles(files)); // hook 1 of 5: image panel
         SetFiles(pendingFile is not null && _model.Accepts(pendingFile)
             ? new[] { pendingFile }
             : Array.Empty<string>());
+        ImageFlow.LoadSnapshot(); // hook 2 of 5: only --snapshot with --flow-files does anything
     }
 
     private void BuildOptions()
@@ -93,6 +105,7 @@ public partial class ToolPageView : UserControl
         foreach (var d0 in _model!.Options)
         {
             // The last used value, when the store still holds a valid one, replaces the entry default.
+            if (PanelHides(d0.Key)) continue;
             var d = _memory.Options.TryGetValue(d0.Key, out var remembered) ? d0 with { Default = remembered } : d0;
             var block = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
             FrameworkElement control;
@@ -218,6 +231,7 @@ public partial class ToolPageView : UserControl
     private void SetFiles(IReadOnlyList<string> files)
     {
         _files = files;
+        PanelShow(files);
         FileRows.Children.Clear();
         foreach (var f in files)
         {
@@ -251,10 +265,20 @@ public partial class ToolPageView : UserControl
             FileRows.Children.Add(row);
         }
 
+        ImageFlow.SetFiles(files); // hook 3 of 5
         RefreshPreview();
+        if (_model is not null) _flow = VideoFlowHook.Sync(FlowHost, _model, files, OnFlowActive); // W6-4 video flow hook
         NoFilesText.Visibility = files.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         BrowseButton.HorizontalAlignment = files.Count == 0 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         RefreshAction();
+    }
+
+    /// <summary>W6-4 video flow hook: while the filmstrip has a clip it stands in for the option boxes, and the button says Export.</summary>
+    private void OnFlowActive(bool on)
+    {
+        if (_model is null) return;
+        OptionsCard.Visibility = !on && _model.Options.Any(o => !PanelHides(o.Key)) ? Visibility.Visible : Visibility.Collapsed;
+        ActionButton.Content = on ? VideoFlowSession.Label : _model.ActionLabel;
     }
 
     private void RefreshAction()
@@ -268,7 +292,7 @@ public partial class ToolPageView : UserControl
         _outFolder = folder;
         OutFolderText.Text = string.IsNullOrWhiteSpace(folder) ? _app!.DisplayName : folder;
         OutFolderText.ToolTip = OutFolderText.Text;
-        ActionButton.IsEnabled = _model.ActionEnabled(_files) && !_running;
+        ActionButton.IsEnabled = _model.ActionEnabled(_files) && !_running && PanelReady();
     }
 
     private void ChangeFolder()
@@ -295,6 +319,7 @@ public partial class ToolPageView : UserControl
     private void AddFiles(IEnumerable<string> incoming)
     {
         if (_model is null) return;
+        if (_panel is not null) { _panel.AddFiles(incoming); return; }
         var accepted = incoming.Where(f => IoFile.Exists(f)).ToList();
         SetFiles(_model.MaxFiles <= 1 && accepted.Count > 0
             ? new[] { accepted[0] }
@@ -341,11 +366,14 @@ public partial class ToolPageView : UserControl
 
         var values = _values.ToDictionary(kv => kv.Key, kv => kv.Value(), StringComparer.Ordinal);
         _state?.Save(model.Tool.Entry, values, _chosenOut);
+        PanelOverrides(values);
+        var runModel = PanelModel(model);
         var queue = RunQueue.For(model.Tool.Entry, files);
         _queue = queue;
         CancelButton.IsEnabled = true;
         DrawQueue(queue);
 
+        var flow = _flow is { Active: true } ? _flow : null; // W6-4 video flow hook
         var progress = new Progress<ToolProgress>(p =>
         {
             if (!ReferenceEquals(queue, _queue)) return;
@@ -353,7 +381,7 @@ public partial class ToolPageView : UserControl
             Bar.Value = queue.PerFile
                 ? (queue.DoneCount + queue.FailedCount) * 100.0 / Math.Max(1, queue.Items.Count) + p.Percent / (double)Math.Max(1, queue.Items.Count)
                 : p.Percent;
-            ProgressText.Text = p.Message;
+            ProgressText.Text = flow?.ProgressLine(p) ?? p.Message; // W6-4 video flow hook
         });
 
         IReadOnlyList<ToolResult> results;
@@ -363,8 +391,8 @@ public partial class ToolPageView : UserControl
             results = await queue.RunAsync(
                 (batch, ct) =>
                 {
-                    var request = model.BuildRequest(batch, folder.Folder, values);
-                    return Task.Run(() => ToolRunner.RunAsync(model.Tool, request, progress, ct));
+                    var request = flow?.Request(batch, folder.Folder) ?? runModel.BuildRequest(batch, folder.Folder, values); // W6-4 video flow hook
+                    return Task.Run(() => ToolRunner.RunAsync(flow?.Tool ?? runModel.Tool, request, progress, ct));
                 },
                 () => DrawQueue(queue));
         }
@@ -419,6 +447,10 @@ public partial class ToolPageView : UserControl
         // Check mark / cross in the icon font; plain letters if no icon font exists.
         ResultMarkGlyph.Text = IconFont.Available ? (summary.Ok ? "\uE73E" : "\uE711") : (summary.Ok ? "+" : "x");
         ResultButtons.Visibility = _output is null ? Visibility.Collapsed : Visibility.Visible;
+        PanelDecorateResult();
+        ToMarkdownButton.Visibility = _output is not null && LightShareService.CanConvertToMarkdown(_output)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         ResultThumb.Source = null;
         ResultThumbBadge.Text = "";
@@ -435,6 +467,7 @@ public partial class ToolPageView : UserControl
         }
 
         ResultPanel.Visibility = Visibility.Visible;
+        VideoFlowHook.ShowResult(ResultPlayHost, summary.Ok ? summary.Primary : null); // W6-4 video flow hook
         ResultPanel.BringIntoView();
         RefreshAction();
     }
@@ -466,7 +499,9 @@ public partial class ToolPageView : UserControl
     /// </summary>
     private async void RefreshPreview()
     {
+        if (PanelCoversPreview()) return;
         _previewCts?.Cancel();
+        if (ImageFlow.Active) return; // hook 4 of 5: image tools draw their own preview
         PreviewStrip.Children.Clear();
         PreviewMore.Visibility = Visibility.Collapsed;
         if (_files.Count == 0)
@@ -574,6 +609,7 @@ public partial class ToolPageView : UserControl
     /// <summary>Per-file state under the progress bar; only drawn when more than one file is queued.</summary>
     private void DrawQueue(RunQueue queue)
     {
+        ImageFlow.ShowQueue(queue); // hook 5 of 5
         QueueRows.Children.Clear();
         QueueRows.Visibility = queue.ShowsList ? Visibility.Visible : Visibility.Collapsed;
         if (!queue.ShowsList)
@@ -625,5 +661,39 @@ public partial class ToolPageView : UserControl
             AppLogger.Warn($"show in folder failed ({_output}): {ex.Message}");
             ResultText.Text = ex.Message;
         }
+    }
+
+    private void CopyResult()
+    {
+        if (_output is null) return;
+        LightShareService.CopyOutputToClipboard(new[] { _output });
+        ResultText.Text = "Copied to clipboard";
+    }
+
+    private async Task SendToAirGptAsync()
+    {
+        if (_output is null) return;
+        ResultText.Text = "Sending…";
+        var msg = await LightShareService.SendToAirGptWithConfirmAsync(
+            _output,
+            prompt =>
+            {
+                if (_airGptConfirmAnswered)
+                    return true;
+                var dlg = MessageBox.Show(prompt, "Send to AirGPT", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                _airGptConfirmAnswered = dlg == MessageBoxResult.Yes;
+                return _airGptConfirmAnswered;
+            }).ConfigureAwait(true);
+        ResultText.Text = msg;
+    }
+
+    private async Task ToMarkdownAsync()
+    {
+        if (_output is null) return;
+        ResultText.Text = "Converting…";
+        var msg = await LightShareService.ConvertToMarkdownAsync(_output).ConfigureAwait(true);
+        ResultText.Text = msg.StartsWith("Saved ", StringComparison.Ordinal)
+            ? "Opened in Netie MD"
+            : msg;
     }
 }

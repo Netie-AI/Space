@@ -7,7 +7,7 @@ using NetieSpace.Helpers;
 using NetieSpace.Models;
 using UglyToad.PdfPig;
 namespace NetieSpace.Services;
-public sealed class ContentParserService
+public sealed partial class ContentParserService
 {
     private static readonly HashSet<string> TextExtensions =
     [
@@ -79,6 +79,19 @@ public sealed class ContentParserService
                 FileSizeBytes = fileInfo.Length,
                 RawText = $"Video: {fileName}",
                 MimeType = GetVideoMime(extension)
+            };
+        }
+        // Audio is a peek kind of its own. It must not fall through to ShellInfo.
+        if (KindForExtension(extension) == PreviewKind.Audio)
+        {
+            return new PreviewContent
+            {
+                FilePath = filePath,
+                FileName = fileName,
+                Kind = PreviewKind.Audio,
+                FileSizeBytes = fileInfo.Length,
+                RawText = $"Audio: {fileName}",
+                MimeType = AudioMime(extension)
             };
         }
         if (extension == ".pdf")

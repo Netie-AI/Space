@@ -1,7 +1,7 @@
-# Self-check: Acrobat 5d gap markers on D:\Space
+# Self-check: Acrobat 5d gap markers
 
 $ErrorActionPreference = "Stop"
-$root = "D:\Space\src\NetieSpace"
+$root = Join-Path (Split-Path -Parent $PSScriptRoot) "src\NetieSpace"
 $fail = @()
 
 function Assert-Contains($path, $needle, $label) {

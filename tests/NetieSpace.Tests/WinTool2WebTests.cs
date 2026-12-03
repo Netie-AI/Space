@@ -7,6 +7,7 @@ using UglyToad.PdfPig;
 
 namespace NetieSpace.Tests;
 
+[Collection(IsolatedMeasurementCollection.Name)]
 public class WinTool2WebTests
 {
     private const string Marker = "NetieHtmlProof";
