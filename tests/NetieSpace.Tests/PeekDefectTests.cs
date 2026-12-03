@@ -91,6 +91,27 @@ public class PeekDefectTests
         Assert.False(LocalSummaryService.IsSufficientWithoutAi(content, "• a\n• b"));
     }
 
+    [Fact]
+    public void Chinese_summary_skips_the_title_echo_and_reads_sentences()
+    {
+        var raw = string.Join("\n",
+            "# TaiShan 950 服务器 (型号2280) 验收测试指南 01.pdf",
+            "# TaiShan 950 服务器（型号 2280）",
+            "验收测试指南",
+            "本文档介绍TaiShan 950服务器在交付客户现场后的验收测试方法和判定标准。测试前请确认服务器已上电并完成基础配置，且管理网口可以正常访问。");
+        var content = new PreviewContent
+        {
+            FilePath = "x", FileName = "TaiShan 950 服务器 (型号2280) 验收测试指南 01", Kind = PreviewKind.Markdown,
+            RawText = raw, FileSizeBytes = 5_120,
+        };
+
+        var summary = LocalSummaryService.Build(content);
+
+        Assert.Contains("本文档介绍TaiShan 950服务器在交付客户现场后的验收测试方法和判定标准。", summary);
+        Assert.Contains("测试前请确认服务器已上电并完成基础配置，且管理网口可以正常访问。", summary);
+        Assert.DoesNotContain("型号 2280）", summary);
+    }
+
     // ---- 4. PDF text keeps its line breaks ----
 
     [Fact]
