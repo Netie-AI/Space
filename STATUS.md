@@ -41,9 +41,12 @@
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
 13. **Preview hotkey (SP-HK, draft PR)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
    Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
+14. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
+   "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
 
 ## Next
 
+- SP-PEEK #348: DropConvert folder / `.md`+`.assets` peek renders md with local pictures (`DropConvertOutput.cs`). Linux xunit only; Windows look is a human check. :8765 chip waits PR #340.
 - EP FORM in pdf.js: widgets are on **page 2** (page 1 empty). 37 widgets glued Fit/scroll/zoom 2 (wrap-rel x~0.05865). Copy gitignored. Still open: other pages, WPF host, PPTX (no soffice), Rotate90 not process-tested. P7 PARK.
 - Space#3 OPEN: disclose-first shipped (tray Cloud AI notice + Cloud: chip). Do not silent-ungate; do not close by deleting the four paths. ChatPanel widget API still waits #3. FILL_ONLY this wave.
 - Space stays PDF-local. Markdown PRD-001: outline/annotate/system-theme/`mdAsk` live in `md-editor.html`. Click Edit on a `.md` (auto-open waits row 45). Host is AirGPT. JSON peek tree (row 51) is `Assets/code-viewer/json-viewer.html` via `ContentParserService` - PreviewWindow frozen. Self-checks: `scripts/check-pdf-bbox-glue.ps1`, `check-widget-align.ps1`, `check-multieditor-assets.ps1`, `check-acrobat-chrome.ps1`, `check-json-viewer.ps1`.

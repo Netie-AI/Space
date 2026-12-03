@@ -61,6 +61,7 @@
     <!-- SP-HK preview hotkey: pure rules plus the prefs.env store they persist through. -->
     <Compile Include="..\..\src\NetieSpace\Helpers\PreviewHotkey.cs" Link="Linked\PreviewHotkey.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\PeekTopmostPolicy.cs" Link="Linked\PeekTopmostPolicy.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegExportGraph.cs" Link="Linked\FfmpegExportGraph.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\AppLogger.cs" Link="Linked\AppLogger.cs" />
