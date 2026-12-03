@@ -80,6 +80,13 @@ public static class UserPrefs
         set => Write("CloudPathPrompted", value ? "1" : "0");
     }
 
+    /// <summary>SP-TOP: peek stays above other windows (default on). See <see cref="PeekTopmostPolicy"/>.</summary>
+    public static bool PreviewAlwaysOnTop
+    {
+        get => PeekTopmostPolicy.Parse(Read(PeekTopmostPolicy.PrefKey));
+        set => Write(PeekTopmostPolicy.PrefKey, PeekTopmostPolicy.Format(value));
+    }
+
     public static bool ReadBool(string key, bool defaultValue)
     {
         var raw = Read(key);

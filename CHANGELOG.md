@@ -4,6 +4,8 @@ Append-only. Never edited, only added to. Newest first.
 
 ## 2026-12-03
 
+- SP-TOP (#353, founder brief section 2): per-user `Preview:AlwaysOnTop` in prefs.env, default on (today's behaviour). Tray "Keep preview on top" applies at once to an open peek. Off: peek is not topmost, the topmost guard does nothing, and each peek is raised once with SWP_NOACTIVATE so it is not hidden behind Explorer and does not take focus. PDF workbench unchanged. Logic in `Helpers/PeekTopmostPolicy.cs` (xunit `PeekTopmostPolicyTests`, runs on Linux); z-order feel is a human check on Windows.
+
 - license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
 
 ## 2026-11-20
