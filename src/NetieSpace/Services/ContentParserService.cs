@@ -44,16 +44,9 @@ public sealed class ContentParserService
         // DropConvert output (folder X holding X.md, or an .md beside X.assets): markdown with its pictures.
         if (Apps.Md.DropConvertOutput.FindMarkdown(filePath, IoFile.Exists, IoDirectory.Exists) is { } dropConvertMd)
             return await ParseDropConvertAsync(dropConvertMd, ct);
+        // A DropConvert folder (X holding X.md) is already handled above by DropConvertOutput.FindMarkdown.
         if (IoDirectory.Exists(filePath))
-        {
-            var inside = DropConvertMarkdown(filePath);
-            if (inside != null)
-            {
-                var info = new FileInfo(inside);
-                return await ParseMarkdownAsync(inside, info.Name, info.Length, ct);
-            }
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
-        }
         var fileInfo = new System.IO.FileInfo(filePath);
         var extension = fileInfo.Extension.ToLowerInvariant();
         var fileName = fileInfo.Name;
@@ -498,16 +491,6 @@ public sealed class ContentParserService
             RenderedHtml = null
         };
     }
-    /// <summary>A DropConvert output folder is named after its markdown file.</summary>
-    private static string? DropConvertMarkdown(string dir)
-    {
-        var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
-        if (string.IsNullOrEmpty(name))
-            return null;
-        var md = IoPath.Combine(dir, name + ".md");
-        return IoFile.Exists(md) ? md : null;
-    }
-
     /// <summary>Picture links in a converted markdown point at a sibling assets folder.</summary>
     private static string RewriteLocalImages(string markdown, string mdPath)
     {
