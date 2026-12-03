@@ -702,11 +702,11 @@ public partial class App : Application
                 i + 1 < args.Length)
             {
                 var p = args[i + 1].Trim('"');
-                if (IoFile.Exists(p))
+                if (IoFile.Exists(p) || IoDirectory.Exists(p))
                     return p;
             }
 
-            if (i == 0 && !args[i].StartsWith('-') && IoFile.Exists(args[i]))
+            if (i == 0 && !args[i].StartsWith('-') && (IoFile.Exists(args[i]) || IoDirectory.Exists(args[i])))
                 return args[i];
         }
 
