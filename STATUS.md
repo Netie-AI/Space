@@ -39,6 +39,8 @@
 12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
+13. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
+    Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
 
 ## Next
 

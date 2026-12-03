@@ -948,6 +948,23 @@ public partial class App : Application
         };
         menu.Items.Add(cloudAi);
 
+        // SP-SUM: Off (default) = no AI call on peek; the Summarize button still asks on demand.
+        var autoSummary = new MenuItem
+        {
+            Header = "Auto summary on peek",
+            IsCheckable = true,
+            IsChecked = SummaryPolicy.ParseAutoSummary(UserPrefs.Read(SummaryPolicy.AutoSummaryKey)) == AutoSummaryMode.On
+        };
+        autoSummary.Click += (_, _) =>
+        {
+            var mode = autoSummary.IsChecked ? AutoSummaryMode.On : AutoSummaryMode.Off;
+            UserPrefs.Write(SummaryPolicy.AutoSummaryKey, SummaryPolicy.FormatAutoSummary(mode));
+            ShowBalloon("Auto summary", mode == AutoSummaryMode.On
+                ? "On: peek asks the AI for a summary when a document opens."
+                : "Off: no AI call on peek. Press Summarize for one.");
+        };
+        menu.Items.Add(autoSummary);
+
         var vault = new MenuItem { Header = "Password Vault…" };
         vault.Click += (_, _) => PasswordVaultWindow.ShowVault();
         menu.Items.Add(vault);

@@ -4,6 +4,7 @@ Append-only. Never edited, only added to. Newest first.
 
 ## 2026-12-03
 
+- SP-SUM (AI summary optional and concrete): peek makes no AI call on open unless `Preview:AutoSummary=On` in `%LocalAppData%\NetieSpace\prefs.env` (tray "Auto summary on peek"; default Off). Documents then behave like pictures: the strip stays hidden until **Summarize** is pressed. New default prompt is the founder text (concrete facts, document's language) plus a `Document language: X` line from a local script/stop-word guess (`Services/SummaryPolicy.cs`); a `Ai:SummaryPrompt` line in prefs.env, then appsettings, still overrides the instruction. The shipped appsettings prompt is now blank so it cannot shadow the default. xunit `SummaryPolicyTests` (32).
 - license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
 
 ## 2026-11-20

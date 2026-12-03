@@ -497,7 +497,7 @@ foreach ($name in $fixtures) {
                 if ($w2.Current.ProcessId -ne $space.Id) { continue }
                 $all += Get-Buttons $w2
             }
-            $need = @("Summary", "Chat", "Remove BG", "OCR", "Copy", "Compress", "Rotate 90", "Send to Comfy...", "Windows AI...")
+            $need = @("Summarize", "Chat", "Remove BG", "OCR", "Copy", "Compress", "Rotate 90", "Send to Comfy...", "Windows AI...")
             $missing = @($need | Where-Object { $all -notcontains $_ })
             Check "More sheet lists every image action" ($missing.Count -eq 0) "missing=[$($missing -join ', ')] found=[$($all -join ' | ')]"
             [void](Invoke-Element $moreBtn)   # toggle closed
