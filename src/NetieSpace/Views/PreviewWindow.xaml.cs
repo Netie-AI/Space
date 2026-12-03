@@ -321,6 +321,43 @@ public partial class PreviewWindow : Window
         return IntPtr.Zero;
     }
 
+    /// <summary>DropConvert folders carry a figures file. Show version and the live library.</summary>
+    private void NoteDropConvert(string filePath)
+    {
+        try
+        {
+            var dir = IoDirectory.Exists(filePath) ? filePath : (IoPath.GetDirectoryName(filePath) ?? "");
+            var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
+            if (string.IsNullOrEmpty(name) || !IoFile.Exists(IoPath.Combine(dir, name + ".figures.json")))
+                return;
+            ConvertStatusText.Text = "DropConvert output. Library http://127.0.0.1:8790/";
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                    var body = await http.GetStringAsync("http://127.0.0.1:8790/api/health");
+                    var ver = "running";
+                    var m = System.Text.RegularExpressions.Regex.Match(body, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+                    if (m.Success)
+                        ver = "v" + m.Groups[1].Value;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        ConvertStatusText.Text = "DropConvert " + ver + ". Library http://127.0.0.1:8790/";
+                    });
+                }
+                catch
+                {
+                    /* the line above already names the library */
+                }
+            });
+        }
+        catch
+        {
+            /* peek still shows the file */
+        }
+    }
+
     public async Task LoadFileAsync(string filePath)
     {
         StopVideo();
@@ -397,6 +434,7 @@ public partial class PreviewWindow : Window
 
             var aiLabel = _ai.IsConfigured ? _ai.ActiveProvider : "no AI key";
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
+            NoteDropConvert(filePath);
             PaintCloudPathChip();
             if (_summaryBarEnabled && PeekChromeRules.SummaryByDefault(_content.Kind))
             {
@@ -1353,11 +1391,31 @@ public partial class PreviewWindow : Window
     private async Task NavigateHtmlContentAsync(PreviewContent content)
     {
         await EnsureWebViewAsync();
+        var html = content.RenderedHtml;
+        if (content.Kind == PreviewKind.Markdown && PreviewWebView.CoreWebView2 is { } core
+            && !string.IsNullOrEmpty(content.FilePath))
+        {
+            var dir = IoPath.GetDirectoryName(content.FilePath) ?? "";
+            if (IoDirectory.Exists(dir) && !string.IsNullOrEmpty(html))
+            {
+                try { core.ClearVirtualHostNameToFolderMapping("dropconvert.local"); }
+                catch { /* not mapped yet */ }
+                try
+                {
+                    core.SetVirtualHostNameToFolderMapping(
+                        "dropconvert.local", dir, CoreWebView2HostResourceAccessKind.Allow);
+                }
+                catch { /* keep the file:// links */ }
+                var folder = dir.EndsWith("\\") || dir.EndsWith("/") ? dir : dir + "\\";
+                var prefix = new Uri(folder).AbsoluteUri;
+                html = html.Replace(prefix, "https://dropconvert.local/");
+            }
+        }
 
         string? path = content.HtmlFilePath;
         if (string.IsNullOrWhiteSpace(path) || !IoFile.Exists(path))
         {
-            if (string.IsNullOrWhiteSpace(content.RenderedHtml))
+            if (string.IsNullOrWhiteSpace(html))
                 return;
 
             try
@@ -1367,14 +1425,14 @@ public partial class PreviewWindow : Window
                     content.FilePath,
                     info.Exists ? info.Length : content.FileSizeBytes,
                     info.Exists ? info.LastWriteTimeUtc : DateTime.UtcNow,
-                    content.RenderedHtml);
+                    html);
             }
             catch (Exception ex)
             {
                 AppLogger.Warn($"HTML disk write failed, trying NavigateToString: {ex.Message}");
                 try
                 {
-                    PreviewWebView.NavigateToString(content.RenderedHtml);
+                    PreviewWebView.NavigateToString(html);
                 }
                 catch (Exception navEx)
                 {
@@ -1392,9 +1450,9 @@ public partial class PreviewWindow : Window
         catch (Exception ex)
         {
             AppLogger.Warn($"file:// navigate failed: {ex.Message}");
-            if (!string.IsNullOrWhiteSpace(content.RenderedHtml) && content.RenderedHtml.Length < 750_000)
+            if (!string.IsNullOrWhiteSpace(html) && html.Length < 750_000)
             {
-                try { PreviewWebView.NavigateToString(content.RenderedHtml); }
+                try { PreviewWebView.NavigateToString(html); }
                 catch (Exception navEx)
                 {
                     StatusText.Text = $"Error: {navEx.Message}";
@@ -6308,10 +6366,14 @@ public partial class PreviewWindow : Window
                             }
                             catch { /* ignore */ }
                         }
+                        var assetDir = IoPath.GetDirectoryName(_currentFilePath) ?? "";
+                        if (!assetDir.EndsWith("\\") && !assetDir.EndsWith("/"))
+                            assetDir += "\\";
                         var payload = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             type = isCsv ? "setCsv" : "setMarkdown",
-                            text = _content.RawText ?? ""
+                            text = _content.RawText ?? "",
+                            @base = string.IsNullOrEmpty(assetDir) ? "" : new Uri(assetDir).AbsoluteUri
                         });
                         core.PostWebMessageAsJson(payload);
                     }

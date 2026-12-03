@@ -237,3 +237,11 @@ if ($NoRegister) {
 } else {
     & (Join-Path $PSScriptRoot 'register-open-with.ps1') -ExePath $exe
 }
+
+# Same "latest build" step also refreshes the DropConvert watcher on this PC.
+$dcBuild = Join-Path $env:LOCALAPPDATA "DropConvert\build.ps1"
+if (Test-Path $dcBuild) {
+    Write-Host "DropConvert: $dcBuild" -ForegroundColor Cyan
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $dcBuild
+    if ($LASTEXITCODE -ne 0) { Write-Host "DropConvert build returned $LASTEXITCODE" -ForegroundColor Yellow }
+}

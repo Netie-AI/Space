@@ -45,7 +45,15 @@ public sealed class ContentParserService
         if (Apps.Md.DropConvertOutput.FindMarkdown(filePath, IoFile.Exists, IoDirectory.Exists) is { } dropConvertMd)
             return await ParseDropConvertAsync(dropConvertMd, ct);
         if (IoDirectory.Exists(filePath))
+        {
+            var inside = DropConvertMarkdown(filePath);
+            if (inside != null)
+            {
+                var info = new FileInfo(inside);
+                return await ParseMarkdownAsync(inside, info.Name, info.Length, ct);
+            }
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
+        }
         var fileInfo = new System.IO.FileInfo(filePath);
         var extension = fileInfo.Extension.ToLowerInvariant();
         var fileName = fileInfo.Name;
@@ -490,10 +498,41 @@ public sealed class ContentParserService
             RenderedHtml = null
         };
     }
+    /// <summary>A DropConvert output folder is named after its markdown file.</summary>
+    private static string? DropConvertMarkdown(string dir)
+    {
+        var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
+        if (string.IsNullOrEmpty(name))
+            return null;
+        var md = IoPath.Combine(dir, name + ".md");
+        return IoFile.Exists(md) ? md : null;
+    }
+
+    /// <summary>Picture links in a converted markdown point at a sibling assets folder.</summary>
+    private static string RewriteLocalImages(string markdown, string mdPath)
+    {
+        var dir = IoPath.GetDirectoryName(mdPath) ?? "";
+        return System.Text.RegularExpressions.Regex.Replace(
+            markdown,
+            @"!\[([^\]]*)\]\(([^)]+)\)",
+            m =>
+            {
+                var rel = Uri.UnescapeDataString(m.Groups[2].Value);
+                if (rel.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                    return m.Value;
+                var abs = IoPath.GetFullPath(IoPath.Combine(dir, rel.Replace('/', IoPath.DirectorySeparatorChar)));
+                if (!IoFile.Exists(abs))
+                    return m.Value;
+                return "![" + m.Groups[1].Value + "](" + new Uri(abs).AbsoluteUri + ")";
+            });
+    }
+
     private async Task<PreviewContent> ParseMarkdownAsync(string filePath, string fileName, long size, CancellationToken ct)
     {
-        var markdown = await File.ReadAllTextAsync(filePath, ct);
-        var body = Markdown.ToHtml(markdown, _markdownPipeline);
+        var original = await File.ReadAllTextAsync(filePath, ct);
+        var body = Markdown.ToHtml(RewriteLocalImages(original, filePath), _markdownPipeline);
         var html = WrapHtml($"<article class='markdown-body'>{body}</article>");
         return new PreviewContent
         {
@@ -501,7 +540,7 @@ public sealed class ContentParserService
             FileName = fileName,
             Kind = PreviewKind.Markdown,
             FileSizeBytes = size,
-            RawText = markdown,
+            RawText = original,
             RenderedHtml = html
         };
     }
