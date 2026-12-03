@@ -78,6 +78,7 @@ public partial class PreviewWindow : Window
     private Task<bool>? _pdfFlushTask;
     private bool _closingInProgress;
     private bool _pdfSpaceMode;
+    private bool _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop; // SP-TOP, cached: the guard runs on every WM_WINDOWPOSCHANGED
     private bool _wantPdfWorkbench;
     private DateTime _peekShownUtc = DateTime.UtcNow;
     private bool _pdfThumbsOn;
@@ -107,6 +108,8 @@ public partial class PreviewWindow : Window
     private bool _summaryBarEnabled = true;
     /// <summary>The user asked for a summary of a picture or clip (they have none by default). Per file.</summary>
     private bool _summaryAsked;
+    /// <summary>SP-SUM: Preview:AutoSummary from prefs.env, re-read per file so the tray toggle needs no restart.</summary>
+    private AutoSummaryMode _autoSummary = AutoSummaryMode.Off;
     private bool _textEditMode;
     private CancellationTokenSource? _textAutosaveCts;
     private readonly Stack<string> _previewStack = new();
@@ -199,7 +202,6 @@ public partial class PreviewWindow : Window
     {
         InitializeComponent();
         AppIconHelper.ApplyWindowIcon(this);
-        Topmost = UserPrefs.PeekAlwaysOnTop;
         _animationMs = animationMs;
         _parser = parser;
         _conversion = conversion;
@@ -294,7 +296,50 @@ public partial class PreviewWindow : Window
             src.AddHook(ImageHorizontalWheelHook);
             src.AddHook(TopmostGuardHook);
         }
+        LoadAlwaysOnTop();
         EnsureTopmostNoActivate();
+    }
+
+    /// <summary>SP-TOP: read Preview:AlwaysOnTop once per window. A read error keeps the default (on) and is logged.</summary>
+    private void LoadAlwaysOnTop()
+    {
+        try
+        {
+            _alwaysOnTop = UserPrefs.PreviewAlwaysOnTop;
+        }
+        catch (Exception ex)
+        {
+            _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, keeping default on: {ex.Message}");
+        }
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        AppLogger.Info($"[topmost] Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP tray toggle: applies at once to the open peek. The workbench stays not topmost.</summary>
+    public void ApplyAlwaysOnTop(bool alwaysOnTop)
+    {
+        _alwaysOnTop = alwaysOnTop;
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        EnsureTopmostNoActivate();
+        AppLogger.Info($"[topmost] toggled Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP off: a peek may sit behind Explorer, so lift it once without taking focus.</summary>
+    private void RaiseIfNotTopmost()
+    {
+        if (!PeekTopmostPolicy.RaiseOnPeek(_alwaysOnTop, _pdfSpaceMode))
+            return;
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero && !Win32Api.RaiseNoActivate(hwnd))
+                AppLogger.Warn("[topmost] raise without activate was refused by Windows; peek may be behind other windows");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"[topmost] raise failed: {ex.Message}");
+        }
     }
 
     private IntPtr TopmostGuardHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -313,22 +358,18 @@ public partial class PreviewWindow : Window
     /// </summary>
     public bool IsEditingAnything => _editMode || _textEditMode || _pdfSpaceMode;
 
-    /// <summary>Tray "Keep peek on top" changed while this peek is open. The editor is never on top.</summary>
-    public void ApplyAlwaysOnTopPref()
-    {
-        if (_pdfSpaceMode)
-            return;
-        Topmost = UserPrefs.PeekAlwaysOnTop;
-        EnsureTopmostNoActivate();
-    }
     public bool HasPreviewContent => _content is not null;
     public DateTime PeekShownUtc => _peekShownUtc;
 
-    public void MarkPeekShown() => _peekShownUtc = DateTime.UtcNow;
+    public void MarkPeekShown()
+    {
+        _peekShownUtc = DateTime.UtcNow;
+        RaiseIfNotTopmost();
+    }
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode || !UserPrefs.PeekAlwaysOnTop)
+        if (!PeekTopmostPolicy.GuardActive(_alwaysOnTop, _pdfSpaceMode))
             return;
         try
         {
@@ -398,6 +439,7 @@ public partial class PreviewWindow : Window
         _currentFilePath = filePath;
         _activeSheetName = null;
         _summaryAsked = false;
+        _autoSummary = SummaryPolicy.ParseAutoSummary(UserPrefs.Read(SummaryPolicy.AutoSummaryKey));
         ResetTooltipGuard();
         // Binding does a synchronous JSON read + full bubble rebuild. Only pay it when the panel is
         // actually visible — a closed panel rebinds lazily in OpenChatPanel, so arrow-key browsing
@@ -465,7 +507,7 @@ public partial class PreviewWindow : Window
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
             NoteDropConvert(filePath);
             PaintCloudPathChip();
-            if (_summaryBarEnabled && PeekChromeRules.SummaryByDefault(_content.Kind))
+            if (_summaryBarEnabled && SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary))
             {
                 // First-run consent is modal — showing it inside the load path pinned the loading
                 // overlay behind the dialog. Defer it so the preview paints first, then prompt.
@@ -1044,7 +1086,7 @@ public partial class PreviewWindow : Window
         }
         else
         {
-            Topmost = UserPrefs.PeekAlwaysOnTop;
+            Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, workbench: false);
             if (GlassShell is not null)
             {
                 if (_workbenchGlassRest is not null)
@@ -6231,14 +6273,14 @@ public partial class PreviewWindow : Window
         }
     }
 
-    private bool SummaryIsOptIn => _content is not null && !PeekChromeRules.SummaryByDefault(_content.Kind);
+    private bool SummaryIsOptIn => _content is not null && !SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary);
 
     private void RefreshSummaryToggleLabel()
     {
         if (SummaryToggleButton is null)
             return;
         SummaryToggleButton.Content = SummaryIsOptIn
-            ? (_summaryAsked && _summaryBarEnabled ? "Hide summary" : "Summary")
+            ? (_summaryAsked && _summaryBarEnabled ? "Hide summary" : "Summarize")
             : (_summaryBarEnabled ? "Summary" : "Summary off");
     }
 
@@ -6288,7 +6330,7 @@ public partial class PreviewWindow : Window
     /// <summary>True when the summary should occupy chrome at all (editor ribbons win the row).</summary>
     private bool SummaryChromeAllowed =>
         _summaryBarEnabled && !(_editMode && _content?.Kind is PreviewKind.Video or PreviewKind.Pdf)
-        && (_content is null || PeekChromeRules.SummaryByDefault(_content.Kind) || _summaryAsked);
+        && (_content is null || SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary) || _summaryAsked);
 
     private void ApplySummaryBarVisibility() => ApplySummaryLayout(animate: false);
 
@@ -9677,7 +9719,9 @@ public partial class PreviewWindow : Window
 
     private void ScheduleTextAutosave(string text)
     {
-        if (string.IsNullOrWhiteSpace(_currentFilePath) || !IoFile.Exists(_currentFilePath))
+        // A peeked DropConvert folder shows (and saves) its <folder>.md.
+        var target = Apps.Md.DropConvertOutput.FindMarkdown(_currentFilePath, IoFile.Exists, IoDirectory.Exists) ?? _currentFilePath;
+        if (string.IsNullOrWhiteSpace(target) || !IoFile.Exists(target))
             return;
         _textAutosaveCts?.Cancel();
         _textAutosaveCts = new CancellationTokenSource();
@@ -9687,7 +9731,7 @@ public partial class PreviewWindow : Window
             try
             {
                 await Task.Delay(350, ct);
-                await IoFile.WriteAllTextAsync(_currentFilePath!, text, ct);
+                await IoFile.WriteAllTextAsync(target, text, ct);
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (!ct.IsCancellationRequested)

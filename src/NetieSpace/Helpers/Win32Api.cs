@@ -113,6 +113,21 @@ internal static class Win32Api
         catch { /* ignore */ }
     }
 
+    public static readonly IntPtr HwndNotopmost = new(-2);
+
+    /// <summary>
+    /// SP-TOP: lift a non-topmost window to the top of the normal band without activating it
+    /// (topmost then not-topmost; the window keeps its new place). Returns false when Win32 refused.
+    /// </summary>
+    public static bool RaiseNoActivate(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return false;
+        const uint flags = SwpNomove | SwpNosize | SwpNoactivate;
+        return SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, flags)
+            && SetWindowPos(hwnd, HwndNotopmost, 0, 0, 0, 0, flags);
+    }
+
     /// <summary>True when the foreground window belongs to this process (preview / owned dialogs).</summary>
     public static bool IsOurProcessForeground()
     {
@@ -607,6 +622,29 @@ internal static class Win32Api
         public uint flags;
         public uint time;
         public IntPtr dwExtraInfo;
+    }
+
+    // SP-HK: modifier state for the preview hotkey (Ctrl/Alt/Shift+Space).
+    public const int VkShift = 0x10;
+    public const int VkControl = 0x11;
+    public const int VkMenu = 0x12;
+    public const int VkLwin = 0x5B;
+    public const int VkRwin = 0x5C;
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
+    private static bool IsKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    /// <summary>Modifiers held right now. Read on the hook thread when Space goes down.</summary>
+    public static HotkeyModifiers CurrentHotkeyModifiers()
+    {
+        var mods = HotkeyModifiers.None;
+        if (IsKeyDown(VkControl)) mods |= HotkeyModifiers.Ctrl;
+        if (IsKeyDown(VkMenu)) mods |= HotkeyModifiers.Alt;
+        if (IsKeyDown(VkShift)) mods |= HotkeyModifiers.Shift;
+        if (IsKeyDown(VkLwin) || IsKeyDown(VkRwin)) mods |= HotkeyModifiers.Win;
+        return mods;
     }
 }
 

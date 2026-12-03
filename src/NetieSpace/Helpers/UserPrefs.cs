@@ -80,53 +80,34 @@ public static class UserPrefs
         set => Write("CloudPathPrompted", value ? "1" : "0");
     }
 
-    // The two peek prefs below are read on the keyboard-hook thread and on every WM_WINDOWPOSCHANGED,
-    // so they are cached in memory instead of re-reading prefs.env each time.
-    private static string? _peekHotkey;
-    private static bool? _peekAlwaysOnTop;
-
-    /// <summary>Key that opens / closes the peek from Explorer or the Desktop.</summary>
-    public static PeekHotkey PeekHotkey
+    /// <summary>Preview hotkey (SP-HK): Space, Ctrl+Space, Alt+Space, Shift+Space or Off.</summary>
+    public static PreviewHotkeySetting PreviewHotkeyChoice
     {
-        get
-        {
-            _peekHotkey ??= Read("PeekHotkey") ?? "space";
-            return _peekHotkey switch
-            {
-                "ctrl+shift+space" => PeekHotkey.CtrlShiftSpace,
-                "off" => PeekHotkey.Off,
-                _ => PeekHotkey.Space,
-            };
-        }
-        set
-        {
-            _peekHotkey = value switch
-            {
-                PeekHotkey.CtrlShiftSpace => "ctrl+shift+space",
-                PeekHotkey.Off => "off",
-                _ => "space",
-            };
-            Write("PeekHotkey", _peekHotkey);
-        }
+        get => LoadPreviewHotkey(PrefsPath);
+        set => SavePreviewHotkey(PrefsPath, value);
     }
 
-    /// <summary>Peek floats above other apps (default). Off = a normal window other apps can cover.</summary>
-    public static bool PeekAlwaysOnTop
+    /// <summary>Reads <c>Preview:Hotkey</c> from a prefs file. Missing = Space; unreadable = Space, logged.</summary>
+    public static PreviewHotkeySetting LoadPreviewHotkey(string prefsPath)
     {
-        get => _peekAlwaysOnTop ??= ReadBool("PeekAlwaysOnTop", defaultValue: true);
-        set
-        {
-            _peekAlwaysOnTop = value;
-            Write("PeekAlwaysOnTop", value ? "1" : "0");
-        }
+        var raw = ReadFrom(prefsPath, PreviewHotkey.PrefKey);
+        if (raw is null)
+            return PreviewHotkey.Default;
+        if (PreviewHotkey.TryParse(raw, out var setting))
+            return setting;
+        AppLogger.Warn($"{PreviewHotkey.PrefKey}='{raw}' is not a known value; using {PreviewHotkey.Label(PreviewHotkey.Default)}");
+        return PreviewHotkey.Default;
     }
 
-    public static string PeekHotkeyLabel(PeekHotkey key) => key switch
+    public static void SavePreviewHotkey(string prefsPath, PreviewHotkeySetting setting) =>
+        WriteTo(prefsPath, PreviewHotkey.PrefKey, PreviewHotkey.Label(setting));
+
+    /// <summary>SP-TOP: peek stays above other windows (default on). See <see cref="PeekTopmostPolicy"/>.</summary>
+    public static bool PreviewAlwaysOnTop
     {
-        PeekHotkey.CtrlShiftSpace => "Ctrl+Shift+Space",
-        PeekHotkey.Off => "Off",
-        _ => "Space",
-    };
+        get => PeekTopmostPolicy.Parse(Read(PeekTopmostPolicy.PrefKey));
+        set => Write(PeekTopmostPolicy.PrefKey, PeekTopmostPolicy.Format(value));
+    }
 
     public static bool ReadBool(string key, bool defaultValue)
     {
@@ -136,13 +117,15 @@ public static class UserPrefs
         return raw is "1" or "true" or "yes" or "on";
     }
 
-    public static string? Read(string key)
+    public static string? Read(string key) => ReadFrom(PrefsPath, key);
+
+    public static string? ReadFrom(string prefsPath, string key)
     {
         lock (Gate)
         {
-            if (!IoFile.Exists(PrefsPath))
+            if (!IoFile.Exists(prefsPath))
                 return null;
-            foreach (var line in IoFile.ReadAllLines(PrefsPath))
+            foreach (var line in IoFile.ReadAllLines(prefsPath))
             {
                 var trimmed = line.Trim();
                 if (trimmed.Length == 0 || trimmed.StartsWith('#'))
@@ -159,15 +142,19 @@ public static class UserPrefs
         return null;
     }
 
-    public static void Write(string key, string value)
+    public static void Write(string key, string value) => WriteTo(PrefsPath, key, value);
+
+    public static void WriteTo(string prefsPath, string key, string value)
     {
         lock (Gate)
         {
-            IoDirectory.CreateDirectory(EnvLoader.UserDataDirectory);
+            var dir = IoPath.GetDirectoryName(prefsPath);
+            if (!string.IsNullOrEmpty(dir))
+                IoDirectory.CreateDirectory(dir);
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (IoFile.Exists(PrefsPath))
+            if (IoFile.Exists(prefsPath))
             {
-                foreach (var line in IoFile.ReadAllLines(PrefsPath))
+                foreach (var line in IoFile.ReadAllLines(prefsPath))
                 {
                     var trimmed = line.Trim();
                     if (trimmed.Length == 0 || trimmed.StartsWith('#'))
@@ -183,17 +170,7 @@ public static class UserPrefs
             var lines = new List<string> { "# Netie Space UI prefs" };
             foreach (var kv in map.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 lines.Add($"{kv.Key}={kv.Value}");
-            IoFile.WriteAllLines(PrefsPath, lines);
+            IoFile.WriteAllLines(prefsPath, lines);
         }
     }
-}
-
-public enum PeekHotkey
-{
-    /// <summary>Plain Space, no modifiers (Quick Look style).</summary>
-    Space,
-    /// <summary>For people who type a lot in Explorer, or whose IME uses Ctrl/Shift+Space.</summary>
-    CtrlShiftSpace,
-    /// <summary>No key: open files from the Space app or Open with.</summary>
-    Off,
 }
