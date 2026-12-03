@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-03
+
+- license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
+
 ## 2026-11-20
 
 - Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404); per-tool cancel clips for `vid-reverse`; WebView2 block counter sees external subresources again (drop host-resolver NOTFOUND).
