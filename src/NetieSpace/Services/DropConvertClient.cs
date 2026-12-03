@@ -13,7 +13,7 @@ namespace NetieSpace.Services;
 /// </summary>
 public sealed class DropConvertClient
 {
-    public const string DefaultBaseUrl = "http://127.0.0.1:8765";
+    public const string DefaultBaseUrl = "http://127.0.0.1:8790"; // DropConvert #18 moved off 8765, which is AirGPT's
     public const string UrlEnvName = "NETIE_DROPCONVERT_URL";
     public static readonly TimeSpan ProbeTimeout = TimeSpan.FromMilliseconds(1200);
 

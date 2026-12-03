@@ -77,7 +77,7 @@ public sealed class GlobalKeyboardHook : IDisposable
             var swallow = false;
             try
             {
-                if (data.vkCode == (uint)UserPrefs.PeekHotkeyVk)
+                if (data.vkCode == Win32Api.VkSpace)
                 {
                     if (Helpers.PreviewHotkey.IsPreviewHotkey(data.vkCode, Win32Api.CurrentHotkeyModifiers(), PreviewHotkey))
                         swallow = SpacePressed?.Invoke() == true;
