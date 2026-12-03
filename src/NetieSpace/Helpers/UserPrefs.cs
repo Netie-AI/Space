@@ -80,6 +80,28 @@ public static class UserPrefs
         set => Write("CloudPathPrompted", value ? "1" : "0");
     }
 
+    /// <summary>Preview hotkey (SP-HK): Space, Ctrl+Space, Alt+Space, Shift+Space or Off.</summary>
+    public static PreviewHotkeySetting PreviewHotkeyChoice
+    {
+        get => LoadPreviewHotkey(PrefsPath);
+        set => SavePreviewHotkey(PrefsPath, value);
+    }
+
+    /// <summary>Reads <c>Preview:Hotkey</c> from a prefs file. Missing = Space; unreadable = Space, logged.</summary>
+    public static PreviewHotkeySetting LoadPreviewHotkey(string prefsPath)
+    {
+        var raw = ReadFrom(prefsPath, PreviewHotkey.PrefKey);
+        if (raw is null)
+            return PreviewHotkey.Default;
+        if (PreviewHotkey.TryParse(raw, out var setting))
+            return setting;
+        AppLogger.Warn($"{PreviewHotkey.PrefKey}='{raw}' is not a known value; using {PreviewHotkey.Label(PreviewHotkey.Default)}");
+        return PreviewHotkey.Default;
+    }
+
+    public static void SavePreviewHotkey(string prefsPath, PreviewHotkeySetting setting) =>
+        WriteTo(prefsPath, PreviewHotkey.PrefKey, PreviewHotkey.Label(setting));
+
     /// <summary>SP-TOP: peek stays above other windows (default on). See <see cref="PeekTopmostPolicy"/>.</summary>
     public static bool PreviewAlwaysOnTop
     {
@@ -95,13 +117,15 @@ public static class UserPrefs
         return raw is "1" or "true" or "yes" or "on";
     }
 
-    public static string? Read(string key)
+    public static string? Read(string key) => ReadFrom(PrefsPath, key);
+
+    public static string? ReadFrom(string prefsPath, string key)
     {
         lock (Gate)
         {
-            if (!IoFile.Exists(PrefsPath))
+            if (!IoFile.Exists(prefsPath))
                 return null;
-            foreach (var line in IoFile.ReadAllLines(PrefsPath))
+            foreach (var line in IoFile.ReadAllLines(prefsPath))
             {
                 var trimmed = line.Trim();
                 if (trimmed.Length == 0 || trimmed.StartsWith('#'))
@@ -118,15 +142,19 @@ public static class UserPrefs
         return null;
     }
 
-    public static void Write(string key, string value)
+    public static void Write(string key, string value) => WriteTo(PrefsPath, key, value);
+
+    public static void WriteTo(string prefsPath, string key, string value)
     {
         lock (Gate)
         {
-            IoDirectory.CreateDirectory(EnvLoader.UserDataDirectory);
+            var dir = IoPath.GetDirectoryName(prefsPath);
+            if (!string.IsNullOrEmpty(dir))
+                IoDirectory.CreateDirectory(dir);
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (IoFile.Exists(PrefsPath))
+            if (IoFile.Exists(prefsPath))
             {
-                foreach (var line in IoFile.ReadAllLines(PrefsPath))
+                foreach (var line in IoFile.ReadAllLines(prefsPath))
                 {
                     var trimmed = line.Trim();
                     if (trimmed.Length == 0 || trimmed.StartsWith('#'))
@@ -142,7 +170,7 @@ public static class UserPrefs
             var lines = new List<string> { "# Netie Space UI prefs" };
             foreach (var kv in map.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
                 lines.Add($"{kv.Key}={kv.Value}");
-            IoFile.WriteAllLines(PrefsPath, lines);
+            IoFile.WriteAllLines(prefsPath, lines);
         }
     }
 }
