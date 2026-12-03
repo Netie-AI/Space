@@ -78,6 +78,7 @@ public partial class PreviewWindow : Window
     private Task<bool>? _pdfFlushTask;
     private bool _closingInProgress;
     private bool _pdfSpaceMode;
+    private bool _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop; // SP-TOP, cached: the guard runs on every WM_WINDOWPOSCHANGED
     private bool _wantPdfWorkbench;
     private DateTime _peekShownUtc = DateTime.UtcNow;
     private bool _pdfThumbsOn;
@@ -283,7 +284,50 @@ public partial class PreviewWindow : Window
             src.AddHook(ImageHorizontalWheelHook);
             src.AddHook(TopmostGuardHook);
         }
+        LoadAlwaysOnTop();
         EnsureTopmostNoActivate();
+    }
+
+    /// <summary>SP-TOP: read Preview:AlwaysOnTop once per window. A read error keeps the default (on) and is logged.</summary>
+    private void LoadAlwaysOnTop()
+    {
+        try
+        {
+            _alwaysOnTop = UserPrefs.PreviewAlwaysOnTop;
+        }
+        catch (Exception ex)
+        {
+            _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, keeping default on: {ex.Message}");
+        }
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        AppLogger.Info($"[topmost] Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP tray toggle: applies at once to the open peek. The workbench stays not topmost.</summary>
+    public void ApplyAlwaysOnTop(bool alwaysOnTop)
+    {
+        _alwaysOnTop = alwaysOnTop;
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        EnsureTopmostNoActivate();
+        AppLogger.Info($"[topmost] toggled Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP off: a peek may sit behind Explorer, so lift it once without taking focus.</summary>
+    private void RaiseIfNotTopmost()
+    {
+        if (!PeekTopmostPolicy.RaiseOnPeek(_alwaysOnTop, _pdfSpaceMode))
+            return;
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero && !Win32Api.RaiseNoActivate(hwnd))
+                AppLogger.Warn("[topmost] raise without activate was refused by Windows; peek may be behind other windows");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"[topmost] raise failed: {ex.Message}");
+        }
     }
 
     private IntPtr TopmostGuardHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -297,11 +341,15 @@ public partial class PreviewWindow : Window
     public bool HasPreviewContent => _content is not null;
     public DateTime PeekShownUtc => _peekShownUtc;
 
-    public void MarkPeekShown() => _peekShownUtc = DateTime.UtcNow;
+    public void MarkPeekShown()
+    {
+        _peekShownUtc = DateTime.UtcNow;
+        RaiseIfNotTopmost();
+    }
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (!PeekTopmostPolicy.GuardActive(_alwaysOnTop, _pdfSpaceMode))
             return;
         try
         {
@@ -321,6 +369,43 @@ public partial class PreviewWindow : Window
         ImageScroll.ScrollToHorizontalOffset(ImageScroll.HorizontalOffset - delta);
         handled = true;
         return IntPtr.Zero;
+    }
+
+    /// <summary>DropConvert folders carry a figures file. Show version and the live library.</summary>
+    private void NoteDropConvert(string filePath)
+    {
+        try
+        {
+            var dir = IoDirectory.Exists(filePath) ? filePath : (IoPath.GetDirectoryName(filePath) ?? "");
+            var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
+            if (string.IsNullOrEmpty(name) || !IoFile.Exists(IoPath.Combine(dir, name + ".figures.json")))
+                return;
+            ConvertStatusText.Text = "DropConvert output. Library http://127.0.0.1:8790/";
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                    var body = await http.GetStringAsync("http://127.0.0.1:8790/api/health");
+                    var ver = "running";
+                    var m = System.Text.RegularExpressions.Regex.Match(body, "\"version\"\\s*:\\s*\"([^\"]+)\"");
+                    if (m.Success)
+                        ver = "v" + m.Groups[1].Value;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        ConvertStatusText.Text = "DropConvert " + ver + ". Library http://127.0.0.1:8790/";
+                    });
+                }
+                catch
+                {
+                    /* the line above already names the library */
+                }
+            });
+        }
+        catch
+        {
+            /* peek still shows the file */
+        }
     }
 
     public async Task LoadFileAsync(string filePath)
@@ -400,6 +485,7 @@ public partial class PreviewWindow : Window
 
             var aiLabel = _ai.IsConfigured ? _ai.ActiveProvider : "no AI key";
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
+            NoteDropConvert(filePath);
             PaintCloudPathChip();
             if (_summaryBarEnabled && SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary))
             {
@@ -953,7 +1039,7 @@ public partial class PreviewWindow : Window
         }
         else
         {
-            Topmost = true;
+            Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, workbench: false);
             if (GlassShell is not null)
             {
                 if (_workbenchGlassRest is not null)
@@ -1356,11 +1442,31 @@ public partial class PreviewWindow : Window
     private async Task NavigateHtmlContentAsync(PreviewContent content)
     {
         await EnsureWebViewAsync();
+        var html = content.RenderedHtml;
+        if (content.Kind == PreviewKind.Markdown && PreviewWebView.CoreWebView2 is { } core
+            && !string.IsNullOrEmpty(content.FilePath))
+        {
+            var dir = IoPath.GetDirectoryName(content.FilePath) ?? "";
+            if (IoDirectory.Exists(dir) && !string.IsNullOrEmpty(html))
+            {
+                try { core.ClearVirtualHostNameToFolderMapping("dropconvert.local"); }
+                catch { /* not mapped yet */ }
+                try
+                {
+                    core.SetVirtualHostNameToFolderMapping(
+                        "dropconvert.local", dir, CoreWebView2HostResourceAccessKind.Allow);
+                }
+                catch { /* keep the file:// links */ }
+                var folder = dir.EndsWith("\\") || dir.EndsWith("/") ? dir : dir + "\\";
+                var prefix = new Uri(folder).AbsoluteUri;
+                html = html.Replace(prefix, "https://dropconvert.local/");
+            }
+        }
 
         string? path = content.HtmlFilePath;
         if (string.IsNullOrWhiteSpace(path) || !IoFile.Exists(path))
         {
-            if (string.IsNullOrWhiteSpace(content.RenderedHtml))
+            if (string.IsNullOrWhiteSpace(html))
                 return;
 
             try
@@ -1370,14 +1476,14 @@ public partial class PreviewWindow : Window
                     content.FilePath,
                     info.Exists ? info.Length : content.FileSizeBytes,
                     info.Exists ? info.LastWriteTimeUtc : DateTime.UtcNow,
-                    content.RenderedHtml);
+                    html);
             }
             catch (Exception ex)
             {
                 AppLogger.Warn($"HTML disk write failed, trying NavigateToString: {ex.Message}");
                 try
                 {
-                    PreviewWebView.NavigateToString(content.RenderedHtml);
+                    PreviewWebView.NavigateToString(html);
                 }
                 catch (Exception navEx)
                 {
@@ -1395,9 +1501,9 @@ public partial class PreviewWindow : Window
         catch (Exception ex)
         {
             AppLogger.Warn($"file:// navigate failed: {ex.Message}");
-            if (!string.IsNullOrWhiteSpace(content.RenderedHtml) && content.RenderedHtml.Length < 750_000)
+            if (!string.IsNullOrWhiteSpace(html) && html.Length < 750_000)
             {
-                try { PreviewWebView.NavigateToString(content.RenderedHtml); }
+                try { PreviewWebView.NavigateToString(html); }
                 catch (Exception navEx)
                 {
                     StatusText.Text = $"Error: {navEx.Message}";
@@ -6311,10 +6417,14 @@ public partial class PreviewWindow : Window
                             }
                             catch { /* ignore */ }
                         }
+                        var assetDir = IoPath.GetDirectoryName(_currentFilePath) ?? "";
+                        if (!assetDir.EndsWith("\\") && !assetDir.EndsWith("/"))
+                            assetDir += "\\";
                         var payload = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             type = isCsv ? "setCsv" : "setMarkdown",
-                            text = _content.RawText ?? ""
+                            text = _content.RawText ?? "",
+                            @base = string.IsNullOrEmpty(assetDir) ? "" : new Uri(assetDir).AbsoluteUri
                         });
                         core.PostWebMessageAsJson(payload);
                     }
@@ -9428,7 +9538,9 @@ public partial class PreviewWindow : Window
 
     private void ScheduleTextAutosave(string text)
     {
-        if (string.IsNullOrWhiteSpace(_currentFilePath) || !IoFile.Exists(_currentFilePath))
+        // A peeked DropConvert folder shows (and saves) its <folder>.md.
+        var target = Apps.Md.DropConvertOutput.FindMarkdown(_currentFilePath, IoFile.Exists, IoDirectory.Exists) ?? _currentFilePath;
+        if (string.IsNullOrWhiteSpace(target) || !IoFile.Exists(target))
             return;
         _textAutosaveCts?.Cancel();
         _textAutosaveCts = new CancellationTokenSource();
@@ -9438,7 +9550,7 @@ public partial class PreviewWindow : Window
             try
             {
                 await Task.Delay(350, ct);
-                await IoFile.WriteAllTextAsync(_currentFilePath!, text, ct);
+                await IoFile.WriteAllTextAsync(target, text, ct);
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (!ct.IsCancellationRequested)

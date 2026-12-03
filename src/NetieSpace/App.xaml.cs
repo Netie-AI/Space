@@ -702,11 +702,11 @@ public partial class App : Application
                 i + 1 < args.Length)
             {
                 var p = args[i + 1].Trim('"');
-                if (IoFile.Exists(p))
+                if (IoFile.Exists(p) || IoDirectory.Exists(p))
                     return p;
             }
 
-            if (i == 0 && !args[i].StartsWith('-') && IoFile.Exists(args[i]))
+            if (i == 0 && !args[i].StartsWith('-') && (IoFile.Exists(args[i]) || IoDirectory.Exists(args[i])))
                 return args[i];
         }
 
@@ -994,7 +994,9 @@ public partial class App : Application
         };
         menu.Items.Add(provider);
 
-        var about = new MenuItem { Header = "About" };
+        menu.Items.Add(BuildAlwaysOnTopItem()); // SP-TOP: the one tray item for Preview:AlwaysOnTop
+
+        var about =new MenuItem { Header = "About" };
         about.Click += (_, _) => ShowAbout();
         menu.Items.Add(about);
 
@@ -1102,6 +1104,44 @@ public partial class App : Application
         {
             AppLogger.Warn($"OpenVault startup sync: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// SP-TOP tray toggle "Keep preview on top" (Preview:AlwaysOnTop, default on).
+    /// Saves to the user's prefs.env and applies at once to an open peek; the workbench is untouched.
+    /// </summary>
+    private MenuItem BuildAlwaysOnTopItem()
+    {
+        bool current;
+        try { current = UserPrefs.PreviewAlwaysOnTop; }
+        catch (Exception ex)
+        {
+            current = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, showing default: {ex.Message}");
+        }
+
+        var item = new MenuItem { Header = "Keep preview on top", IsCheckable = true, IsChecked = current };
+        item.Click += (_, _) =>
+        {
+            var want = item.IsChecked;
+            try
+            {
+                UserPrefs.PreviewAlwaysOnTop = want;
+            }
+            catch (Exception ex)
+            {
+                item.IsChecked = !want;
+                AppLogger.Warn($"Preview:AlwaysOnTop save failed: {ex.Message}");
+                ShowBalloon("Keep preview on top", "Could not save the setting: " + ex.Message);
+                return;
+            }
+
+            PreviewWindow? win;
+            lock (_previewLock)
+                win = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
+            win?.ApplyAlwaysOnTop(want);
+        };
+        return item;
     }
 
     private void ShowBalloon(string title, string text)
@@ -1225,7 +1265,7 @@ public partial class App : Application
                                 var edit = pending.StartsWith("edit|", StringComparison.OrdinalIgnoreCase);
                                 if (edit)
                                     pending = pending[5..];
-                                if (!string.IsNullOrWhiteSpace(pending) && IoFile.Exists(pending))
+                                if (!string.IsNullOrWhiteSpace(pending) && (IoFile.Exists(pending) || IoDirectory.Exists(pending)))
                                 {
                                     AppLogger.Info($"Pending preview from second instance: {pending}");
                                     await OpenPreviewAsync(pending, enterPdfWorkbench: edit);

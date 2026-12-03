@@ -84,6 +84,21 @@ internal static class Win32Api
         catch { /* ignore */ }
     }
 
+    public static readonly IntPtr HwndNotopmost = new(-2);
+
+    /// <summary>
+    /// SP-TOP: lift a non-topmost window to the top of the normal band without activating it
+    /// (topmost then not-topmost; the window keeps its new place). Returns false when Win32 refused.
+    /// </summary>
+    public static bool RaiseNoActivate(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return false;
+        const uint flags = SwpNomove | SwpNosize | SwpNoactivate;
+        return SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, flags)
+            && SetWindowPos(hwnd, HwndNotopmost, 0, 0, 0, 0, flags);
+    }
+
     /// <summary>True when the foreground window belongs to this process (preview / owned dialogs).</summary>
     public static bool IsOurProcessForeground()
     {
