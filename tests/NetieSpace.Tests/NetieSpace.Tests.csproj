@@ -77,7 +77,6 @@
     <Compile Include="..\..\src\NetieSpace\Services\PdfPageMaterializer.cs" Link="Linked\PdfPageMaterializer.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\LocalSummaryErrors.cs" Link="Linked\LocalSummaryErrors.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\LocalEmbeddingBrain.cs" Link="Linked\LocalEmbeddingBrain.cs" />
-    <Compile Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\LocalRedisStore.cs" Link="Linked\LocalRedisStore.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ManagedSparseEmbed.cs" Link="Linked\ManagedSparseEmbed.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\DocumentContextPacker.cs" Link="Linked\DocumentContextPacker.cs" />

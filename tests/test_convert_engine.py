@@ -8532,6 +8532,22 @@ def test_pdf_ocr_no_ocrmypdf_trap() -> None:
     assert "pikepdf+tesseract" in src
 
 
+
+def test_invisible_ocr_ops_keeps_winansi_text() -> None:
+    """OCR words outside ASCII but inside WinAnsi (cp1252) must not crash the text layer."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("convert_engine_ocr_ops", ENGINE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    ops = mod._invisible_ocr_ops(
+        [("caf\u00e9", 10, 10, 40, 12), ("\u00bbQuote\u00ab", 60, 10, 50, 12), ("\u4e2d", 120, 10, 12, 12)],
+        200.0, 100.0, 612.0, 792.0,
+    )
+    assert "(caf\u00e9) Tj".encode("cp1252") in ops, ops
+    assert "(\u00bbQuote\u00ab) Tj".encode("cp1252") in ops, ops
+    assert ops.count(b" Tj") == 2, ops  # the CJK word is not in WinAnsi: dropped, not mis-encoded
+    print("OK invisible OCR ops keep WinAnsi text")
+
 def test_pdf_ocr_force_live() -> None:
     """Live --force on a text PDF. Skip if tesseract/pikepdf are not installed."""
     import shutil
@@ -8718,5 +8734,6 @@ if __name__ == "__main__":
     test_export_as_preview_video_gif()
     test_export_as_preview_audio()
     test_pdf_ocr_no_ocrmypdf_trap()
+    test_invisible_ocr_ops_keeps_winansi_text()
     test_pdf_ocr_force_live()
     print("PASS test_convert_engine")

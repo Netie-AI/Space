@@ -3155,7 +3155,9 @@ def _invisible_ocr_ops(
         lines.append(f"({esc}) Tj")
         lines.append("ET")
     lines.append("Q")
-    return "\n".join(lines).encode("ascii")
+    # The font is Helvetica with /WinAnsiEncoding (cp1252), and _pdf_escape_literal keeps exactly the
+    # cp1252 characters; ascii here crashed the whole OCR on any word such as "caf\u00e9" or "\u00bb".
+    return "\n".join(lines).encode("cp1252")
 
 
 def _tesseract_word_boxes(png: Path, lang: str) -> list[tuple[str, float, float, float, float]]:
