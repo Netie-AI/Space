@@ -27,7 +27,7 @@ public static class MdShell
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
     public static string Page(string title, string bodyHtml, string nonce) =>
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">" +
+        $"<!doctype html>\n<html lang=\"en\" class=\"{NetieSpace.Helpers.NetieTheme.HtmlClass}\"><head><meta charset=\"utf-8\">" +
         $"<meta http-equiv=\"Content-Security-Policy\" content=\"{Csp(nonce)}\">" +
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         $"<title>{WebUtility.HtmlEncode(title)}</title>" +
@@ -46,31 +46,17 @@ public static class MdShell
         "t=document.getElementById(id);if(t)t.scrollIntoView();return}" +
         "if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage('link:'+h)});";
 
-    public const string Css =
+    /// <summary>The shared Netie look (Helpers/NetieTheme.cs): light or dark by the html class.</summary>
+    public static readonly string Css =
+        NetieSpace.Helpers.NetieTheme.Css +
+        NetieSpace.Helpers.NetieTheme.ScrollbarCss +
         "html{-webkit-text-size-adjust:100%}" +
-        "body{margin:0;background:#fff;color:#2c2c2c;font:15px/1.65 Bahnschrift,'Segoe UI Variable Text','Segoe UI',Helvetica,Arial,sans-serif}" +
-        ".md{max-width:860px;margin:0 auto;padding:32px 40px 72px;overflow-wrap:anywhere}" +
-        ".md h1,.md h2,.md h3,.md h4,.md h5,.md h6{font-family:Bahnschrift,'Segoe UI Variable Display','Segoe UI',Helvetica,Arial,sans-serif;line-height:1.25;margin:1.6em 0 .6em;scroll-margin-top:16px}" +
-        ".md h1{font-size:2em;border-bottom:1px solid #d6d6d6;padding-bottom:.3em;margin-top:.2em}" +
-        ".md h2{font-size:1.5em;border-bottom:1px solid #e6e6e6;padding-bottom:.25em}" +
-        ".md h3{font-size:1.25em}.md h4{font-size:1.05em}.md h5,.md h6{font-size:.95em;color:#6e6e6e}" +
-        ".md p,.md ul,.md ol,.md blockquote,.md pre,.md table,.md dl{margin:0 0 1em}" +
-        ".md a{color:#1d7f74;text-decoration:underline;text-underline-offset:2px}" +
-        ".md a.md-blocked-link{color:#6e6e6e;text-decoration:none;cursor:default}" +
-        ".md img{max-width:100%;height:auto;border-radius:4px}" +
-        ".md ul,.md ol{padding-left:1.8em}.md li+li{margin-top:.25em}" +
-        ".md ul.contains-task-list{list-style:none;padding-left:.4em}" +
-        ".md li.task-list-item input{margin:0 .5em 0 0;vertical-align:-1px}" +
-        ".md blockquote{margin-left:0;padding:.2em 1em;border-left:3px solid #5ec4b8;background:#f4f5f7;color:#454545}" +
-        ".md blockquote>:last-child{margin-bottom:0}" +
-        ".md code{font:.9em Consolas,'Cascadia Mono','Courier New',monospace;background:#f4f5f7;border:1px solid #e6e6e6;border-radius:4px;padding:.1em .35em}" +
-        ".md pre{background:#f4f5f7;border:1px solid #d6d6d6;border-radius:4px;padding:12px 14px;overflow:auto}" +
-        ".md pre code{background:none;border:0;padding:0;font-size:.88em;white-space:pre}" +
-        ".md table{border-collapse:collapse;display:block;max-width:100%;overflow:auto}" +
-        ".md th,.md td{border:1px solid #bdbdbd;padding:6px 12px;text-align:left}" +
-        ".md th{background:#f4f5f7;font-weight:600}" +
-        ".md hr{border:0;border-top:1px solid #d6d6d6;margin:1.8em 0}" +
-        ".md-pic{display:inline-block;border:1px dashed #bdbdbd;border-radius:4px;padding:2px 8px;color:#6e6e6e;font-size:.9em}" +
-        ".md-tag{font-size:.78em;text-transform:uppercase;letter-spacing:.04em;color:#6e6e6e}" +
-        ".md-notice{color:#6e6e6e;font-size:1.05em;padding:24px 0}";
+        "body{margin:0;background:var(--n-paper);color:var(--n-ink);font:15px/1.65 var(--n-font)}" +
+        "::selection{background:var(--n-selection)}" +
+        ".md{max-width:860px;margin:0 auto;padding:32px 40px 72px}" +
+        NetieSpace.Helpers.NetieTheme.ProseCss(".md") +
+        ".md a.md-blocked-link{color:var(--n-muted);text-decoration:none;cursor:default}" +
+        ".md-pic{display:inline-block;border:1px dashed var(--n-line);border-radius:4px;padding:2px 8px;color:var(--n-muted);font-size:.9em}" +
+        ".md-tag{font-size:.78em;text-transform:uppercase;letter-spacing:.04em;color:var(--n-muted)}" +
+        ".md-notice{color:var(--n-muted);font-size:1.05em;padding:24px 0}";
 }

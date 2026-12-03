@@ -62,6 +62,43 @@ public class AuditDefaultsTests
                 IoFile.WriteAllText(p, "Hello from Netie.\n");
                 return p;
             }
+            case Kind.Other when ext.Equals(".docx", StringComparison.OrdinalIgnoreCase):
+            {
+                var p = IoPath.Combine(dir, name);
+                using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Create(p, DocumentFormat.OpenXml.WordprocessingDocumentType.Document);
+                doc.AddMainDocumentPart().Document = new DocumentFormat.OpenXml.Wordprocessing.Document(
+                    new DocumentFormat.OpenXml.Wordprocessing.Body(new DocumentFormat.OpenXml.Wordprocessing.Paragraph(
+                        new DocumentFormat.OpenXml.Wordprocessing.Run(new DocumentFormat.OpenXml.Wordprocessing.Text("Hello from Netie.")))));
+                return p;
+            }
+            case Kind.Other when ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase):
+            {
+                var p = IoPath.Combine(dir, name);
+                using var doc = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Create(p, DocumentFormat.OpenXml.SpreadsheetDocumentType.Workbook);
+                var wb = doc.AddWorkbookPart();
+                wb.Workbook = new DocumentFormat.OpenXml.Spreadsheet.Workbook();
+                var ws = wb.AddNewPart<DocumentFormat.OpenXml.Packaging.WorksheetPart>();
+                ws.Worksheet = new DocumentFormat.OpenXml.Spreadsheet.Worksheet(new DocumentFormat.OpenXml.Spreadsheet.SheetData(
+                    new DocumentFormat.OpenXml.Spreadsheet.Row(new DocumentFormat.OpenXml.Spreadsheet.Cell
+                    {
+                        CellReference = "A1",
+                        DataType = DocumentFormat.OpenXml.Spreadsheet.CellValues.InlineString,
+                        InlineString = new DocumentFormat.OpenXml.Spreadsheet.InlineString(new DocumentFormat.OpenXml.Spreadsheet.Text("Hello from Netie.")),
+                    })));
+                wb.Workbook.AppendChild(new DocumentFormat.OpenXml.Spreadsheet.Sheets(
+                    new DocumentFormat.OpenXml.Spreadsheet.Sheet { Id = wb.GetIdOfPart(ws), SheetId = 1, Name = "S" }));
+                return p;
+            }
+            case Kind.Other when ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase):
+            {
+                var p = IoPath.Combine(dir, name);
+                var png = ImageToolTestSupport.NoisyImage(dir, "slide" + slot + ".png", "png", 160, 120);
+                using var deck = new NetieSpace.Apps.Pdf.WinRt.PptxDeck(p, 9144000, 6858000);
+                using (var s = IoFile.OpenRead(png))
+                    deck.AddPicture(s, true, 160, 120, "slide");
+                IoFile.Delete(png);
+                return p;
+            }
             default: throw new InvalidOperationException("no fixture for " + ext);
         }
     }
@@ -81,6 +118,10 @@ public class AuditDefaultsTests
             // Given a subtitle file this tool writes a temp file that VideoTool2OverlayTests asserts is absent, and
             // the suite runs classes in parallel, so it gets the video alone (and refuses, which is also a default).
             else if (e.Id == "vid-subtitles") ext = ".mp4";
+            // The Office tools list the old binary formats first; the test builds the Open XML ones.
+            else if (e.Id == "pdf-from-word") ext = ".docx";
+            else if (e.Id == "pdf-from-excel") ext = ".xlsx";
+            else if (e.Id == "pdf-from-powerpoint") ext = ".pptx";
             else
             {
                 ext = types[0];

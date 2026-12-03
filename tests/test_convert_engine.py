@@ -335,6 +335,173 @@ def test_pdf_without_text_layer_is_detected() -> None:
         assert "data:image/png;base64," in out.read_text(encoding="utf-8")
 
 
+def test_scan_pdf_skips_text_backends() -> None:
+    """A scan has no text layer: file_to_markdown says so at once and never reaches markitdown, whose import
+    (magika -> onnxruntime) took most of a minute only to find nothing; callers then fall back to page pictures."""
+    from PIL import Image
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        png = d / "scan.png"
+        Image.new("RGB", (120, 90), (30, 90, 200)).save(png)
+        pdf = d / "scan.pdf"
+        assert run_engine(["export-as", str(png), str(pdf)]).get("success")
+        eng = load_engine()
+
+        def must_not_run(_src):
+            raise AssertionError("a text backend ran on a PDF with no text layer")
+
+        eng.via_markitdown = eng.via_pdfplumber = must_not_run
+        try:
+            eng.file_to_markdown(pdf)
+            raise AssertionError("expected RuntimeError for a scan")
+        except RuntimeError as e:
+            assert "no text layer" in str(e), e
+
+
+def _no_markitdown(eng) -> None:
+    """The shipped runtime has no markitdown (DR-0003): any call fails the test."""
+
+    def must_not_run(_src):
+        raise AssertionError("markitdown ran; the shipped runtime does not have it")
+
+    eng.via_markitdown = must_not_run
+
+
+def _deck(path: Path, slides: dict[str, str], show_order: list[str]) -> None:
+    """Minimal PPTX: slide parts by file name, shown in show_order through presentation.xml."""
+    import zipfile
+
+    p = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    ids = "".join(f'<p:sldId id="{256 + i}" r:id="rId{i + 1}"/>' for i in range(len(show_order)))
+    rels = "".join(f'<Relationship Id="rId{i + 1}" Type="{r}/slide" Target="slides/{name}"/>'
+                   for i, name in enumerate(show_order))
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("ppt/presentation.xml",
+                    f'<?xml version="1.0"?><p:presentation xmlns:p="{p}" xmlns:r="{r}"><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>')
+        zf.writestr("ppt/_rels/presentation.xml.rels",
+                    f'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>')
+        for name, body in slides.items():
+            zf.writestr(f"ppt/slides/{name}",
+                        f'<?xml version="1.0"?><p:sld xmlns:p="{p}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                        f"<p:cSld><p:spTree>{body}</p:spTree></p:cSld></p:sld>")
+
+
+def _shape(paras: list[str], placeholder: str | None = None) -> str:
+    ph = f'<p:nvSpPr><p:nvPr><p:ph type="{placeholder}"/></p:nvPr></p:nvSpPr>' if placeholder else "<p:nvSpPr><p:nvPr/></p:nvSpPr>"
+    body = "".join(f"<a:p><a:r><a:t>{t}</a:t></a:r></a:p>" for t in paras)
+    return f"<p:sp>{ph}<p:txBody>{body}</p:txBody></p:sp>"
+
+
+def test_pptx_to_markdown_in_show_order_without_pptx2md_or_markitdown() -> None:
+    """Lean package (DR-0003): PPTX -> Markdown from the slide XML. Show order comes from presentation.xml, not the
+    file numbers (a sorted name list put slide10 before slide2); titles become headings, tables pipe tables."""
+    eng = load_engine()
+    _no_markitdown(eng)
+
+    def no_pptx2md(_src):
+        raise AssertionError("pptx2md ran before the slide XML; its import alone took 94 s on a busy PC")
+
+    eng.via_pptx2md = no_pptx2md
+    table = ('<p:graphicFrame><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData><a:tbl>'
+             '<a:tr><a:tc><a:txBody><a:p><a:r><a:t>Quarter</a:t></a:r></a:p></a:txBody></a:tc>'
+             '<a:tc><a:txBody><a:p><a:r><a:t>Revenue</a:t></a:r></a:p></a:txBody></a:tc></a:tr>'
+             '<a:tr><a:tc><a:txBody><a:p><a:r><a:t>Q1</a:t></a:r></a:p></a:txBody></a:tc>'
+             '<a:tc><a:txBody><a:p><a:r><a:t>120</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>')
+    with tempfile.TemporaryDirectory() as tmp:
+        deck = Path(tmp) / "plan.pptx"
+        _deck(deck, {
+            "slide1.xml": _shape(["Wrap up"], "title") + _shape(["Thanks"]),
+            "slide2.xml": _shape(["Kick off"], "ctrTitle") + _shape(["Goals", "Team"]),
+            "slide10.xml": _shape(["Numbers"], "title") + table,
+        }, show_order=["slide2.xml", "slide10.xml", "slide1.xml"])
+        assert eng.pptx_slide_texts(deck)[0].startswith("Kick off")
+        text, tool = eng.file_to_markdown(deck)
+        assert tool == "pptx-zip", tool
+        for needle in ("## Slide 1: Kick off", "- Goals\n- Team", "## Slide 2: Numbers",
+                       "| Quarter | Revenue |\n| --- | --- |\n| Q1 | 120 |", "## Slide 3: Wrap up", "- Thanks"):
+            assert needle in text, (needle, text)
+        assert text.index("Kick off") < text.index("Numbers") < text.index("Wrap up"), text
+
+        # Without presentation.xml the file numbers give the order, numerically.
+        bare = Path(tmp) / "bare.pptx"
+        _deck(bare, {"slide1.xml": _shape(["one"]), "slide2.xml": _shape(["two"]), "slide10.xml": _shape(["ten"])},
+              show_order=[])
+        texts = eng.pptx_slide_texts(bare)
+        assert texts == ["one", "two", "ten"], texts
+
+
+def test_pdf_ruled_table_becomes_pipe_table_without_markitdown() -> None:
+    """pdfplumber alone: a ruled table comes out as a Markdown table, in reading order with the text around it."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        pdf = d / "report.pdf"
+        style = getSampleStyleSheet()["Normal"]
+        table = Table([["Quarter", "Revenue"], ["Q1", "120"], ["Q2", "145"]])
+        table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.8, colors.black)]))
+        SimpleDocTemplate(str(pdf), pagesize=A4).build(
+            [Paragraph("Opening paragraph about sales.", style), Spacer(1, 12), table, Spacer(1, 12),
+             Paragraph("Closing paragraph after the table.", style)])
+        eng = load_engine()
+        _no_markitdown(eng)
+        text, tool = eng.file_to_markdown(pdf)
+        assert tool == "pdfplumber", tool
+        assert "| Quarter | Revenue |" in text, text
+        assert "| --- | --- |" in text, text
+        assert "| Q1 | 120 |" in text and "| Q2 | 145 |" in text, text
+        assert text.index("Opening paragraph") < text.index("| Quarter") < text.index("Closing paragraph"), text
+        assert "Quarter Revenue" not in text, text  # table words are not repeated as loose text
+
+
+def test_pdf_prose_without_tables_reads_through_pdfminer() -> None:
+    """No table anywhere: the whole document goes through pdfminer, page 1 before page 2."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        pdf = d / "two.pdf"
+        _make_pdf(pdf, [(300, 200, ["Alpha quarterly revenue", "Bravo margin"]), (300, 200, ["Charlie forecast"])])
+        eng = load_engine()
+        _no_markitdown(eng)
+        text, tool = eng.file_to_markdown(pdf)
+        assert tool == "pdfplumber", tool
+        assert text.index("Alpha") < text.index("Bravo") < text.index("Charlie"), text
+
+
+def test_html_to_markdown_without_markitdown() -> None:
+    """markdownify alone: headings, lists, links and tables; script and style text never leak into the page."""
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        page = d / "page.html"
+        page.write_text(
+            "<html><head><style>h1{color:red}</style><script>var secret = 1;</script></head><body>"
+            "<h1>Plan</h1><p>See <a href='https://example.com/x'>the site</a>.</p>"
+            "<ul><li>one</li><li>two</li></ul>"
+            "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>"
+            "</body></html>", encoding="utf-8")
+        eng = load_engine()
+        _no_markitdown(eng)
+        text, tool = eng.file_to_markdown(page)
+        assert tool == "markdownify", tool
+        assert "# Plan" in text, text
+        assert "[the site](https://example.com/x)" in text, text
+        assert "- one" in text and "- two" in text, text
+        assert "| A | B |" in text and "| 1 | 2 |" in text, text
+        assert "secret" not in text and "color:red" not in text, text
+
+
+def test_try_import_returns_the_submodule() -> None:
+    """A dotted name gives the module itself; __import__ gave the top package, which broke pdfminer.high_level."""
+    eng = load_engine()
+    mod = eng.try_import("xml.etree.ElementTree")
+    assert mod is not None and hasattr(mod, "fromstring"), mod
+    assert eng.try_import("no_such_module_netie") is None
+
+
 def test_pdf_to_images_sizes_rotation_not_blank() -> None:
     """One PNG per page at 2x: mixed page sizes kept, /Rotate honoured, ink present."""
     from PIL import Image
@@ -8300,6 +8467,77 @@ def test_ole_doc_xls_pdf_not_blank() -> None:
             assert not dest.is_file() or dest.stat().st_size < 100
 
 
+def test_docx_md_keeps_structure_and_pictures() -> None:
+    """DOCX -> MD kept paragraph text only: headings, tables and pictures were lost. Now the picture is
+    written to "<name>.assets/" next to the .md and linked relatively (spaces percent-encoded)."""
+    if importlib.util.find_spec("mammoth") is None or importlib.util.find_spec("markdownify") is None:
+        print("SKIP test_docx_md_keeps_structure_and_pictures (mammoth / markdownify missing)")
+        return
+    import struct
+    import zipfile
+    import zlib
+
+    def png() -> bytes:
+        raw = zlib.compress(b"".join(b"\x00" + b"\x28\xa0\x96" * 8 for _ in range(4)))
+
+        def chunk(kind: bytes, data: bytes) -> bytes:
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 4, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+    ns = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+          'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+          'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+          'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+          'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"')
+    pic = ('<w:p><w:r><w:drawing><wp:inline><wp:extent cx="76200" cy="38100"/><wp:docPr id="1" name="p" descr="Sales chart"/>'
+           '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>'
+           '<pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr>'
+           '<pic:blipFill><a:blip r:embed="rImg"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic>'
+           '</wp:inline></w:drawing></w:r></w:p>')
+
+    def cell(t: str) -> str:
+        return f"<w:tc><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>"
+
+    body = ('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Quarterly memo</w:t></w:r></w:p>'
+            f"<w:tbl><w:tr>{cell('Quarter')}{cell('Revenue')}</w:tr><w:tr>{cell('Q1')}{cell('120')}</w:tr></w:tbl>"
+            + pic)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        src = d / "memo with pics.docx"
+        with zipfile.ZipFile(src, "w") as zf:
+            zf.writestr("[Content_Types].xml",
+                        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+                        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                        "</Types>")
+            zf.writestr("_rels/.rels",
+                        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                        "</Relationships>")
+            zf.writestr("word/_rels/document.xml.rels",
+                        '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+                        '<Relationship Id="rSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+                        "</Relationships>")
+            zf.writestr("word/styles.xml",
+                        '<?xml version="1.0"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>')
+            zf.writestr("word/document.xml", f'<?xml version="1.0"?><w:document {ns}><w:body>{body}</w:body></w:document>')
+            zf.writestr("word/media/image1.png", png())
+        md = d / "memo with pics.md"
+        res = run_engine(["to-md", str(src), str(md)])
+        assert res.get("success"), res
+        assert res.get("tool") == "mammoth-md", res
+        text = md.read_text(encoding="utf-8")
+        assert "# Quarterly memo" in text, text
+        assert "| Quarter | Revenue |" in text, text
+        assert "![Sales chart](memo%20with%20pics.assets/image1.png)" in text, text
+        assert (d / "memo with pics.assets" / "image1.png").read_bytes().startswith(b"\x89PNG"), "picture not written"
+
+
 def test_ole_ppt_md_not_blank() -> None:
     """Share Markdown on OLE .ppt/.pps wrote a 1-byte file (empty pptx-md-images)."""
     src = ENGINE.read_text(encoding="utf-8")
@@ -8578,6 +8816,12 @@ if __name__ == "__main__":
     test_watermark_protect_smoke()
     test_pdf_text_extracted_in_order()
     test_pdf_without_text_layer_is_detected()
+    test_scan_pdf_skips_text_backends()
+    test_pdf_ruled_table_becomes_pipe_table_without_markitdown()
+    test_pdf_prose_without_tables_reads_through_pdfminer()
+    test_html_to_markdown_without_markitdown()
+    test_pptx_to_markdown_in_show_order_without_pptx2md_or_markitdown()
+    test_try_import_returns_the_submodule()
     test_pdf_to_images_sizes_rotation_not_blank()
     test_pdf_protect_needs_password_and_unlock_restores()
     test_pdf_watermark_visible_keeps_text_and_sizes()
@@ -8710,6 +8954,7 @@ if __name__ == "__main__":
     test_preview_html_text_is_readable_on_its_own_page()
     test_photo_ods_xlsx_export()
     test_ole_doc_xls_pdf_not_blank()
+    test_docx_md_keeps_structure_and_pictures()
     test_ole_ppt_md_not_blank()
     test_silent_video_export_mp3()
     test_ico_preview_uses_html()

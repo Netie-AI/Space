@@ -103,4 +103,28 @@ public static class MdPictures
     }
 
     public static string Encode(string value) => WebUtility.HtmlEncode(value);
+
+    private static readonly Regex ImgSrc = new(
+        @"(<img\b[^>]*?\bsrc="")([^""]*)("")",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// For a page opened from somewhere other than the document's folder (the peek renders into the preview
+    /// cache): every picture this rule shows as Local is pointed at the file itself as a file:// URL, so
+    /// <c>memo.assets/image1.png</c> shows instead of resolving against the cache folder. Anything the rule
+    /// does not show as Local is left exactly as written.
+    /// </summary>
+    public static string PointAtFiles(string html, string documentFolder)
+    {
+        if (documentFolder.Length == 0 || html.IndexOf("<img", StringComparison.OrdinalIgnoreCase) < 0)
+            return html;
+        return ImgSrc.Replace(html, m =>
+        {
+            var picture = Resolve(WebUtility.HtmlDecode(m.Groups[2].Value), documentFolder,
+                full => File.Exists(full) && HasNoLinkBelow(documentFolder, full));
+            if (picture.Kind != MdPictureKind.Local)
+                return m.Value;
+            return m.Groups[1].Value + Encode(new Uri(picture.FullPath).AbsoluteUri) + m.Groups[3].Value;
+        });
+    }
 }

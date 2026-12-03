@@ -1,31 +1,31 @@
 <!DOCTYPE html>
-<html lang="en" data-kind="__NETIE_KIND__">
+<html lang="en" class="__NETIE_THEME__" data-kind="__NETIE_KIND__">
 <head>
   <meta charset="utf-8"/>
   <title>__NETIE_TITLE__</title>
   __NETIE_HL_CSS__
   <style>
+    /* Colours come from the shared Netie theme (the --n-* variables in the style tag above). */
     :root {
-      color-scheme: dark;
-      --bg: #10141c;
-      --fg: #f2f4f8;
-      --muted: #99a3b8;
-      --accent: #8b9dff;
-      --accent2: #5eebd8;
-      --border: rgba(255,255,255,0.12);
-      --glass: rgba(22,28,38,0.92);
-      --str: #5eebd8;
-      --num: #8b9dff;
-      --bool: #f0c674;
-      --nil: #99a3b8;
-      --key: #e8ecff;
+      --bg: var(--n-paper);
+      --fg: var(--n-ink);
+      --muted: var(--n-muted);
+      --accent: var(--n-primary);
+      --accent2: var(--n-accent);
+      --border: var(--n-line);
+      --glass: var(--n-sidebar);
+      --str: var(--n-syn-string);
+      --num: var(--n-syn-number);
+      --bool: var(--n-syn-attr);
+      --nil: var(--n-muted);
+      --key: var(--n-syn-title);
     }
     * { box-sizing: border-box; }
     __NETIE_SCROLL__
     html, body {
       margin: 0; height: 100%;
       background: var(--bg); color: var(--fg);
-      font: 13px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif;
+      font: 13px/1.5 var(--n-font);
     }
     #bar {
       position: sticky; top: 0; z-index: 3;
@@ -33,28 +33,29 @@
       padding: 8px 12px;
       background: var(--glass);
       border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(10px);
+
     }
     #bar button, #bar input {
-      background: rgba(42,49,64,0.85); color: var(--fg);
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 8px; padding: 5px 10px; font: inherit;
+      background: var(--n-paper); color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: var(--n-radius); padding: 5px 10px; font: inherit;
     }
     #bar button { cursor: pointer; font-weight: 600; }
-    #bar button.on { outline: 1px solid var(--accent2); }
+    #bar button:hover { background: var(--n-hover); }
+    #bar button.on { background: var(--n-tint); border-color: var(--accent2); }
     #q { min-width: 160px; flex: 1; max-width: 280px; font-weight: 500; }
     #name { color: var(--muted); font-size: 12px; margin-left: auto; }
     .result {
       margin: 8px 12px 0; padding: 8px 12px; border-radius: 8px;
-      background: rgba(139,157,255,0.12); color: #c5ceff;
-      font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
+      background: var(--n-tint); color: var(--fg);
+      font: 12px/1.4 var(--n-font);
     }
-    .result.err { background: rgba(240,120,120,0.14); color: #ffc4c4; }
-    #tree { padding: 10px 12px 40px; font: 13px/1.45 "Cascadia Code", Consolas, monospace; }
+    .result.err { background: var(--n-hover); color: var(--n-danger); }
+    #tree { padding: 10px 12px 40px; font: 13px/1.45 var(--n-font-code); }
     .row { display: flex; align-items: flex-start; gap: 6px; padding: 1px 4px; border-radius: 6px; cursor: default; }
-    .row:hover { background: rgba(255,255,255,0.04); }
-    .row.sel { background: rgba(94,235,216,0.14); }
-    .row.hit { outline: 1px solid rgba(139,157,255,0.45); }
+    .row:hover { background: var(--n-hover); }
+    .row.sel { background: var(--n-tint); }
+    .row.hit { outline: 1px solid var(--accent2); }
     .tw { width: 16px; flex: 0 0 16px; color: var(--muted); cursor: pointer; user-select: none; text-align: center; }
     .tw.empty { cursor: default; }
     .k { color: var(--key); }
@@ -64,14 +65,14 @@
     .v.num { color: var(--num); }
     .v.bool { color: var(--bool); }
     .v.nil { color: var(--nil); }
-    .kids { margin-left: 18px; border-left: 1px solid rgba(255,255,255,0.08); padding-left: 2px; }
+    .kids { margin-left: 18px; border-left: 1px solid var(--n-line-soft); padding-left: 2px; }
     .more { color: var(--accent); cursor: pointer; padding: 2px 22px; font-size: 12px; }
-    .line-err { color: #ffc4c4; padding: 4px 22px; font-size: 12px; }
+    .line-err { color: var(--n-danger); padding: 4px 22px; font-size: 12px; }
     pre.source {
       display: none; margin: 0; padding: 18px 16px 40px;
       white-space: pre-wrap; overflow-wrap: anywhere;
       background: transparent !important;
-      font: 13px/1.55 "Cascadia Code", Consolas, monospace;
+      font: 13px/1.55 var(--n-font-code);
     }
     code.hljs { background: transparent !important; padding: 0; }
     body.raw #tree { display: none; }
@@ -80,6 +81,25 @@
     pre.source:has([contenteditable]) { display: block !important; }
     body:has(pre.source[contenteditable]) #tree,
     body:has(pre.source [contenteditable]) #tree { display: none; }
+  </style>
+  <style id="netie-slim-bar">
+    /* Slim bar, shared by the Markdown, CSV and JSON viewers (same block in each file, keep them equal).
+       26px quiet buttons, no borders until hover, one tight row: the old 31px bordered pills wrapped to two rows. */
+    #bar { padding: 4px 8px; gap: 2px; min-height: 34px; box-sizing: border-box; }
+    #bar button {
+      height: 26px; padding: 0 9px; font-size: 12.5px; font-weight: 500; line-height: 24px;
+      background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--n-ink);
+    }
+    #bar button:hover { background: var(--n-hover); }
+    #bar button:active { background: var(--n-press, var(--n-hover)); }
+    #bar button.on { background: var(--n-tint); border-color: transparent; color: var(--n-ink); }
+    #bar input {
+      height: 26px; padding: 0 8px; font-size: 12.5px; font-weight: 400; box-sizing: border-box;
+      background: var(--n-paper); border: 1px solid var(--n-line); border-radius: 6px;
+    }
+    /* The hint shrinks to an ellipsis on narrow windows instead of wrapping the bar to a second row. */
+    #bar .hint { font-size: 11.5px; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+    #bar .sep { width: 1px; height: 16px; background: var(--n-line); margin: 0 4px; flex: none; }
   </style>
 </head>
 <body>

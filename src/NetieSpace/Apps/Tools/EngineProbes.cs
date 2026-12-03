@@ -185,20 +185,20 @@ public sealed class EngineProbes : IEngineProbe
     /// <summary>Same candidates ConversionService.ResolvePython tries; no PATH fallback, a shipped runtime is the claim.</summary>
     private static string? FindPython()
     {
-        var candidates = new List<string>();
+        var roots = new List<string>();
         foreach (var root in Roots())
         {
-            candidates.Add(IoPath.Combine(root, ".venv", "Scripts", "python.exe"));
-            candidates.Add(IoPath.Combine(root, ".venv312", "Scripts", "python.exe"));
+            roots.Add(root);
             var parent = IoDirectory.GetParent(root);
             while (parent is not null)
             {
                 if (IoFile.Exists(IoPath.Combine(parent.FullName, "tools", "convert_engine.py")))
-                    candidates.Add(IoPath.Combine(parent.FullName, ".venv", "Scripts", "python.exe"));
+                    roots.Add(parent.FullName);
                 parent = parent.Parent;
             }
         }
-        return candidates.FirstOrDefault(IoFile.Exists);
+        // Usable venvs only: a venv whose base Python is missing on this PC used to pass this probe.
+        return PythonLocator.FindBundledPython(roots.ToArray()) ?? PythonLocator.FindVenvPython(roots.ToArray());
     }
 
     private static (bool, string) OnPath(string exe, string name) =>

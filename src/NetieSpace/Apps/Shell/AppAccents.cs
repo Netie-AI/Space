@@ -9,7 +9,7 @@ namespace NetieSpace.Apps.Shell;
 /// </summary>
 public static class AppAccents
 {
-    public static void Apply(AppIdentity identity) => Apply(AppPalette.For(identity.Key));
+    public static void Apply(AppIdentity identity) => Apply(AppPalette.For(identity.Key, Helpers.NetieTheme.IsDark));
 
     public static void Apply(AppPalette p)
     {

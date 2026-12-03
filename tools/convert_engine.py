@@ -16,6 +16,7 @@ import hashlib
 import html
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 # Sibling module: the only place PDF libraries (pypdfium2, pikepdf, reportlab, svglib) are imported.
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
@@ -213,8 +214,11 @@ def find_ffmpeg() -> str | None:
 
 
 def try_import(name: str):
+    """The module itself, also for a dotted name (__import__("a.b") returns package "a"); None when missing."""
+    import importlib
+
     try:
-        return __import__(name)
+        return importlib.import_module(name)
     except Exception:
         return None
 
@@ -245,21 +249,135 @@ def via_markitdown(src: Path) -> tuple[str, str] | None:
     return text, "markitdown"
 
 
-def via_pdfmd(src: Path) -> tuple[str, str] | None:
-    pdfmd = try_import("pdfmd")
-    if pdfmd is None:
+def _rows_to_markdown(rows: list[list[str | None]] | None) -> str:
+    """pdfplumber table rows -> a Markdown pipe table (first row as header). Empty rows dropped."""
+    clean = []
+    for row in rows or []:
+        cells = [re.sub(r"\s+", " ", (c or "")).strip().replace("|", "\\|") for c in row]
+        if any(cells):
+            clean.append(cells)
+    if not clean:
+        return ""
+    width = max(len(r) for r in clean)
+    clean = [r + [""] * (width - len(r)) for r in clean]
+    lines = ["| " + " | ".join(clean[0]) + " |", "| " + " | ".join(["---"] * width) + " |"]
+    lines += ["| " + " | ".join(r) + " |" for r in clean[1:]]
+    return "\n".join(lines)
+
+
+def via_pptx_zip(src: Path) -> tuple[str, str] | None:
+    """PPTX -> Markdown from the slide XML itself, in show order: "## Slide N: title", the other paragraphs as a list,
+    tables as pipe tables. This is what the shipped package runs (DR-0003, Lean: no pptx2md, no markitdown); it
+    replaces the plain "## Slide N" + loose text fallback. None for a deck with no text (the photo path takes it) or
+    a file that is not a zip (.ppt)."""
+    try:
+        with zipfile.ZipFile(src) as zf:
+            chunks: list[str] = []
+            any_text = False
+            for i, name in enumerate(pptx_slide_names(zf), 1):
+                try:
+                    root = ET.fromstring(zf.read(name))
+                except Exception:
+                    chunks.append(f"## Slide {i}")  # one unreadable slide keeps its place, the rest still convert
+                    continue
+                title, lines = "", []
+                for shape in root.iter(f"{_PML}sp"):
+                    paras = [re.sub(r"\s+", " ", "".join(t.text or "" for t in p.iter(f"{_DML}t"))).strip()
+                             for p in shape.iter(f"{_DML}p")]
+                    paras = [p for p in paras if p]
+                    placeholder = shape.find(f"{_PML}nvSpPr/{_PML}nvPr/{_PML}ph")
+                    if paras and not title and placeholder is not None and placeholder.get("type") in {"title", "ctrTitle"}:
+                        title = " ".join(paras)
+                    else:
+                        lines.extend(paras)
+                tables = [_rows_to_markdown([["".join(t.text or "" for t in tc.iter(f"{_DML}t")) for tc in tr.iter(f"{_DML}tc")]
+                                             for tr in tbl.iter(f"{_DML}tr")])
+                          for tbl in root.iter(f"{_DML}tbl")]
+                tables = [t for t in tables if t]
+                if not (title or lines or tables):
+                    # Text outside any shape (hand-made or generated decks): keep it, as the old plain fallback did,
+                    # rather than send the deck on to markitdown's minute-long import.
+                    lines = [s for s in (re.sub(r"\s+", " ", t.text or "").strip() for t in root.iter(f"{_DML}t")) if s]
+                any_text = any_text or bool(title or lines or tables)
+                head = f"## Slide {i}: {title}" if title else f"## Slide {i}"
+                chunks.append("\n\n".join([head, "\n".join(f"- {line}" for line in lines), *tables]).strip())
+    except Exception:
         return None
-    for attr in ("convert", "pdf_to_markdown", "to_markdown"):
-        fn = getattr(pdfmd, attr, None)
-        if callable(fn):
-            try:
-                out = fn(str(src))
-                text = out if isinstance(out, str) else str(out)
-                if text.strip():
-                    return text, "pdfmd"
-            except Exception:
-                continue
-    return None
+    if not any_text:
+        return None
+    return "\n\n".join(chunks) + "\n", "pptx-zip"
+
+
+def via_pdfplumber(src: Path) -> tuple[str, str] | None:
+    """Text PDF -> Markdown with pdfplumber and pdfminer (both MIT), the libraries markitdown used for PDFs, without
+    markitdown's magika / onnxruntime (DR-0003). Ruled tables become pipe tables in reading order with the page text
+    around them; a document with no table reads through pdfminer, which spaces prose better. Tables laid out with
+    spaces only (no lines) stay text."""
+    pdfplumber = try_import("pdfplumber")
+    if pdfplumber is None:
+        return None
+    try:
+        pages: list[str] = []
+        any_table = False
+        with pdfplumber.open(str(src)) as pdf:
+            for page in pdf.pages:
+                tables = [t for t in page.find_tables() if t.bbox]
+                if not tables:
+                    pages.append((page.extract_text() or "").strip())
+                    page.close()
+                    continue
+                any_table = True
+                boxes = [t.bbox for t in tables]
+
+                def outside(obj, boxes=boxes) -> bool:
+                    if "x0" not in obj or "top" not in obj:
+                        return True
+                    x = (obj["x0"] + obj["x1"]) / 2
+                    y = (obj["top"] + obj["bottom"]) / 2
+                    return not any(b[0] <= x <= b[2] and b[1] <= y <= b[3] for b in boxes)
+
+                parts = [(ln["top"], "text", ln["text"]) for ln in page.filter(outside).extract_text_lines()]
+                parts += [(t.bbox[1], "table", _rows_to_markdown(t.extract())) for t in tables]
+                blocks: list[str] = []
+                para: list[str] = []
+                for _top, kind, text in sorted(parts, key=lambda p: p[0]):
+                    if kind == "text":
+                        para.append(text)
+                        continue
+                    if para:
+                        blocks.append("\n".join(para))
+                        para = []
+                    if text:
+                        blocks.append(text)
+                if para:
+                    blocks.append("\n".join(para))
+                pages.append("\n\n".join(blocks).strip())
+                page.close()
+        if any_table:
+            text = "\n\n".join(p for p in pages if p)
+        else:
+            high_level = try_import("pdfminer.high_level")
+            text = high_level.extract_text(str(src)) if high_level else "\n\n".join(p for p in pages if p)
+    except Exception:
+        return None
+    text = (text or "").strip()
+    return (text + "\n", "pdfplumber") if text else None
+
+
+def via_html_markdownify(src: Path) -> tuple[str, str] | None:
+    """HTML -> Markdown with markdownify (MIT), which is what markitdown's HTML converter wraps. Scripts and styles
+    are dropped first; headings ATX, tables keep a header row."""
+    mod = try_import("markdownify")
+    if mod is None:
+        return None
+    raw = _read_markup(src)
+    raw = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1\s*>", "", raw)
+    try:
+        text = mod.markdownify(raw, heading_style="ATX", bullets="-", table_infer_header=True)
+    except Exception:
+        return None
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return (text + "\n", "markdownify") if text else None
 
 
 def via_pdfium_text(src: Path) -> tuple[str, str] | None:
@@ -287,23 +405,40 @@ def via_pptx2md(src: Path) -> tuple[str, str] | None:
                         return text, "pptx2md"
                 except Exception:
                     continue
-    slides = pptx_slide_texts(src)
-    if slides:
-        chunks = [f"## Slide {i}\n\n{t}" for i, t in enumerate(slides, 1) if t.strip()]
-        if chunks:
-            return "\n\n".join(chunks), "pptx-zip"
+    # The plain slide-text fallback that lived here is via_pptx_zip now (titles, lists, tables, show order).
     return None
+
+
+_PML = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_DML = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_REL_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+
+
+def pptx_slide_names(zf: zipfile.ZipFile) -> list[str]:
+    """Slide parts in show order: presentation.xml's slide list through its relationships. The file numbers are not
+    the order: a sorted name list put slide10.xml before slide2.xml, and a slide moved in PowerPoint keeps its file
+    name. Falls back to the file numbers when presentation.xml cannot be read."""
+    parts = {n for n in zf.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)}
+    by_number = sorted(parts, key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    try:
+        rels = ET.fromstring(zf.read("ppt/_rels/presentation.xml.rels"))
+        targets = {r.get("Id"): r.get("Target") or "" for r in rels}
+        order: list[str] = []
+        for sld in ET.fromstring(zf.read("ppt/presentation.xml")).iter(f"{_PML}sldId"):
+            target = targets.get(sld.get(_REL_ID), "")
+            name = target.lstrip("/") if target.startswith("/") else posixpath.normpath("ppt/" + target)
+            if name in parts and name not in order:
+                order.append(name)
+        return order + [n for n in by_number if n not in order] if order else by_number
+    except Exception:
+        return by_number
 
 
 def pptx_slide_texts(src: Path) -> list[str]:
     texts: list[str] = []
     try:
         with zipfile.ZipFile(src) as zf:
-            names = sorted(
-                n for n in zf.namelist()
-                if n.startswith("ppt/slides/slide") and n.endswith(".xml")
-                and "/_rels/" not in n
-            )
+            names = pptx_slide_names(zf)
             for name in names:
                 root = ET.fromstring(zf.read(name))
                 bits = [
@@ -471,6 +606,77 @@ def docx_to_text(src: Path) -> str:
     return html.unescape(text).strip() + "\n"
 
 
+# Picture types a browser shows as-is; the rest (EMF / WMF / TIFF from Word) are re-saved as PNG.
+_WEB_PICTURE_EXT = {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif",
+    "image/webp": ".webp", "image/svg+xml": ".svg",
+}
+
+
+def docx_to_markdown(src: Path, dest: Path) -> tuple[str, str] | None:
+    """DOCX -> Markdown that keeps headings, lists, tables, bold / italic, links and pictures.
+
+    The zip-text route kept paragraphs only: every heading, table and picture was lost. mammoth maps
+    Word styles to HTML and markdownify turns that into Markdown. Pictures go next to the .md in
+    "<name>.assets/" (the Typora convention) and are linked relatively, so the .md and its folder
+    move together and open the same in Netie MD, Typora, Obsidian or VS Code.
+    """
+    mammoth = try_import("mammoth")
+    try:
+        from markdownify import markdownify
+    except Exception:
+        return None
+    if mammoth is None:
+        return None
+
+    assets = dest.parent / f"{dest.stem}.assets"
+    counter = [0]
+
+    def save_picture(image):
+        counter[0] += 1
+        with image.open() as fh:
+            blob = fh.read()
+        ext = _WEB_PICTURE_EXT.get((image.content_type or "").lower())
+        if ext is None:
+            png = _picture_as_png(blob)
+            if png is None:
+                return {"alt": image.alt_text or f"picture {counter[0]} (unsupported format)"}
+            blob, ext = png, ".png"
+        name = f"image{counter[0]}{ext}"
+        assets.mkdir(parents=True, exist_ok=True)
+        (assets / name).write_bytes(blob)
+        return {"src": f"{quote(assets.name)}/{name}", "alt": image.alt_text or ""}
+
+    import mammoth.images  # noqa: F401  (submodule; try_import returned the package)
+
+    try:
+        with src.open("rb") as fh:
+            result = mammoth.convert_to_html(fh, convert_image=mammoth.images.img_element(save_picture))
+    except Exception:
+        return None  # not a Word zip mammoth can read: the zip-text route below still tries
+    # Word tables have no header cells; take the first row as the header instead of an empty one.
+    text = markdownify(result.value, heading_style="ATX", bullets="-", strip=["span"], table_infer_header=True)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if not text:
+        return None
+    return text + "\n", "mammoth-md"
+
+
+def _picture_as_png(blob: bytes) -> bytes | None:
+    """EMF / WMF / TIFF / BMP -> PNG through Pillow (EMF and WMF render on Windows only)."""
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(blob)) as im:
+            out = io.BytesIO()
+            im.convert("RGBA").save(out, "PNG")
+            return out.getvalue()
+    except Exception:
+        return None
+
+
 def _xlsx_col_index(ref: str) -> int:
     letters = "".join(c for c in ref if c.isalpha())
     n = 0
@@ -543,23 +749,36 @@ def file_to_markdown(src: Path) -> tuple[str, str]:
         return _read_markup(src), "copy"
 
     if ext == ".pdf":
-        for fn in (via_pdfmd, via_markitdown, via_pdfium_text):
+        # Every backend below reads only the text layer, and a scan has none: say so at once. markitdown alone took
+        # 59 s of an 87 s scan export to import (magika -> onnxruntime) on a busy PC, only to find nothing.
+        try:
+            scanned = not pdf_backend.has_text(src)
+        except Exception:
+            scanned = False  # pdfium could not open it: let the other backends try, as before
+        if scanned:
+            raise RuntimeError("no PDF-to-markdown backend (the PDF has no text layer)")
+        for fn in (via_pdfplumber, via_markitdown, via_pdfium_text):
             got = fn(src)
             if got:
                 return got
-        raise RuntimeError("no PDF-to-markdown backend (pdfmd / markitdown / pypdfium2)")
+        raise RuntimeError("no PDF-to-markdown backend (pdfplumber / markitdown / pypdfium2)")
 
     if ext == ".odp":
         return odp_to_text(src), "odp-zip"
 
     if ext in {".pptx", ".ppsx", ".ppt", ".pps"}:
-        got = via_pptx2md(src) or via_markitdown(src)
+        # The slide XML: it is what the package ships (DR-0003). pptx2md and markitdown read the same XML, so a deck
+        # with no slide text gets nothing from them either, and importing pptx2md (scipy, numpy) took 94 s on a busy
+        # PC. Such a deck goes to the picture path (the callers catch this RuntimeError).
+        got = via_pptx_zip(src)
         if got:
             return got
-        got = via_soffice_markdown(src)
+        if zipfile.is_zipfile(src):
+            raise RuntimeError("the presentation has no slide text")
+        got = via_soffice_markdown(src)  # binary .ppt / .pps: only LibreOffice reads them
         if got:
             return got
-        raise RuntimeError("no PPTX-to-markdown backend (pptx2md / markitdown / LibreOffice)")
+        raise RuntimeError("no PPT-to-markdown backend (LibreOffice)")
 
     if ext in IMAGE_EXTS:
         got = via_markitdown(src)
@@ -591,6 +810,9 @@ def file_to_markdown(src: Path) -> tuple[str, str]:
         pngs = html_string_media_pngs(raw, src.parent)
         if pngs and not html_visible_text(raw):
             return pngs_to_markdown(pngs, "Page", "html-md-images")
+        got = via_html_markdownify(src)
+        if got:
+            return got
     got = via_markitdown(src)
     if got:
         return got
@@ -1322,7 +1544,7 @@ def file_to_docx(src: Path, dest: Path) -> str:
             return write_docx_images(dest, pngs)
         return write_docx(dest, text)
     if src.suffix.lower() == ".pdf":
-        got = via_pdfium_text(src) or via_pdfmd(src) or via_markitdown(src)
+        got = via_pdfium_text(src) or via_pdfplumber(src) or via_markitdown(src)
         if got:
             return write_docx(dest, got[0])
         try:
@@ -3237,7 +3459,8 @@ def action_to_md(argv: list[str]) -> dict:
         return src
     dest = Path(positionals[1]) if len(positionals) > 1 else sibling(src, ".md")
     try:
-        text, tool = file_to_markdown(src)
+        got = docx_to_markdown(src, dest) if src.suffix.lower() == ".docx" else None
+        text, tool = got if got else file_to_markdown(src)
     except RuntimeError:
         text, tool = "", None
     ext = src.suffix.lower()

@@ -14,9 +14,9 @@
         <Border CornerRadius="16" BorderThickness="1" BorderBrush="{StaticResource GlassBorder}"
                 Padding="20" ClipToBounds="True">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1" Opacity="0.92">
-                    <GradientStop Color="#E8181C28" Offset="0"/>
-                    <GradientStop Color="#D0101420" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
             <StackPanel>

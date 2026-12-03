@@ -27,9 +27,9 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,8,6"/>
             <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="Background" Value="#FFFFFF"/>
-            <Setter Property="BorderBrush" Value="#D6D6D6"/>
-            <Setter Property="Foreground" Value="#2C2C2C"/>
+            <Setter Property="Background" Value="{StaticResource NetieSurface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource NetieLine}"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieInk}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -38,16 +38,16 @@
                         <Border x:Name="bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#E8F2FF"/>
-                                <Setter TargetName="bd" Property="BorderBrush" Value="#0B5CAB"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieHover}"/>
+                                
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#D6E8F8"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetiePress}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -60,9 +60,9 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,8,6"/>
             <Setter Property="MinHeight" Value="32"/>
-            <Setter Property="Background" Value="#0B5CAB"/>
-            <Setter Property="BorderBrush" Value="#0B5CAB"/>
-            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Background" Value="{StaticResource NetiePrimary}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource NetiePrimary}"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieOnPrimary}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -71,15 +71,15 @@
                         <Border x:Name="bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#094A8C"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetiePrimaryHover}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#083A70"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetiePrimaryPress}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -103,7 +103,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="#2C2C2C"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieInk}"/>
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
             <Setter Property="FontSize" Value="16"/>
             <!-- Glyph text (e.g. &#xE721;) is drawn by the TextBlock a Button generates for string content.
@@ -129,10 +129,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#E8F2FF"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieTint}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#D6E8F8"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieTintStrong}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -146,7 +146,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Foreground" Value="#2C2C2C"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieInk}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -155,12 +155,12 @@
                         <Border x:Name="bd" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#EEEEEE"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieHover}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -168,15 +168,15 @@
             </Setter>
         </Style>
         <Style x:Key="DocModeOn" TargetType="Button" BasedOn="{StaticResource DocModeBtn}">
-            <Setter Property="Background" Value="#E8F2FF"/>
-            <Setter Property="BorderBrush" Value="#0B5CAB"/>
-            <Setter Property="Foreground" Value="#0B5CAB"/>
+            <Setter Property="Background" Value="{StaticResource NetieTint}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource NetiePrimary}"/>
+            <Setter Property="Foreground" Value="{StaticResource NetiePrimary}"/>
         </Style>
         <Style x:Key="HudBtn" TargetType="Button">
             <Setter Property="Width" Value="28"/>
             <Setter Property="Height" Value="28"/>
-            <Setter Property="Foreground" Value="#F2F4F8"/>
-            <Setter Property="Background" Value="#33FFFFFF"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieInk}"/>
+            <Setter Property="Background" Value="{StaticResource NetieVeil33}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FontFamily" Value="Segoe UI"/>
@@ -189,7 +189,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#55FFFFFF"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieVeil55}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -207,7 +207,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0,0,0,2"/>
             <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="Foreground" Value="#6E6E6E"/>
+            <Setter Property="Foreground" Value="{StaticResource NetieMuted}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -224,9 +224,9 @@
             </Setter>
         </Style>
         <Style x:Key="DocTabOn" TargetType="Button" BasedOn="{StaticResource DocTabBtn}">
-            <Setter Property="Foreground" Value="#0B5CAB"/>
+            <Setter Property="Foreground" Value="{StaticResource NetiePrimary}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="BorderBrush" Value="#0B5CAB"/>
+            <Setter Property="BorderBrush" Value="{StaticResource NetiePrimary}"/>
         </Style>
         <Style x:Key="DocThumbBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
@@ -257,10 +257,10 @@
 
             <Border.Background>
                 <!-- Light frost so acrylic blur reads through -->
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1" Opacity="0.58">
-                    <GradientStop Color="#A8141820" Offset="0"/>
-                    <GradientStop Color="#90101218" Offset="0.55"/>
-                    <GradientStop Color="#88101828" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="{StaticResource NetieGlassTopColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetieGlassMidColor}" Offset="0.55"/>
+                    <GradientStop Color="{StaticResource NetieGlassBottomColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
 
@@ -269,7 +269,7 @@
                 <Border x:Name="SpecularWash" CornerRadius="24" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,0.4">
-                            <GradientStop Color="#22FFFFFF" Offset="0"/>
+                            <GradientStop Color="#00FFFFFF" Offset="0"/>
                             <GradientStop Color="#00FFFFFF" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
@@ -286,37 +286,37 @@
             <Border x:Name="TitleBarHost" Grid.Row="0" CornerRadius="24,24,0,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
                     BorderBrush="{StaticResource GlassHighlight}" BorderThickness="0,0,0,1">
                 <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1" Opacity="0.5">
-                        <GradientStop Color="#38FFFFFF" Offset="0"/>
-                        <GradientStop Color="#08FFFFFF" Offset="1"/>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00FFFFFF" Offset="0"/>
+                        <GradientStop Color="#00FFFFFF" Offset="1"/>
                     </LinearGradientBrush>
                 </Border.Background>
 
                 <!-- Peek glass title (hidden in PDF workbench). -->
                 <Grid>
-                <Grid x:Name="PeekTitleCluster" Margin="22,0,18,0" MinHeight="56">
+                <Grid x:Name="PeekTitleCluster" Margin="16,0,10,0" MinHeight="40">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
                     <DockPanel Grid.Column="0" VerticalAlignment="Center" LastChildFill="True" Margin="0,0,16,0">
-                        <Border x:Name="BrandDot" DockPanel.Dock="Left" Width="10" Height="10" CornerRadius="5"
-                                Margin="0,0,12,0" VerticalAlignment="Center"
+                        <Border x:Name="BrandDot" DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="4"
+                                Margin="0,0,10,0" VerticalAlignment="Center"
                                 Background="{StaticResource AccentBrush}" Opacity="0.95"/>
-                        <TextBlock x:Name="BrandModeText" DockPanel.Dock="Left" Text="NETIE SPACE"
+                        <TextBlock x:Name="BrandModeText" DockPanel.Dock="Left" Text="Netie Space"
                                    FontFamily="{StaticResource DisplayFont}"
-                                   Foreground="{StaticResource TextBrush}" FontSize="15" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <Border DockPanel.Dock="Left" Width="1" Height="16" Background="#33FFFFFF"
-                                Margin="0,0,14,0" VerticalAlignment="Center"/>
+                                   Foreground="{StaticResource TextBrush}" FontSize="13.5" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Border DockPanel.Dock="Left" Width="1" Height="14" Background="{StaticResource NetieVeil33}"
+                                Margin="0,0,10,0" VerticalAlignment="Center"/>
                         <TextBox x:Name="FileNameEditBox" DockPanel.Dock="Left" Visibility="Collapsed"
                                  FontFamily="{StaticResource BodyFont}"
                                  FontSize="13" FontWeight="Medium"
                                  MaxWidth="420" MinWidth="120" Height="26" Padding="6,2"
                                  VerticalContentAlignment="Center" VerticalAlignment="Center"
                                  HorizontalAlignment="Left"
-                                 Background="#33101820" Foreground="{StaticResource TextBrush}"
+                                 Background="{StaticResource NetieField}" Foreground="{StaticResource TextBrush}"
                                  BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
                                  CaretBrush="{StaticResource AccentBrush}"
                                  KeyDown="FileNameEditBox_KeyDown"
@@ -338,7 +338,17 @@
                          every secondary action is a real Button living in PeekMorePanel (the More popup).
                          Edit buttons are primary only when there is no "Open in Netie ..." (see PlacePeekAction). -->
                     <StackPanel x:Name="PeekHeaderRow" Grid.Column="1" Orientation="Horizontal"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,8,0,8">
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,4,0,4">
+                        <StackPanel x:Name="ZoomStrip" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" Visibility="Collapsed">
+                            <Button x:Name="ZoomOutButton" Content="-" Style="{StaticResource PeekZoomBtn}"
+                                    Click="ZoomOutButton_Click" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
+                            <TextBlock x:Name="ZoomLabel" Text="100%" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" FontSize="11.5" MinWidth="44" TextAlignment="Center"/>
+                            <Button x:Name="ZoomInButton" Content="+" Style="{StaticResource PeekZoomBtn}"
+                                    Click="ZoomInButton_Click" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
+                            <Button x:Name="ZoomFitButton" Content="Fit" Style="{StaticResource PeekQuietBtn}"
+                                    Padding="8,0" Click="ZoomFitButton_Click" ToolTip="Fit to window" AutomationProperties.Name="Fit"/>
+                        </StackPanel>
                         <StackPanel x:Name="PeekPrimarySlot" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="OpenInAppButton" Visibility="Collapsed"
                                     Style="{StaticResource PeekPrimaryBtn}"
@@ -384,11 +394,11 @@
                            StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
                            Focusable="False">
                         <Border Width="204" CornerRadius="14" Padding="6"
-                                Background="#F21A1E28" BorderBrush="#3AFFFFFF" BorderThickness="1"
+                                Background="{StaticResource NetiePopup}" BorderBrush="{StaticResource NetiePopupLine}" BorderThickness="1"
                                 Margin="12" ButtonBase.Click="MorePanel_Click">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270"
-                                                  Color="#000000" Opacity="0.45"/>
+                                                  Color="#000000" Opacity="0.14"/>
                             </Border.Effect>
                             <StackPanel x:Name="PeekMorePanel">
                                 <Button x:Name="EditInAppButton" Content="Workbench" Visibility="Collapsed"
@@ -444,11 +454,11 @@
                            StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade"
                            Focusable="False">
                         <Border Width="326" CornerRadius="18" Padding="10"
-                                Background="#F21A1E28" BorderBrush="#3AFFFFFF" BorderThickness="1"
+                                Background="{StaticResource NetiePopup}" BorderBrush="{StaticResource NetiePopupLine}" BorderThickness="1"
                                 Margin="12">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="26" ShadowDepth="6" Direction="270"
-                                                  Color="#000000" Opacity="0.5"/>
+                                                  Color="#000000" Opacity="0.14"/>
                             </Border.Effect>
                             <StackPanel>
                                 <DockPanel Margin="8,4,4,10">
@@ -472,7 +482,7 @@
                                         Click="ShareCopySelection_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="❝" FontSize="13" Foreground="#D8FFF8"
+                                            <TextBlock Text="❝" FontSize="13" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -487,7 +497,7 @@
                                 <Button Style="{StaticResource ShareRowButton}" Click="ShareCopyFile_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="⧉" FontSize="14" Foreground="#D8FFF8"
+                                            <TextBlock Text="⧉" FontSize="14" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -498,12 +508,12 @@
                                     </DockPanel>
                                 </Button>
 
-                                <Border Height="1" Background="#1FFFFFFF" Margin="10,7"/>
+                                <Border Height="1" Background="{StaticResource NetieVeil1F}" Margin="10,7"/>
 
                                 <Button Style="{StaticResource ShareRowButton}" Click="ShareMailButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="✉" FontSize="14" Foreground="#D8FFF8"
+                                            <TextBlock Text="✉" FontSize="14" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -517,7 +527,7 @@
                                 <Button Style="{StaticResource ShareRowButton}" Click="ShareOpenWithButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="↗" FontSize="14" Foreground="#D8FFF8"
+                                            <TextBlock Text="↗" FontSize="14" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -531,7 +541,7 @@
                                 <Button Style="{StaticResource ShareRowButton}" Click="ShareRevealButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="🗀" FontSize="13" Foreground="#D8FFF8"
+                                            <TextBlock Text="🗀" FontSize="13" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -542,7 +552,7 @@
                                     </DockPanel>
                                 </Button>
 
-                                <Border Height="1" Background="#1FFFFFFF" Margin="10,7"/>
+                                <Border Height="1" Background="{StaticResource NetieVeil1F}" Margin="10,7"/>
 
                                 <TextBlock x:Name="ShareFormatsLabel" Text="Send as a different format"
                                            Foreground="{StaticResource MutedBrush}" FontSize="10.5"
@@ -551,7 +561,7 @@
                                 <Button x:Name="ShareMdRow" Style="{StaticResource ShareRowButton}" Click="ConvertMdButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="M↓" FontSize="11" FontWeight="Bold" Foreground="#D8FFF8"
+                                            <TextBlock Text="M↓" FontSize="11" FontWeight="Bold" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <TextBlock Text="Markdown (.md)" VerticalAlignment="Center"
@@ -562,7 +572,7 @@
                                 <Button x:Name="SharePdfRow" Style="{StaticResource ShareRowButton}" Click="ConvertPdfButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="PDF" FontSize="9" FontWeight="Bold" Foreground="#D8FFF8"
+                                            <TextBlock Text="PDF" FontSize="9" FontWeight="Bold" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <TextBlock Text="PDF (.pdf)" VerticalAlignment="Center"
@@ -573,7 +583,7 @@
                                 <Button x:Name="ShareHtmlRow" Style="{StaticResource ShareRowButton}" Click="EditHtmlButton_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="&lt;/&gt;" FontSize="10" FontWeight="Bold" Foreground="#D8FFF8"
+                                            <TextBlock Text="&lt;/&gt;" FontSize="10" FontWeight="Bold" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <TextBlock Text="Edit Word / HTML (autosave)" VerticalAlignment="Center"
@@ -581,7 +591,7 @@
                                     </DockPanel>
                                 </Button>
 
-                                <Border Height="1" Background="#1FFFFFFF" Margin="10,7"/>
+                                <Border Height="1" Background="{StaticResource NetieVeil1F}" Margin="10,7"/>
 
                                 <TextBlock x:Name="ShareExportAsLabel" Text="Export as…"
                                            Foreground="{StaticResource MutedBrush}" FontSize="10.5"
@@ -590,7 +600,7 @@
                                 <Button x:Name="ShareExportAsRow" Style="{StaticResource ShareRowButton}" Click="ShareExportAs_Click">
                                     <DockPanel>
                                         <Border DockPanel.Dock="Left" Style="{StaticResource ShareRowGlyph}">
-                                            <TextBlock Text="⇩" FontSize="14" FontWeight="Bold" Foreground="#D8FFF8"
+                                            <TextBlock Text="⇩" FontSize="14" FontWeight="Bold" Foreground="{StaticResource NetieInk}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         </Border>
                                         <StackPanel VerticalAlignment="Center">
@@ -605,8 +615,8 @@
                     </Popup>
                 </Grid>
 
-                <DockPanel x:Name="DocAppHeader" Visibility="Collapsed" LastChildFill="True" Background="White">
-                    <Border DockPanel.Dock="Top" Height="28" BorderBrush="#E8E8E8" BorderThickness="0,0,0,1" Padding="8,0">
+                <DockPanel x:Name="DocAppHeader" Visibility="Collapsed" LastChildFill="True" Background="{StaticResource NetiePaper}">
+                    <Border DockPanel.Dock="Top" Height="28" BorderBrush="{StaticResource NetieLineSoft}" BorderThickness="0,0,0,1" Padding="8,0">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="Done" Style="{StaticResource DocChip}" Margin="0,0,8,0" MinHeight="24"
@@ -616,7 +626,7 @@
                                         FontFamily="Segoe UI" FontSize="12" Click="CloseButton_Click"
                                         ToolTip="Close window"/>
                             </StackPanel>
-                            <Menu Background="Transparent" Foreground="#2C2C2C" FontSize="13"
+                            <Menu Background="Transparent" Foreground="{StaticResource NetieInk}" FontSize="13"
                                   FontFamily="{StaticResource BodyFont}" VerticalAlignment="Center">
                                 <MenuItem Header="_File">
                                     <MenuItem Header="_Save" InputGestureText="Ctrl+S" Click="PdfSaveStamps_Click"/>
@@ -650,7 +660,7 @@
                             </Menu>
                         </DockPanel>
                     </Border>
-                    <Border Height="36" BorderBrush="#E8E8E8" BorderThickness="0,0,0,1">
+                    <Border Height="36" BorderBrush="{StaticResource NetieLineSoft}" BorderThickness="0,0,0,1">
                         <DockPanel Margin="8,0,12,0">
                             <Button x:Name="DocHomeTab" DockPanel.Dock="Left" Content="Home"
                                     Style="{StaticResource DocTabBtn}" Click="EditInAppButton_Click"
@@ -659,7 +669,7 @@
                                     Style="{StaticResource DocTabOn}" Click="DocToolsTab_Click"
                                     ToolTip="Document tools on the right"/>
                             <Border x:Name="DocFileTab" DockPanel.Dock="Left"
-                                    Background="#FFFFFF" BorderBrush="#0B5CAB" BorderThickness="1,1,1,0"
+                                    Background="{StaticResource NetiePaper}" BorderBrush="{StaticResource NetiePrimary}" BorderThickness="1,1,1,0"
                                     Padding="12,6" Margin="8,6,0,0" CornerRadius="4,4,0,0"
                                     VerticalAlignment="Bottom">
                                 <DockPanel>
@@ -668,7 +678,7 @@
                                             Click="EditInAppButton_Click" ToolTip="Close this document"/>
                                     <TextBlock x:Name="DocFileTabText" Text="Document"
                                                FontFamily="{StaticResource BodyFont}"
-                                               Foreground="#2C2C2C" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{StaticResource NetieInk}" FontSize="12" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" MaxWidth="280"
                                                VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -682,11 +692,11 @@
 
             <!-- Preview summary OR native editor ribbon (Apple morph swap) -->
             <Border x:Name="RibbonBand" Grid.Row="1" BorderBrush="{StaticResource GlassHighlight}" BorderThickness="0,0,0,1"
-                    Background="#16000000" AllowDrop="True"
+                    Background="{StaticResource NetieWash}" AllowDrop="True"
                     DragOver="PdfChrome_DragOver" Drop="Window_Drop">
                 <DockPanel>
                     <Border x:Name="DocNavBar" DockPanel.Dock="Top" Visibility="Collapsed"
-                            Background="#F3F3F3" BorderBrush="#D6D6D6" BorderThickness="0,0,0,1"
+                            Background="{StaticResource NetieSidebar}" BorderBrush="{StaticResource NetieLine}" BorderThickness="0,0,0,1"
                             Padding="8,4">
                         <DockPanel>
                             <Button x:Name="DocShareBtn" DockPanel.Dock="Right" Content="Share"
@@ -701,24 +711,24 @@
                                         Click="DocMenuFind_Click" ToolTip="Find in PDF"/>
                                 <TextBox x:Name="DocSearchBox" Width="148" Height="28" Margin="4,0,8,0"
                                          VerticalContentAlignment="Center" FontSize="12"
-                                         BorderBrush="#D6D6D6" BorderThickness="1" Padding="8,2"
+                                         BorderBrush="{StaticResource NetieLine}" BorderThickness="1" Padding="8,2"
                                          ToolTip="Find in PDF" KeyDown="DocSearchBox_KeyDown"/>
-                                <Border Width="1" Height="22" Background="#D6D6D6" Margin="4,0" VerticalAlignment="Center"/>
+                                <Border Width="1" Height="22" Background="{StaticResource NetieLine}" Margin="4,0" VerticalAlignment="Center"/>
                                 <Button x:Name="DocPrevBtn" Content="&#xE70E;" Style="{StaticResource DocIconBtn}"
                                         Click="DocPrev_Click" ToolTip="Previous page"/>
                                 <TextBox x:Name="DocPageBox" Width="36" Height="28" Margin="4,0,2,0"
                                          Text="1" TextAlignment="Center" VerticalContentAlignment="Center"
-                                         FontSize="12" BorderBrush="#D6D6D6" BorderThickness="1"
+                                         FontSize="12" BorderBrush="{StaticResource NetieLine}" BorderThickness="1"
                                          KeyDown="DocPageBox_KeyDown"/>
                                 <TextBlock x:Name="DocPageTotal" Text="/ 1" VerticalAlignment="Center"
-                                           Foreground="#6E6E6E" FontSize="12" Margin="0,0,4,0"/>
+                                           Foreground="{StaticResource NetieMuted}" FontSize="12" Margin="0,0,4,0"/>
                                 <Button x:Name="DocNextBtn" Content="&#xE70D;" Style="{StaticResource DocIconBtn}"
                                         Click="DocNext_Click" ToolTip="Next page"/>
-                                <Border Width="1" Height="22" Background="#D6D6D6" Margin="8,0" VerticalAlignment="Center"/>
+                                <Border Width="1" Height="22" Background="{StaticResource NetieLine}" Margin="8,0" VerticalAlignment="Center"/>
                                 <Button x:Name="DocZoomOutBtn" Content="&#xE738;" Style="{StaticResource DocIconBtn}"
                                         Click="DocZoomOut_Click" ToolTip="Zoom out"/>
                                 <TextBlock x:Name="DocZoomLabel" Text="100%" VerticalAlignment="Center"
-                                           Foreground="#2C2C2C" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{StaticResource NetieInk}" FontSize="12" FontWeight="SemiBold"
                                            MinWidth="44" TextAlignment="Center"/>
                                 <Button x:Name="DocZoomInBtn" Content="&#xE710;" Style="{StaticResource DocIconBtn}"
                                         Click="DocZoomIn_Click" ToolTip="Zoom in"/>
@@ -733,17 +743,8 @@
                         </DockPanel>
                     </Border>
                     <!-- Content toolbar: compact zoom on the right. Only zoomable kinds show it. -->
-                    <Border x:Name="PeekToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="22,2,18,2">
-                        <StackPanel x:Name="ZoomStrip" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
-                            <Button x:Name="ZoomOutButton" Content="-" Style="{StaticResource PeekZoomBtn}"
-                                    Click="ZoomOutButton_Click" ToolTip="Zoom out" AutomationProperties.Name="Zoom out"/>
-                            <TextBlock x:Name="ZoomLabel" Text="100%" VerticalAlignment="Center"
-                                       Foreground="{StaticResource MutedBrush}" FontSize="11.5" MinWidth="44" TextAlignment="Center"/>
-                            <Button x:Name="ZoomInButton" Content="+" Style="{StaticResource PeekZoomBtn}"
-                                    Click="ZoomInButton_Click" ToolTip="Zoom in" AutomationProperties.Name="Zoom in"/>
-                            <Button x:Name="ZoomFitButton" Content="Fit" Style="{StaticResource PeekQuietBtn}"
-                                    Padding="8,0" Click="ZoomFitButton_Click" ToolTip="Fit to window" AutomationProperties.Name="Fit"/>
-                        </StackPanel>
+                    <Border x:Name="PeekToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Padding="0">
+                        <!-- Zoom moved into the title row (2026-12-01): a whole row held four small controls. -->
                     </Border>
                     <Grid x:Name="PeekActionStrip" DockPanel.Dock="Bottom" Visibility="Collapsed">
                         <Border Padding="22,6,22,10" Background="Transparent">
@@ -766,7 +767,7 @@
                                 <TextBlock x:Name="StatusText" VerticalAlignment="Center"
                                            Foreground="{StaticResource Accent2Brush}" FontSize="11.5" FontWeight="Medium"/>
                                 <TextBlock x:Name="ConvertStatusText" Margin="14,0,0,0" VerticalAlignment="Center"
-                                           Foreground="#E8ECF4" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{StaticResource NetieInk}" FontSize="12.5" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis" MaxWidth="330"/>
                             </StackPanel>
                         </Border>
@@ -809,13 +810,13 @@
                         </Border>
 
                         <Border x:Name="PdfEditorRibbon" Visibility="Collapsed" Padding="8,4,8,6"
-                                Background="#F5F5F5" BorderBrush="#D6D6D6" BorderThickness="0,0,0,1"
+                                Background="{StaticResource NetieSidebar}" BorderBrush="{StaticResource NetieLine}" BorderThickness="0,0,0,1"
                                 CornerRadius="0">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,2" Visibility="Collapsed">
                                     <TextBlock x:Name="PdfRibbonTitle" Text="PDF tools"
                                                FontFamily="{StaticResource DisplayFont}"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#2C2C2C"
+                                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource NetieInk}"
                                                Opacity="0.95"/>
                                     <Button x:Name="DocCloseModeBtn" DockPanel.Dock="Right" Content="Close"
                                             Style="{StaticResource DocChip}" Visibility="Collapsed"
@@ -824,7 +825,7 @@
                                             ToolTip="Leave this tool — page stays open"/>
                                     <TextBlock x:Name="PdfRibbonHint" DockPanel.Dock="Right"
                                                Text="Pick a mode · tools appear below"
-                                               Foreground="#6E6E6E" FontSize="11" VerticalAlignment="Center"
+                                               Foreground="{StaticResource NetieMuted}" FontSize="11" VerticalAlignment="Center"
                                                Margin="0,0,12,0"/>
                                 </DockPanel>
 
@@ -889,13 +890,20 @@
                                     <Button x:Name="PdfLightSaveBtn" Content="Save" Style="{StaticResource DocChipPrimary}"
                                             Click="PdfSaveStamps_Click"
                                             ToolTip="Write signatures, typed text, and highlights into this PDF"/>
+                                    <!-- What just happened (saved, sign failed, nothing to save…). ConvertStatusText sits in a
+                                         strip that is never shown, so every message used to be invisible. -->
+                                    <TextBlock x:Name="PdfStatusText" Text="{Binding Text, ElementName=ConvertStatusText}"
+                                               Foreground="{StaticResource NetieInk}" FontSize="12.5" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" Margin="6,0,0,6" MaxWidth="560"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                 </WrapPanel>
 
                                 <!-- Organize secondary -->
                                 <Border x:Name="PdfOrganizePanel" Visibility="Collapsed" Margin="0,4,0,0"
-                                        Background="#EFEFEF" CornerRadius="4" Padding="10,8" BorderBrush="#D6D6D6" BorderThickness="1">
+                                        Background="{StaticResource NetieSidebar}" CornerRadius="4" Padding="10,8" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="Pages" FontSize="11" Foreground="#6E6E6E" Margin="0,0,0,6" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Pages" FontSize="11" Foreground="{StaticResource NetieMuted}" Margin="0,0,0,6" FontWeight="SemiBold"/>
                                         <WrapPanel>
                                             <Button Content="Reorder…" Style="{StaticResource DocChip}" Click="PdfOrganize_Click"
                                                     ToolTip="Drag pages · rotate · delete"/>
@@ -910,9 +918,9 @@
 
                                 <!-- Sign secondary -->
                                 <Border x:Name="PdfSignPanel" Visibility="Collapsed" Margin="0,4,0,0"
-                                        Background="#EFEFEF" CornerRadius="4" Padding="10,8" BorderBrush="#D6D6D6" BorderThickness="1">
+                                        Background="{StaticResource NetieSidebar}" CornerRadius="4" Padding="10,8" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="Signature" FontSize="11" Foreground="#6E6E6E" Margin="0,0,0,6" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Signature" FontSize="11" Foreground="{StaticResource NetieMuted}" Margin="0,0,0,6" FontWeight="SemiBold"/>
                                         <WrapPanel>
                                             <Button Content="New signature" Style="{StaticResource DocChipPrimary}"
                                                     Click="PdfSignType_Click" ToolTip="Type name · pick font · place on page"/>
@@ -920,8 +928,8 @@
                                                     Click="PdfSignLibrary_Click"/>
                                             <Button Content="Stamp image…" Style="{StaticResource DocChip}"
                                                     Click="PdfSignStamp_Click"/>
-                                            <Border Width="1" Height="22" Background="#D6D6D6" Margin="4,0,10,6" VerticalAlignment="Center"/>
-                                            <TextBlock Text="Font" VerticalAlignment="Center" Foreground="#6E6E6E"
+                                            <Border Width="1" Height="22" Background="{StaticResource NetieLine}" Margin="4,0,10,6" VerticalAlignment="Center"/>
+                                            <TextBlock Text="Font" VerticalAlignment="Center" Foreground="{StaticResource NetieMuted}"
                                                        Margin="0,0,6,6" FontSize="12"/>
                                             <ComboBox x:Name="PdfSignFontCombo" Width="160" Height="34" Margin="0,0,8,6"
                                                       VerticalContentAlignment="Center"
@@ -936,7 +944,7 @@
 
                                 <!-- Fill secondary -->
                                 <Border x:Name="PdfFillPanel" Visibility="Collapsed" Margin="0,4,0,0"
-                                        Background="#EFEFEF" CornerRadius="4" Padding="10,8" BorderBrush="#D6D6D6" BorderThickness="1">
+                                        Background="{StaticResource NetieSidebar}" CornerRadius="4" Padding="10,8" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                                     <StackPanel>
                                         <WrapPanel>
                                             <Button Content="OCR this page" Style="{StaticResource DocChipPrimary}"
@@ -957,9 +965,9 @@
 
                                 <!-- Comment secondary -->
                                 <Border x:Name="PdfCommentPanel" Visibility="Collapsed" Margin="0,4,0,0"
-                                        Background="#EFEFEF" CornerRadius="4" Padding="10,8" BorderBrush="#D6D6D6" BorderThickness="1">
+                                        Background="{StaticResource NetieSidebar}" CornerRadius="4" Padding="10,8" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                                     <StackPanel>
-                                        <TextBlock Text="Comment" FontSize="11" Foreground="#6E6E6E" Margin="0,0,0,6" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Comment" FontSize="11" Foreground="{StaticResource NetieMuted}" Margin="0,0,0,6" FontWeight="SemiBold"/>
                                         <WrapPanel>
                                             <Button Content="Highlight" Style="{StaticResource DocChip}"
                                                     Click="PdfCommentHighlight_Click"
@@ -973,15 +981,16 @@
                             </StackPanel>
                         </Border>
 
-                        <Border x:Name="VideoEditorRibbon" Visibility="Collapsed" Padding="18,12,18,4"
-                                Background="#1A5EC4B8">
+                        <Border x:Name="VideoEditorRibbon" Visibility="Collapsed" Padding="18,8,18,2"
+                                Background="{StaticResource NetieSidebar}">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,10">
+                                <!-- Title row hidden: the window title already says Video Editor, and the picture needs the room. -->
+                                <DockPanel Margin="0,0,0,10" LastChildFill="False" Visibility="Collapsed">
                                     <TextBlock Text="Video tools" FontFamily="{StaticResource DisplayFont}"
-                                               FontSize="12" FontWeight="SemiBold" Foreground="#D8FFF8"
+                                               FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource NetieInk}"
                                                Opacity="0.9"/>
                                     <TextBlock x:Name="VideoRibbonHint" DockPanel.Dock="Right" Text="Export · + Clip · Order · More"
-                                               Foreground="#80A0A8B8" FontSize="11" VerticalAlignment="Center"/>
+                                               Foreground="{StaticResource NetieMuted}" FontSize="11" VerticalAlignment="Center"/>
                                 </DockPanel>
                                 <WrapPanel x:Name="VideoPrimaryRow" Orientation="Horizontal">
                                     <Button x:Name="ExportEditButton" Content="Export all" Style="{StaticResource EditorChipPrimary}"
@@ -993,7 +1002,7 @@
                                     <Button x:Name="OrderClipsButton" Content="Order..." Style="{StaticResource EditorChip}"
                                             Click="OrderClipsButton_Click"
                                             ToolTip="Arrange V1 clip order before Export. Top plays first. Drag or Up/Down."/>
-                                    <Border Width="1" Height="22" Background="#33FFFFFF" Margin="4,0,10,6" VerticalAlignment="Center"/>
+                                    <Border Width="1" Height="22" Background="{StaticResource NetieVeil33}" Margin="4,0,10,6" VerticalAlignment="Center"/>
                                     <Button x:Name="VideoMoreButton" Content="More..." Style="{StaticResource EditorChip}"
                                             Click="VideoMoreButton_Click"
                                             ToolTip="Export range, resolution preset, LUT">
@@ -1033,7 +1042,7 @@
 
                 <!-- Summary docked left: same text, out of the way of the page -->
                 <Border x:Name="SummaryRail" Grid.Column="0" Visibility="Collapsed"
-                        Background="#1A000000" BorderBrush="{StaticResource GlassHighlight}"
+                        Background="{StaticResource NetieWash}" BorderBrush="{StaticResource GlassHighlight}"
                         BorderThickness="0,0,1,0" Padding="14,12,10,12" ClipToBounds="True">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -1058,7 +1067,7 @@
                 </Border>
 
                 <Border x:Name="DocLeftNav" Grid.Column="1" Visibility="Collapsed"
-                        Background="#F3F3F3" BorderBrush="#D6D6D6" BorderThickness="0,0,1,0">
+                        Background="{StaticResource NetieSidebar}" BorderBrush="{StaticResource NetieLine}" BorderThickness="0,0,1,0">
                     <DockPanel Margin="6,8,6,8">
                         <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,8">
                             <Button x:Name="DocThumbsBtn" Content="&#xE8A9;" Style="{StaticResource DocIconBtn}"
@@ -1084,14 +1093,14 @@
                                                             <Setter Property="BorderBrush" Value="Transparent"/>
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding Active}" Value="True">
-                                                                    <Setter Property="BorderBrush" Value="#0B5CAB"/>
+                                                                    <Setter Property="BorderBrush" Value="{StaticResource NetiePrimary}"/>
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
                                                     </Border.Style>
                                                     <Image Source="{Binding Image}" Width="96" Stretch="Uniform"/>
                                                 </Border>
-                                                <TextBlock Text="{Binding Page}" FontSize="11" Foreground="#6E6E6E"
+                                                <TextBlock Text="{Binding Page}" FontSize="11" Foreground="{StaticResource NetieMuted}"
                                                            HorizontalAlignment="Center" Margin="0,2,0,0"/>
                                             </StackPanel>
                                         </Button>
@@ -1119,20 +1128,21 @@
                                   ManipulationInertiaStarting="ImageScroll_ManipulationInertiaStarting">
                         <Grid x:Name="ImageCanvas" Background="Transparent">
                             <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
+                                <!-- Sized in code (SizeImageAlphaBoard) to the zoomed picture. Bound to ActualWidth it kept the
+                                     unzoomed size, so the board outgrew the pane and pushed the picture off-centre. -->
                                 <Rectangle x:Name="ImageAlphaBoard" RadiusX="8" RadiusY="8"
                                            Visibility="Collapsed"
-                                           Width="{Binding ActualWidth, ElementName=PreviewImage}"
-                                           Height="{Binding ActualHeight, ElementName=PreviewImage}">
+                                           HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Rectangle.Fill>
                                         <DrawingBrush TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
                                             <DrawingBrush.Drawing>
                                                 <DrawingGroup>
-                                                    <GeometryDrawing Brush="#FF2A3140">
+                                                    <GeometryDrawing Brush="{StaticResource NetieCanvas}">
                                                         <GeometryDrawing.Geometry>
                                                             <RectangleGeometry Rect="0,0,16,16"/>
                                                         </GeometryDrawing.Geometry>
                                                     </GeometryDrawing>
-                                                    <GeometryDrawing Brush="#FF3A4252">
+                                                    <GeometryDrawing Brush="{StaticResource NetieLineSoft}">
                                                         <GeometryDrawing.Geometry>
                                                             <GeometryGroup>
                                                                 <RectangleGeometry Rect="0,0,8,8"/>
@@ -1172,7 +1182,7 @@
                             Drop="Window_Drop">
                         <Border HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Padding="28,18" CornerRadius="16"
-                                Background="#40000000" BorderBrush="#665EC4B8" BorderThickness="1">
+                                Background="{StaticResource NetiePopup}" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                             <TextBlock Text="Drop Word / image / PDF to append pages"
                                        FontFamily="{StaticResource DisplayFont}"
                                        Foreground="{StaticResource TextBrush}"
@@ -1218,7 +1228,7 @@
                         </Border>
                         </Grid>
                         <Border Grid.Row="1" Margin="0,12,0,0" Padding="14,12" CornerRadius="16"
-                                Background="#1AFFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1">
+                                Background="{StaticResource NetieSurface}" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -1231,7 +1241,7 @@
                                     <Grid Grid.Column="1" Margin="14,0" VerticalAlignment="Center"
                                           SizeChanged="VideoSliderHost_SizeChanged">
                                         <Border Height="5" VerticalAlignment="Center" CornerRadius="2.5"
-                                                Background="#28FFFFFF" Margin="6,0" IsHitTestVisible="False"/>
+                                                Background="{StaticResource NetieLine}" Margin="6,0" IsHitTestVisible="False"/>
                                         <Border x:Name="MarkRangeTint" Height="5" VerticalAlignment="Center"
                                                 CornerRadius="2.5" Background="#665EC4B8"
                                                 HorizontalAlignment="Left" Width="0" Margin="6,0,0,0"
@@ -1258,20 +1268,17 @@
                                            TextWrapping="Wrap"/>
 
                                 <!-- Full editor chrome (hidden until Edit) -->
-                                <StackPanel x:Name="VideoEditorChrome" Visibility="Collapsed" Margin="0,10,0,0">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,0">
-                                    <Button Content="Mark In" Style="{StaticResource EditorChip}"
-                                            Click="MarkInButton_Click" ToolTip="Set Mark In at playhead"/>
-                                    <Button Content="Mark Out" Style="{StaticResource EditorChip}"
-                                            Click="MarkOutButton_Click" ToolTip="Set Mark Out at playhead"/>
-                                    <TextBlock x:Name="MarkRangeText" VerticalAlignment="Center"
-                                               Foreground="{StaticResource Accent2Brush}" FontSize="12"
-                                               Text="In — · Out —"/>
-                                </StackPanel>
+                                <StackPanel x:Name="VideoEditorChrome" Visibility="Collapsed" Margin="0,8,0,0">
+                                <!-- What just happened (split, nothing selected, exported…). ConvertStatusText sits in a
+                                     strip that is never shown, so Split / Delete looked like they did nothing. -->
+                                <TextBlock x:Name="VideoEditStatusText" Text="{Binding Text, ElementName=ConvertStatusText}"
+                                           Foreground="{StaticResource NetieInk}" FontSize="12.5" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" Margin="2,0,0,0"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
 
                                 <!-- Multi-track timeline (V1 / A1 / A2 / OV / CC) -->
-                                <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="12"
-                                        Background="#14FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1">
+                                <Border Margin="0,8,0,0" Padding="12,8" CornerRadius="12"
+                                        Background="{StaticResource NetieSurface}" BorderBrush="{StaticResource NetieLine}" BorderThickness="1">
                                     <Grid>
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
@@ -1285,11 +1292,11 @@
                                             <Button x:Name="SplitButton" Content="✂ Split" Margin="0,0,8,6"
                                                     Style="{StaticResource EditorChipPrimary}"
                                                     Click="SplitAtPlayhead_Click"
-                                                    ToolTip="Cut at playhead into two clips"/>
+                                                    ToolTip="Cut at playhead into two clips (S)"/>
                                             <Button x:Name="CutMiddleButton" Content="Delete" Margin="0,0,8,6"
                                                     Style="{StaticResource EditorChipPrimary}"
                                                     IsEnabled="False" Click="CutMiddleButton_Click"
-                                                    ToolTip="Select a clip first — remove it (merge or black gap)"/>
+                                                    ToolTip="Select a clip first — remove it, merge or black gap (Delete)"/>
                                             <Button x:Name="BladeModeButton" Content="Select" Margin="0,0,8,6"
                                                     Style="{StaticResource EditorChip}"
                                                     Click="BladeModeButton_Click"
@@ -1307,10 +1314,19 @@
                                             <Button Content="Captions" Style="{StaticResource EditorChip}" Margin="0,0,8,6"
                                                     Click="AutoCaptionsButton_Click"
                                                     ToolTip="Local AI subtitles (whisper.cpp) — ZH+EN auto"/>
+                                            <Border Width="1" Height="22" Background="{StaticResource NetieLine}"
+                                                    Margin="2,0,10,6" VerticalAlignment="Center"/>
+                                            <Button Content="Mark In" Style="{StaticResource EditorChip}" Margin="0,0,8,6"
+                                                    Click="MarkInButton_Click" ToolTip="Set Mark In at playhead (I)"/>
+                                            <Button Content="Mark Out" Style="{StaticResource EditorChip}" Margin="0,0,8,6"
+                                                    Click="MarkOutButton_Click" ToolTip="Set Mark Out at playhead (O)"/>
+                                            <TextBlock x:Name="MarkRangeText" VerticalAlignment="Center" Margin="0,0,12,6"
+                                                       Foreground="{StaticResource Accent2Brush}" FontSize="12"
+                                                       Text="In — · Out —"/>
                                             <TextBlock x:Name="TimelineHintText"
                                                        Text="Move playhead → Split → select clip → Delete"
                                                        FontFamily="{StaticResource BodyFont}"
-                                                       Foreground="#E8FFFFFF"
+                                                       Foreground="{StaticResource NetieMuted}"
                                                        FontSize="12" FontWeight="SemiBold"
                                                        VerticalAlignment="Center" Margin="0,0,0,6"
                                                        TextWrapping="Wrap"/>
@@ -1321,7 +1337,7 @@
                                             <TextBlock Text="V1" Width="28" VerticalAlignment="Center"
                                                        Foreground="{StaticResource Accent2Brush}" FontSize="12" FontWeight="Bold"/>
                                             <Grid x:Name="TimelineTrackHost" Height="48"
-                                                  Background="#18000000"
+                                                  Background="{StaticResource NetieWash}"
                                                   SizeChanged="TimelineTrackHost_SizeChanged"
                                                   PreviewMouseLeftButtonDown="TimelineTrack_PreviewMouseLeftButtonDown"
                                                   PreviewMouseMove="TimelineTrack_PreviewMouseMove"
@@ -1329,7 +1345,7 @@
                                                   LostMouseCapture="TimelineTrack_LostMouseCapture"
                                                   PreviewMouseRightButtonUp="TimelineTrack_PreviewMouseRightButtonUp">
                                                 <Border Height="36" VerticalAlignment="Center" CornerRadius="8"
-                                                        Background="#2AFFFFFF" IsHitTestVisible="False"/>
+                                                        Background="{StaticResource NetieLine}" IsHitTestVisible="False"/>
                                                 <Canvas x:Name="TimelineClipCanvas" Height="36" VerticalAlignment="Center"
                                                         IsHitTestVisible="True"/>
                                                 <Border x:Name="TimelineKeepRange" Height="36" VerticalAlignment="Center"
@@ -1367,18 +1383,19 @@
                                         <DockPanel Grid.Row="2" Margin="0,4,0,0" LastChildFill="True">
                                             <TextBlock Text="A1" Width="28" VerticalAlignment="Center"
                                                        Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                            <Grid x:Name="AudioTrack1Host" Height="22" Background="#12FFFFFF"
+                                            <Grid x:Name="AudioTrack1Host" Height="22" Background="{StaticResource NetieWash}"
                                                   PreviewMouseLeftButtonDown="AudioTrack_PreviewMouseLeftButtonDown"
                                                   Tag="A1">
                                                 <Canvas x:Name="AudioTrack1Canvas" Height="18" VerticalAlignment="Center"/>
                                             </Grid>
                                         </DockPanel>
 
-                                        <!-- A2 (music / mute lane) -->
-                                        <DockPanel Grid.Row="3" Margin="0,4,0,0" LastChildFill="True">
+                                        <!-- A2 (music / mute lane). A2, OV and CC show only once they hold something
+                                             (UpdateTimelineLayout): three empty lanes took the room the picture needs. -->
+                                        <DockPanel x:Name="A2Lane" Grid.Row="3" Margin="0,4,0,0" LastChildFill="True">
                                             <TextBlock Text="A2" Width="28" VerticalAlignment="Center"
                                                        Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                            <Grid x:Name="AudioTrack2Host" Height="22" Background="#12FFFFFF"
+                                            <Grid x:Name="AudioTrack2Host" Height="22" Background="{StaticResource NetieWash}"
                                                   AllowDrop="True"
                                                   PreviewMouseLeftButtonDown="AudioTrack_PreviewMouseLeftButtonDown"
                                                   Tag="A2"
@@ -1388,20 +1405,20 @@
                                         </DockPanel>
 
                                         <!-- OV (Leave black / Add black / text) -->
-                                        <DockPanel Grid.Row="4" Margin="0,4,0,0" LastChildFill="True">
+                                        <DockPanel x:Name="OvLane" Grid.Row="4" Margin="0,4,0,0" LastChildFill="True">
                                             <TextBlock Text="OV" Width="28" VerticalAlignment="Center"
                                                        Foreground="{StaticResource MutedBrush}" FontSize="11"/>
-                                            <Grid x:Name="OverlayTrackHost" Height="22" Background="#12FFFFFF"
+                                            <Grid x:Name="OverlayTrackHost" Height="22" Background="{StaticResource NetieWash}"
                                                   ToolTip="Overlay cards (Leave black / Add black / text) — packed start + length. Burns on Export.">
                                                 <Canvas x:Name="OverlayTrackCanvas" Height="18" VerticalAlignment="Center"/>
                                             </Grid>
                                         </DockPanel>
 
                                         <!-- CC captions track -->
-                                        <DockPanel Grid.Row="5" Margin="0,6,0,0" LastChildFill="True">
+                                        <DockPanel x:Name="CcLane" Grid.Row="5" Margin="0,6,0,0" LastChildFill="True">
                                             <TextBlock Text="CC" Width="28" VerticalAlignment="Center"
                                                        Foreground="{StaticResource Accent2Brush}" FontSize="11" FontWeight="Bold"/>
-                                            <Grid x:Name="CaptionTrackHost" Height="28" Background="#12FFFFFF"
+                                            <Grid x:Name="CaptionTrackHost" Height="28" Background="{StaticResource NetieWash}"
                                                   ToolTip="Caption cues — drag to shift timing">
                                                 <Canvas x:Name="CaptionTrackCanvas" Height="24" VerticalAlignment="Center"/>
                                             </Grid>
@@ -1415,11 +1432,11 @@
 
                     <Border x:Name="LoadingOverlay" Visibility="Collapsed">
                         <Border.Background>
-                            <SolidColorBrush Color="#10141C" Opacity="0.72"/>
+                            <SolidColorBrush Color="{StaticResource NetiePaperColor}" Opacity="0.72"/>
                         </Border.Background>
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <Border Padding="28,20" CornerRadius="16" BorderBrush="#38FFFFFF" BorderThickness="1"
-                                    Background="#28FFFFFF">
+                            <Border Padding="28,20" CornerRadius="16" BorderBrush="{StaticResource NetieVeil38}" BorderThickness="1"
+                                    Background="{StaticResource NetieVeil28}">
                                 <StackPanel>
                                     <TextBlock Text="Loading…"
                                                FontFamily="{StaticResource DisplayFont}"
@@ -1435,7 +1452,7 @@
                                                    Minimum="0" Maximum="100" Value="0"
                                                    Visibility="Collapsed"
                                                    Foreground="{StaticResource Accent2Brush}"
-                                                   Background="#28FFFFFF"/>
+                                                   Background="{StaticResource NetieVeil28}"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -1451,14 +1468,14 @@
                        Placement="Relative" AllowsTransparency="True" StaysOpen="True"
                        PopupAnimation="Fade" Focusable="False">
                     <Border x:Name="DocFloatHost" CornerRadius="16" Padding="10,8" MaxWidth="720"
-                            BorderBrush="#66FFFFFF" BorderThickness="1"
+                            BorderBrush="{StaticResource NetieFloatLine}" BorderThickness="1"
                             MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <Border.Background>
-                            <SolidColorBrush Color="#D8F4F6F8"/>
+                            <SolidColorBrush Color="{StaticResource NetieFloatColor}"/>
                         </Border.Background>
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270"
-                                              Color="#000000" Opacity="0.35"/>
+                                              Color="#000000" Opacity="0.14"/>
                         </Border.Effect>
                     </Border>
                 </Popup>
@@ -1484,18 +1501,18 @@
                 </Popup>
 
                 <Border x:Name="PdfSpaceRail" Grid.Column="3" Visibility="Collapsed"
-                        Background="#F3F3F3" BorderBrush="#D6D6D6"
+                        Background="{StaticResource NetieSidebar}" BorderBrush="{StaticResource NetieLine}"
                         BorderThickness="1,0,0,0" Padding="10,12,10,12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock Text="TOOLS" FontFamily="{StaticResource DisplayFont}"
-                                       Foreground="#6E6E6E" FontSize="11"
+                                       Foreground="{StaticResource NetieMuted}" FontSize="11"
                                        FontWeight="SemiBold" Margin="4,0,0,10"/>
                             <Button Style="{StaticResource DocRailButton}"
                                     Click="PdfFillAndSign_Click"
                                     ToolTip="Type in a cell and place a signature">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#0B5CAB" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Fill &amp; Sign" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1504,7 +1521,7 @@
                                     Click="PdfEditTextMode_Click"
                                     ToolTip="Native text — click a word to replace">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#7A3E9D" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Edit PDF" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1513,7 +1530,7 @@
                                     Click="PdfModeComment_Click"
                                     ToolTip="Highlight markup">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#2E7D32" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Comment" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1522,7 +1539,7 @@
                                     Click="PdfModeOrganize_Click"
                                     ToolTip="Reorder, extract, split, rotate, merge">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#E65100" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Organize" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1531,7 +1548,7 @@
                                     Click="PdfMerge_Click"
                                     ToolTip="Merge PDFs">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#00838F" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Combine" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1540,7 +1557,7 @@
                                     Click="PdfCreateBlank_Click"
                                     ToolTip="Create a blank Letter page next to this file">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#546E7A" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Blank PDF" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1548,7 +1565,7 @@
                             <Button Style="{StaticResource DocRailButton}"
                                     Click="PdfExportAsMenu_Click">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#1565C0" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Export" VerticalAlignment="Center"/>
                                 </DockPanel>
@@ -1556,7 +1573,7 @@
                             <Button Style="{StaticResource DocRailButton}"
                                     Click="PdfProtect_Click">
                                 <DockPanel>
-                                    <Border Width="22" Height="22" Background="#C62828" CornerRadius="3"
+                                    <Border Width="22" Height="22" Background="{StaticResource NetieTintStrong}" CornerRadius="6"
                                             DockPanel.Dock="Left" Margin="0,0,10,0"/>
                                     <TextBlock Text="Protect" VerticalAlignment="Center"/>
                                 </DockPanel>

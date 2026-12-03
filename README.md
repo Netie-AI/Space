@@ -98,7 +98,7 @@ Upload `dist\NetieSpace-Setup.zip`. Recipients:
 
 No separate .NET install needed (self-contained). WebView2 Runtime is usually already on Windows 10/11.
 
-↓ MD / ↓ PDF need Python + `requirements.txt` (or build with `-IncludeVenv` for a larger bundle).
+↓ MD / ↓ PDF run on the Python that `publish.ps1` bundles in `python\` (DR-0003, `requirements-ship.lock`). From source they use the repo venv and `requirements.txt`.
 
 Video crop / merge / cut-middle need FFmpeg:
 

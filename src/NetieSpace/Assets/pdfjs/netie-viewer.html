@@ -5,42 +5,41 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>Netie PDF</title>
   <style>
+    /* Chrome colours come from the shared Netie theme (--n-*), injected by the host; PDF pages stay white. */
     :root {
-      color-scheme: dark;
-      --glass: rgba(22, 28, 38, 0.52);
-      --glass-border: rgba(255, 255, 255, 0.14);
-      --glass-hi: rgba(255, 255, 255, 0.08);
-      --accent: #5ec4b8;
-      --text: #f2f4f8;
-      --muted: #a8b0c0;
-      --chip: rgba(42, 49, 64, 0.72);
+      --glass: var(--n-float);
+      --glass-border: var(--n-popup-line);
+      --glass-hi: var(--n-wash);
+      --accent: var(--n-accent);
+      --text: var(--n-ink);
+      --muted: var(--n-muted);
+      --chip: var(--n-chip);
     }
     html.doc-app {
-      color-scheme: light;
-      --doc-canvas: #E8E8E8;
-      --doc-toolbar: #F5F5F5;
-      --doc-rail: #F3F3F3;
+      --doc-canvas: var(--n-canvas);
+      --doc-toolbar: var(--n-sidebar);
+      --doc-rail: var(--n-sidebar);
       --doc-page: #FFFFFF;
-      --doc-line: #D6D6D6;
-      --doc-text: #2C2C2C;
-      --doc-muted: #6E6E6E;
-      --doc-accent: #0B5CAB;
-      --doc-hover: #E8F2FF;
-      --doc-on: #D6E8F8;
-      --doc-save: #0B5CAB;
-      --accent: #0B5CAB;
-      --text: #2C2C2C;
-      --muted: #6E6E6E;
-      --chip: #FFFFFF;
-      --glass: #F5F5F5;
-      --glass-border: #D6D6D6;
-      --glass-hi: #FFFFFF;
+      --doc-line: var(--n-line);
+      --doc-text: var(--n-ink);
+      --doc-muted: var(--n-muted);
+      --doc-accent: var(--n-primary);
+      --doc-hover: var(--n-tint);
+      --doc-on: var(--n-tint-strong);
+      --doc-save: var(--n-primary);
+      --accent: var(--n-primary);
+      --text: var(--n-ink);
+      --muted: var(--n-muted);
+      --chip: var(--n-paper);
+      --glass: var(--n-sidebar);
+      --glass-border: var(--n-line);
+      --glass-hi: var(--n-paper);
     }
     html, body { margin: 0; height: 100%; background: var(--doc-canvas, #E8E8E8); color: var(--text);
-      font: 600 13px "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+      font: 600 13px var(--n-font);
       overflow: hidden; user-select: none;
       display: flex; flex-direction: column; }
-    html:not(.doc-app), html:not(.doc-app) body { background: #10141c; color: var(--text); }
+    html:not(.doc-app), html:not(.doc-app) body { background: var(--n-canvas); color: var(--text); }
     html.doc-app, html.doc-app body { background: var(--doc-canvas); color: var(--doc-text);
       font-weight: 600; }
     *::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -48,13 +47,10 @@
     *::-webkit-scrollbar-corner { background: transparent; }
     *::-webkit-scrollbar-track { background: transparent; }
     *::-webkit-scrollbar-thumb {
-      background: rgba(255,255,255,0.22); border-radius: 999px;
+      background: var(--n-thumb); border-radius: 999px;
       border: 2px solid transparent; background-clip: content-box; }
-    *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.36); background-clip: content-box; }
-    * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.28) transparent; }
-    html.doc-app *::-webkit-scrollbar-thumb { background: #C4C4C4; background-clip: content-box; }
-    html.doc-app *::-webkit-scrollbar-thumb:hover { background: #A8A8A8; background-clip: content-box; }
-    html.doc-app * { scrollbar-color: #C4C4C4 transparent; }
+    *::-webkit-scrollbar-thumb:hover { background: var(--n-thumb-hover); background-clip: content-box; }
+    * { scrollbar-width: thin; scrollbar-color: var(--n-thumb) transparent; }
     @media (prefers-reduced-motion: reduce) {
       #toolbar button:active { transform: none !important; }
       #viewer { scroll-behavior: auto !important; }
@@ -117,7 +113,7 @@
     #viewer { flex: 1; overflow: auto; text-align: center; padding: 14px 12px; position: relative;
       cursor: default; scroll-behavior: auto; min-height: 0; min-width: 0; background: var(--doc-canvas, #E8E8E8);
       display: flex; flex-direction: column; align-items: center; }
-    html:not(.doc-app) #viewer { background: #10141c; }
+    html:not(.doc-app) #viewer { background: var(--n-canvas); }
     html.doc-app #viewer { background: var(--doc-canvas); }
     #viewer.fit-mode { padding: 14px 12px; }
     #viewer.single .page-wrap { display: none; }
@@ -130,12 +126,12 @@
     #pageHud {
       position: absolute; right: 16px; bottom: 16px; z-index: 45;
       display: none; flex-direction: column; gap: 4px;
-      background: #F5F5F5; border: 1px solid #D6D6D6; border-radius: 4px; padding: 4px;
+      background: var(--n-sidebar); border: 1px solid var(--n-line); border-radius: var(--n-radius); padding: 4px;
       box-shadow: 0 2px 8px #0002; }
     #pageHud button {
-      width: 32px; height: 28px; border: 0; background: transparent; color: #2C2C2C;
+      width: 32px; height: 28px; border: 0; background: transparent; color: var(--n-ink);
       cursor: pointer; border-radius: 3px; font: 700 13px "Segoe UI", sans-serif; }
-    #pageHud button:hover { background: #E8F2FF; }
+    #pageHud button:hover { background: var(--n-tint); }
     html.canvas-only #toolbar,
     html.canvas-only #pageHud { display: none !important; }
     html.slim-chrome #toolbar,
@@ -143,7 +139,7 @@
     html.slim-chrome #pageHud { display: none !important; }
     html.canvas-only.no-thumbs #thumbs { display: none !important; }
     html.canvas-only #main { flex: 1; height: 100%; min-height: 0; }
-    html.canvas-only, html.canvas-only body { background: #E8E8E8; }
+    html.canvas-only, html.canvas-only body { background: var(--n-canvas); }
     .page-wrap canvas { display: block; }
     .annotationLayer {
       position: absolute; left: 0; top: 0; right: auto; bottom: auto;
@@ -227,6 +223,13 @@
     .fill-text .handle { position: absolute; width: 10px; height: 10px; background: #2b6cb0;
       border: 1px solid #0e1218; border-radius: 2px; right: -5px; bottom: -5px; cursor: nwse-resize;
       z-index: 2; }
+    /* Move grip: a tab on the box's top-left edge, shown on hover / while editing. */
+    .fill-text .grip { position: absolute; left: -1.5px; top: -13px; width: 26px; height: 12px;
+      background: #2b6cb0; border-radius: 3px 3px 0 0; cursor: move; z-index: 2; display: none;
+      touch-action: none;
+      background-image: radial-gradient(#fff 1px, transparent 1.2px); background-size: 5px 4px;
+      background-position: 3px 2px; }
+    .fill-text:hover .grip, .fill-text.active .grip { display: block; }
     #fillDrawGhost { position: absolute; z-index: 34; pointer-events: none; display: none;
       border: 1.5px dashed #2b6cb0; background: rgba(43, 108, 176, 0.12); border-radius: 2px; }
     .fill-cell-flash { position: absolute; z-index: 28; pointer-events: none;
@@ -260,9 +263,11 @@
     /* Overlay, never in-flow: toggling the banner must not shift the pages
        under the cursor (Acrobat's hint bar overlays the document too). */
     #banner { display: none; position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
-      background: #E8F2FF; color: #2C2C2C; padding: 8px 14px; border-radius: 4px;
+      background: var(--n-tint); color: var(--n-ink); padding: 8px 14px; border-radius: var(--n-radius);
       font-weight: 700; z-index: 50; box-shadow: 0 2px 8px #0002; white-space: nowrap;
-      width: fit-content; border: 1px solid #D6E8F8; }
+      width: fit-content; border: 1px solid var(--n-tint-strong);
+      pointer-events: none; transition: opacity 0.4s ease; }
+    #banner.fade { opacity: 0; }
     #status { margin-left: auto; opacity: 1; font-size: 12px; font-weight: 600; color: var(--doc-muted, #a8b0c0);
       max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bbox { position: absolute; border: 1px solid #0B5CAB88; background: #0B5CAB22;
@@ -395,6 +400,10 @@
     let fillDraw = null;
     /** @type {{id:string,ox:number,oy:number,wPt:number,hPt:number,xPt:number,yFromBottom:number}|null} */
     let fillResize = null;
+    /** Grip drag of a typed box: {id, pointerId, ox, oy, xPt, yFromBottom}. */
+    let fillMove = null;
+    /** Fill was on when Sign took over; it comes back once the signature is placed or cancelled. */
+    let resumeFillAfterStamp = false;
     let fillDrawSuppressClick = false;
     /** @type {{id:string,page:number,xPt:number,yFromBottom:number,stampW:number,stampH:number,dataUrl:string,el:HTMLElement}[]} */
     let overlays = [];
@@ -418,6 +427,16 @@
     const stampImg = document.getElementById('stampImg');
     const stampFloatBar = document.getElementById('stampFloatBar');
     const banner = document.getElementById('banner');
+    // The hint banner sits over the page, so it fades out a few seconds after each new message
+    // and never takes clicks: it must not hide or block the line you are about to sign or type on.
+    let bannerFadeTimer = 0;
+    new MutationObserver(() => {
+      if (banner.style.display === 'none') return;
+      banner.classList.remove('fade');
+      clearTimeout(bannerFadeTimer);
+      bannerFadeTimer = setTimeout(() => banner.classList.add('fade'), 3500);
+    }).observe(banner, { childList: true, characterData: true, subtree: true,
+      attributes: true, attributeFilter: ['style'] });
     const stampBtn = document.getElementById('stampBtn');
     const stampConfirmBtn = document.getElementById('stampConfirmBtn');
     const pageInput = document.getElementById('pageInput');
@@ -781,8 +800,27 @@
       entry.annotDiv.style.top = '0';
     }
 
+    /**
+     * Every page not yet drawn at this scale gets its final CSS size now (its old bitmap stretches
+     * until the sharp render lands). Placeholders used to keep their first size, so far pages were
+     * a different width, the scrollbar lied, and pages jumped or showed blank while scrolling.
+     */
+    function sizeUnrenderedPages() {
+      const cssScale = Math.min(4, Math.max(0.25, scale));
+      for (const entry of pageMap.values()) {
+        if (entry.rendered) continue;
+        const w = Math.floor(entry.widthPt * cssScale) + 'px';
+        const h = Math.floor(entry.heightPt * cssScale) + 'px';
+        if (entry.canvas.style.width !== w || entry.canvas.style.height !== h) {
+          entry.canvas.style.width = w;
+          entry.canvas.style.height = h;
+        }
+      }
+    }
+
     async function renderVisiblePages(forceAllNear) {
       if (!pdf) return;
+      sizeUnrenderedPages();
       const vr = viewer.getBoundingClientRect();
       const tasks = [];
       for (const [n, entry] of pageMap) {
@@ -1261,25 +1299,109 @@
       handle.className = 'handle';
       el.appendChild(img);
       el.appendChild(handle);
+      el.style.touchAction = 'none';
+      // The whole drag runs on pointer events with capture. Cancelling pointerdown (needed so the
+      // page does not select text) makes the browser drop the mousemove / mouseup that the drag
+      // used to listen to - the box never followed the cursor and then stuck to it after release.
       el.addEventListener('pointerdown', (ev) => {
-        selectOverlay(placement.id);
-        const mode = ev.target === handle ? 'resize' : 'move';
+        if (ev.button !== 0) return;
+        const o = overlays.find(x => x.id === placement.id) || placement;
+        selectOverlay(o.id);
         boxDrag = {
-          mode, id: placement.id,
+          mode: ev.target === handle ? 'resize' : 'move', id: o.id, pointerId: ev.pointerId,
           ox: ev.clientX, oy: ev.clientY,
           left: parseFloat(el.style.left) || 0,
           top: parseFloat(el.style.top) || 0,
-          w: el.offsetWidth, h: el.offsetHeight
+          w: el.offsetWidth, h: el.offsetHeight, moved: false
         };
         pendingOverlay = el;
-        pendingPlacement = overlays.find(o => o.id === placement.id) || placement;
-        stampPending = !committed;
-        stampConfirmBtn.style.display = committed ? 'none' : 'inline-block';
+        // Read the live state: the closure's `committed` was the value at creation, so every touch
+        // of an already-kept signature used to re-arm "pending" and block Fill clicks.
+        if (!o.committed) {
+          pendingPlacement = o;
+          stampPending = true;
+          stampConfirmBtn.style.display = 'inline-block';
+        }
         try { el.setPointerCapture(ev.pointerId); } catch (_) {}
         ev.preventDefault();
         ev.stopPropagation();
       });
+      el.addEventListener('pointermove', (ev) => {
+        if (boxDrag && boxDrag.id === placement.id && boxDrag.pointerId === ev.pointerId) stampDragMove(ev);
+      });
+      const endDrag = (ev) => {
+        if (!boxDrag || boxDrag.id !== placement.id || boxDrag.pointerId !== ev.pointerId) return;
+        try { el.releasePointerCapture(ev.pointerId); } catch (_) {}
+        stampDragEnd();
+      };
+      el.addEventListener('pointerup', endDrag);
+      el.addEventListener('pointercancel', endDrag);
+      el.addEventListener('lostpointercapture', endDrag);
       return el;
+    }
+
+    /** Live drag of a placed signature: move, or resize from the corner (proportions kept; Shift frees them). */
+    function stampDragMove(ev) {
+      const el = pendingOverlay;
+      const o = overlays.find(x => x.id === boxDrag?.id);
+      if (!el || !boxDrag || !o) return;
+      const dx = ev.clientX - boxDrag.ox, dy = ev.clientY - boxDrag.oy;
+      if (!boxDrag.moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+      boxDrag.moved = true;
+      const entry = pageMap.get(o.page);
+      const box = entry ? pageCssBox(entry) : null;
+      if (boxDrag.mode === 'move') {
+        let left = boxDrag.left + dx, top = boxDrag.top + dy;
+        if (box) {   // keep the box on its page
+          left = Math.max(box.ox, Math.min(left, box.ox + box.cssW - boxDrag.w));
+          top = Math.max(box.oy, Math.min(top, box.oy + box.cssH - boxDrag.h));
+        }
+        el.style.left = left + 'px';
+        el.style.top = top + 'px';
+      } else {
+        let w = boxDrag.w + dx, h = boxDrag.h + dy;
+        if (!ev.shiftKey && boxDrag.w > 0 && boxDrag.h > 0) {
+          const k = boxDrag.w / boxDrag.h;
+          if (Math.abs(dx) / boxDrag.w >= Math.abs(dy) / boxDrag.h) h = w / k; else w = h * k;
+        }
+        if (box) {
+          w = Math.min(w, box.ox + box.cssW - boxDrag.left);
+          h = Math.min(h, box.oy + box.cssH - boxDrag.top);
+        }
+        el.style.width = Math.max(24, w) + 'px';
+        el.style.height = Math.max(12, h) + 'px';
+      }
+      positionStampFloatBar();
+    }
+
+    function stampDragEnd() {
+      const d = boxDrag;
+      boxDrag = null;
+      if (!d) return;
+      const o = overlays.find(x => x.id === d.id);
+      if (!o) return;
+      if (d.moved) {
+        placementFromOverlayCss(o);
+        layoutOverlay(o);
+        if (o.committed) postStampGeometry(o);
+        else pendingPlacement = o;
+        status.textContent = 'Moved · arrow keys nudge 1 pt, Shift+arrow 10 pt';
+      }
+      positionStampFloatBar();
+    }
+
+    /** Arrow-key nudge of the selected signature, in PDF points, kept on its page. */
+    function nudgeStamp(dxPt, dyPt) {
+      const o = overlays.find(x => x.id === selectedOverlayId);
+      const entry = o ? pageMap.get(o.page) : null;
+      if (!o || !entry) return false;
+      o.xPt = Math.max(0, Math.min(entry.widthPt - o.stampW, o.xPt + dxPt));
+      o.yFromBottom = Math.max(0, Math.min(entry.heightPt - o.stampH, o.yFromBottom + dyPt));
+      layoutOverlay(o);
+      positionStampFloatBar();
+      if (o.committed) postStampGeometry(o);
+      status.textContent = `Signature at ${o.xPt.toFixed(0)}, ${o.yFromBottom.toFixed(0)} pt`;
+      return true;
     }
 
     function layoutOverlay(o) {
@@ -1395,6 +1517,15 @@
       e.stopPropagation();
       deleteSelectedStamp();
     });
+    const NUDGE_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+    // Clicking anywhere off a signature (and off its bar) deselects it, so arrows turn pages again.
+    document.addEventListener('pointerdown', (ev) => {
+      if (!selectedOverlayId) return;
+      if (ev.target.closest?.('.stamp-overlay, #stampFloatBar')) return;
+      selectOverlay(null);
+    }, true);
+
     window.addEventListener('keydown', (ev) => {
       const tag = (ev.target && ev.target.tagName) || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || ev.target?.isContentEditable;
@@ -1405,10 +1536,22 @@
         ev.preventDefault();
         return;
       }
+      // A selected signature moves with the arrows (1 pt, Shift 10 pt) instead of turning the page.
+      const nudge = NUDGE_KEYS[ev.key];
+      if (nudge && !typing && !ev.altKey && !ev.ctrlKey && !ev.metaKey && selectedOverlayId) {
+        const step = ev.shiftKey ? 10 : 1;
+        if (nudgeStamp(nudge[0] * step, nudge[1] * step)) { ev.preventDefault(); return; }
+      }
       if (!typing && !ev.altKey && !ev.metaKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
         ev.preventDefault();
         document.getElementById(ev.key === 'ArrowLeft' ? 'prev' : 'next')?.click();
         return;
+      }
+      // Ctrl + / Ctrl − / Ctrl 0 zoom the page, never the whole window.
+      if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && pdf) {
+        if (ev.key === '=' || ev.key === '+') { ev.preventDefault(); zoomAt(scale * 1.2); return; }
+        if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); zoomAt(scale / 1.2); return; }
+        if (ev.key === '0') { ev.preventDefault(); applyFit(false); return; }
       }
       if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'f' || ev.key === 'F')) {
         ev.preventDefault();
@@ -1720,6 +1863,60 @@
       return { x: left + 2, y: top + 2, w: right - left - 3, h: bottom - top - 3, kind: 'cell' };
     }
 
+    /**
+     * Block-letter boxes (IC number, a name in capitals): a row of equal, narrow cells. From the clicked
+     * cell (canvas px, from detectCellAt) walk left and right across vertical rules spaced like it.
+     * Three or more boxes make a comb: one character per box, like Acrobat's comb fields.
+     */
+    function detectCombRow(entry, cell) {
+      const cv = entry.canvas;
+      const pxPerPt = cv.width / entry.widthPt;
+      if (cell.w > 42 * pxPerPt || cell.w < 6 * pxPerPt || cell.w / Math.max(1, cell.h) > 1.9) return null;
+      const y0 = Math.round(cell.y + cell.h * 0.2), y1 = Math.round(cell.y + cell.h * 0.8);
+      if (y1 - y0 < 3) return null;
+      const span = Math.round(60 * (cell.w + 3));
+      const xa = Math.max(0, Math.round(cell.x - span));
+      const xb = Math.min(cv.width - 1, Math.round(cell.x + cell.w + span));
+      const w = xb - xa + 1, h = y1 - y0 + 1;
+      let data;
+      try { data = cv.getContext('2d', { willReadFrequently: true }).getImageData(xa, y0, w, h).data; }
+      catch (_) { return null; }
+      // Vertical rules = columns dark across the middle of the row; runs collapse to their centre.
+      const rules = [];
+      let runStart = -1;
+      for (let x = 0; x <= w; x++) {
+        let rule = false;
+        if (x < w) {
+          let dark = 0;
+          for (let y = 0; y < h; y++) {
+            const i = (y * w + x) * 4;
+            if (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 < 130) dark++;
+          }
+          rule = dark / h > 0.85;
+        }
+        if (rule && runStart < 0) runStart = x;
+        if (!rule && runStart >= 0) { rules.push(xa + (runStart + x - 1) / 2); runStart = -1; }
+      }
+      const nearest = (target) => {
+        let best = -1, bd = 4;
+        rules.forEach((r, i) => { const d = Math.abs(r - target); if (d < bd) { bd = d; best = i; } });
+        return best;
+      };
+      const li = nearest(cell.x - 2), ri = nearest(cell.x + cell.w + 1);
+      if (li < 0 || ri !== li + 1) return null;
+      const pitch = rules[ri] - rules[li];
+      const tol = Math.max(2, pitch * 0.18);
+      let a = li, b = ri;
+      while (a > 0 && Math.abs(rules[a] - rules[a - 1] - pitch) <= tol) a--;
+      while (b < rules.length - 1 && Math.abs(rules[b + 1] - rules[b] - pitch) <= tol) b++;
+      const n = b - a;
+      if (n < 3) return null;
+      return { x: rules[a], w: rules[b] - rules[a], n };
+    }
+
+    /** Canvas used only to measure text (comb layout and per-box baking). */
+    const measureCtx = document.createElement('canvas').getContext('2d');
+
     function flashCell(entry, cellPx) {
       const { cssW, cssH, ox, oy } = pageCssBox(entry);
       const sx = cssW / (entry.canvas.width || 1), sy = cssH / (entry.canvas.height || 1);
@@ -1746,8 +1943,46 @@
       const handle = document.createElement('div');
       handle.className = 'handle';
       handle.title = 'Drag to resize box';
+      // Move grip (Acrobat's box border): drag to place the text exactly; Alt+arrows nudge by 1 pt.
+      const grip = document.createElement('div');
+      grip.className = 'grip';
+      grip.title = 'Drag to move · Alt+arrows nudge';
       el.appendChild(inner);
       el.appendChild(handle);
+      el.appendChild(grip);
+      grip.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        fillMove = { id: f.id, pointerId: ev.pointerId, ox: ev.clientX, oy: ev.clientY,
+          xPt: f.xPt, yFromBottom: f.yFromBottom };
+        activeFillId = f.id;
+        el.classList.add('active');
+        positionFillFloatBar();
+        try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
+      });
+      grip.addEventListener('pointermove', (ev) => {
+        if (!fillMove || fillMove.id !== f.id || fillMove.pointerId !== ev.pointerId) return;
+        const entry = pageMap.get(f.page);
+        if (!entry) return;
+        const { cssW, cssH } = pageCssBox(entry);
+        const dxPt = ((ev.clientX - fillMove.ox) / cssW) * entry.widthPt;
+        const dyPt = ((ev.clientY - fillMove.oy) / cssH) * entry.heightPt;
+        f.xPt = Math.max(0, Math.min(entry.widthPt - f.wPt, fillMove.xPt + dxPt));
+        f.yFromBottom = Math.max(0, Math.min(entry.heightPt - f.hPt, fillMove.yFromBottom - dyPt));
+        layoutFillField(f);
+        positionFillFloatBar();
+      });
+      const endMove = (ev) => {
+        if (!fillMove || fillMove.id !== f.id || fillMove.pointerId !== ev.pointerId) return;
+        fillMove = null;
+        try { grip.releasePointerCapture(ev.pointerId); } catch (_) {}
+        scheduleFillPost();
+        fillInner(el)?.focus();
+      };
+      grip.addEventListener('pointerup', endMove);
+      grip.addEventListener('pointercancel', endMove);
+      grip.addEventListener('lostpointercapture', endMove);
       handle.addEventListener('mousedown', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1765,7 +2000,18 @@
         positionFillFloatBar();
       });
       inner.addEventListener('input', () => {
-        f.text = inner.textContent || '';
+        let text = inner.textContent || '';
+        if (f.comb && text.length > f.comb) {
+          // A row of boxes holds exactly that many characters (Acrobat comb fields do the same).
+          text = text.slice(0, f.comb);
+          inner.textContent = text;
+          const sel = window.getSelection();
+          sel?.selectAllChildren(inner);
+          sel?.collapseToEnd();
+          status.textContent = `All ${f.comb} boxes are full`;
+        }
+        f.text = text;
+        if (f.comb) inner.scrollLeft = 0;
         scheduleFillPost();
       });
       inner.addEventListener('focus', () => {
@@ -1791,6 +2037,13 @@
       });
       inner.addEventListener('keydown', (ev) => {
         ev.stopPropagation();
+        const nudge = NUDGE_KEYS[ev.key];
+        if (nudge && ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+          ev.preventDefault();
+          const step = ev.shiftKey ? 10 : 1;
+          nudgeFill(f, nudge[0] * step, nudge[1] * step);
+          return;
+        }
         if (ev.key === 'Enter') { ev.preventDefault(); inner.blur(); }
         else if (ev.key === 'Escape') { ev.preventDefault(); inner.blur(); }
       });
@@ -1805,6 +2058,18 @@
       return el?.querySelector?.('.fill-inner') || null;
     }
 
+    /** Alt+arrow nudge of a typed box in PDF points, kept on its page. */
+    function nudgeFill(f, dxPt, dyPt) {
+      const entry = pageMap.get(f.page);
+      if (!entry) return;
+      f.xPt = Math.max(0, Math.min(entry.widthPt - f.wPt, f.xPt + dxPt));
+      f.yFromBottom = Math.max(0, Math.min(entry.heightPt - f.hPt, f.yFromBottom + dyPt));
+      layoutFillField(f);
+      positionFillFloatBar();
+      scheduleFillPost();
+      status.textContent = `Text box at ${f.xPt.toFixed(0)}, ${f.yFromBottom.toFixed(0)} pt`;
+    }
+
     function layoutFillField(f) {
       const entry = pageMap.get(f.page);
       if (!entry || !f.el) return;
@@ -1817,8 +2082,25 @@
       f.el.style.height = Math.max(8, f.hPt * ky) + 'px';
       const inner = fillInner(f.el);
       if (inner) {
-        inner.style.fontSize = Math.max(6, f.fontPt * ky) + 'px';
+        const fontPx = Math.max(6, f.fontPt * ky);
+        inner.style.fontSize = fontPx + 'px';
         inner.style.lineHeight = Math.max(8, f.hPt * ky) + 'px';
+        if (f.comb) {
+          // One character per box: a fixed-advance font plus letter-spacing puts character i in box i,
+          // and the caret moves box by box.
+          const pitchPx = (f.wPt / f.comb) * kx;
+          measureCtx.font = `${fontPx}px Consolas, "Courier New", monospace`;
+          const adv = measureCtx.measureText('M').width || fontPx * 0.55;
+          f.el.classList.add('comb');
+          inner.style.fontFamily = 'Consolas, "Courier New", monospace';
+          inner.style.letterSpacing = Math.max(0, pitchPx - adv) + 'px';
+          inner.style.paddingLeft = Math.max(0, (pitchPx - adv) / 2) + 'px';
+          inner.style.paddingRight = '0';
+          // Room for the spacing after the last character and the caret: without it a full row
+          // overflowed and the editor scrolled sideways, pushing every character off its box.
+          inner.style.width = `calc(100% + ${pitchPx}px)`;
+          inner.scrollLeft = 0;
+        }
         if (inner.textContent !== (f.text || '')) inner.textContent = f.text || '';
       }
       if (f.el.parentElement !== entry.wrap) entry.wrap.appendChild(f.el);
@@ -1881,17 +2163,21 @@
       const yBotPt = p.entry.heightPt - (p.y / p.entry.canvas.height) * p.entry.heightPt;
       let rect = fillFieldRectAt(p.page, xPt, yBotPt);
       let snapped = rect ? 'acroform' : '';
+      let comb = 0;
       if (!rect) {
         const cell = detectCellAt(p.entry, p.x, p.y);
         if (cell) {
+          const row = cell.kind === 'cell' ? detectCombRow(p.entry, cell) : null;
+          const box = row ? { x: row.x, y: cell.y, w: row.w, h: cell.h } : cell;
           rect = {
-            xPt: (cell.x / p.entry.canvas.width) * p.entry.widthPt,
-            yFromBottom: p.entry.heightPt - ((cell.y + cell.h) / p.entry.canvas.height) * p.entry.heightPt,
-            wPt: (cell.w / p.entry.canvas.width) * p.entry.widthPt,
-            hPt: (cell.h / p.entry.canvas.height) * p.entry.heightPt
+            xPt: (box.x / p.entry.canvas.width) * p.entry.widthPt,
+            yFromBottom: p.entry.heightPt - ((box.y + box.h) / p.entry.canvas.height) * p.entry.heightPt,
+            wPt: (box.w / p.entry.canvas.width) * p.entry.widthPt,
+            hPt: (box.h / p.entry.canvas.height) * p.entry.heightPt
           };
-          snapped = cell.kind;
-          flashCell(p.entry, cell);
+          snapped = row ? 'comb' : cell.kind;
+          comb = row ? row.n : 0;
+          flashCell(p.entry, box);
         }
       }
       if (!rect) {
@@ -1901,10 +2187,13 @@
       addFillField({
         page: p.page,
         xPt: rect.xPt, yFromBottom: rect.yFromBottom, wPt: rect.wPt, hPt: rect.hPt,
-        fontPt: Math.min(28, Math.max(7, rect.hPt * 0.58)),
-        text: '', snapped, cover: false, focus: true
+        fontPt: comb
+          ? Math.min(rect.hPt * 0.62, (rect.wPt / comb) * 0.9)
+          : Math.min(28, Math.max(7, rect.hPt * 0.58)),
+        text: '', snapped, comb, cover: false, focus: true
       });
-      status.textContent = snapped === 'cell' ? 'Snapped to table cell — type'
+      status.textContent = comb ? `${comb} letter boxes — type, one character per box`
+        : snapped === 'cell' ? 'Snapped to table cell — type'
         : snapped === 'acroform' ? 'Snapped to form field — type'
         : snapped === 'line' ? 'On the line — type'
         : 'Type here · drag corner to resize · A / A / 🗑 above';
@@ -1990,12 +2279,27 @@
       fillPostTimer = null;
       post({
         type: 'fillTexts',
-        texts: fillFields.filter(f => (f.text || '').trim()).map(f => ({
-          id: f.id, page: f.page, xPt: f.xPt, yFromBottom: f.yFromBottom,
-          wPt: f.wPt, hPt: f.hPt, fontPt: f.fontPt, text: f.text,
-          cover: !!f.cover
-        }))
+        texts: fillFields.filter(f => (f.text || '').trim()).flatMap(fillTextItems)
       });
+    }
+
+    /**
+     * What the host bakes for one box. A comb row becomes one item per character, each centred in
+     * its own box (the host draws text left-aligned with 2 pt padding, in Segoe UI).
+     */
+    function fillTextItems(f) {
+      const base = { page: f.page, yFromBottom: f.yFromBottom, hPt: f.hPt, fontPt: f.fontPt, cover: !!f.cover };
+      if (!f.comb) return [{ ...base, id: f.id, xPt: f.xPt, wPt: f.wPt, text: f.text }];
+      const pitch = f.wPt / f.comb;
+      measureCtx.font = `${f.fontPt}px "Segoe UI", Arial, sans-serif`;
+      const items = [];
+      [...(f.text || '')].slice(0, f.comb).forEach((ch, i) => {
+        if (!ch.trim()) return;
+        const cw = measureCtx.measureText(ch).width;
+        items.push({ ...base, id: `${f.id}#${i}`, text: ch,
+          xPt: f.xPt + i * pitch + (pitch - cw) / 2 - 2, wPt: cw + 6 });
+      });
+      return items;
     }
 
     async function flushAllToHost() {
@@ -2038,9 +2342,11 @@
         fontPt: Math.min(48, Math.max(6, Number(t.fontPt) || 11)),
         text: t.text || '',
         snapped: t.snapped || '',
+        comb: Math.max(0, Number(t.comb) | 0),
         cover: !!t.cover,
         el: null
       };
+      if (f.comb) f.text = f.text.slice(0, f.comb);
       f.el = createFillEl(f);
       fillFields.push(f);
       layoutFillField(f);
@@ -2205,10 +2511,22 @@
       banner.style.display = 'block';
       banner.textContent = 'Drag signature boxes · Save is optional (autosave on)';
       status.textContent = 'Signature ready — drag anytime · writing into this file';
+      resumeFillAfterSign();
+    }
+
+    function resumeFillAfterSign() {
+      if (!resumeFillAfterStamp) return;
+      resumeFillAfterStamp = false;
+      if (fillMode) return;
+      enterFillMode();
+      status.textContent = 'Signature placed · click a box to keep typing';
     }
 
     function enterStampMode(dataUrl) {
       // Sign must win over Fill draw handlers — otherwise click/drag never places a stamp.
+      // In Fill & Sign, Fill comes back after the signature lands (or placement is cancelled):
+      // before, every cell click after signing did nothing until Fill was switched on again.
+      if (fillMode) resumeFillAfterStamp = true;
       exitFillMode();
       clearUncommitted();
       fillDraw = null;
@@ -2253,6 +2571,7 @@
       stampGhost.style.display = 'none';
       stampBtn.classList.remove('active', 'hot');
       stampBtn.textContent = 'Cancel placement';
+      resumeFillAfterSign();
     }
 
     function clearAllOverlays() {
@@ -2294,17 +2613,7 @@
           positionFillFloatBar();
         }
       }
-      if (boxDrag && pendingOverlay) {
-        const dx = ev.clientX - boxDrag.ox;
-        const dy = ev.clientY - boxDrag.oy;
-        if (boxDrag.mode === 'move') {
-          pendingOverlay.style.left = (boxDrag.left + dx) + 'px';
-          pendingOverlay.style.top = (boxDrag.top + dy) + 'px';
-        } else {
-          pendingOverlay.style.width = Math.max(24, boxDrag.w + dx) + 'px';
-          pendingOverlay.style.height = Math.max(16, boxDrag.h + dy) + 'px';
-        }
-      }
+      // Signature drags run on pointer events (createOverlayEl → stampDragMove).
     });
 
     // Scroll: overlays are absolute inside page-wrap — they move with the page.
@@ -2372,14 +2681,7 @@
         return;
       }
       if (boxDrag) {
-        const o = overlays.find(x => x.id === boxDrag.id);
-        if (o) {
-          placementFromOverlayCss(o);
-          if (o.committed) postStampGeometry(o);
-          else pendingPlacement = o;
-          positionStampFloatBar();
-        }
-        boxDrag = null;
+        stampDragEnd();
         ev.preventDefault();
         return;
       }
@@ -2625,16 +2927,65 @@
       clearTimeout(rescaleTimer);
       rescaleTimer = setTimeout(() => { rescaleAll(); }, 120);
     }
-    document.getElementById('zoomIn').onclick = () => {
-      scale = Math.min(4, scale + 0.15);
+    /**
+     * Zoom the pages (never the window) to `next`, keeping the point under (cx, cy) still - the
+     * viewport centre for buttons and keys. Pages resize instantly from their current bitmaps,
+     * marks follow, and one sharp re-render runs when the gesture stops.
+     */
+    function zoomAt(next, cx, cy) {
+      if (!pdf || !pageMap.size) return;
+      next = Math.min(4, Math.max(0.25, next));
+      if (Math.abs(next - scale) < 0.0005) return;
+      const vr = viewer.getBoundingClientRect();
+      if (cx == null || cy == null) { cx = vr.left + viewer.clientWidth / 2; cy = vr.top + viewer.clientHeight / 2; }
+      // Anchor: the page under the point, and where on that page it sits.
+      let anchor = null;
+      for (const entry of pageMap.values()) {
+        const r = entry.canvas.getBoundingClientRect();
+        if (cy >= r.top && cy <= r.bottom) {
+          anchor = { entry, fx: r.width ? (cx - r.left) / r.width : 0.5, fy: r.height ? (cy - r.top) / r.height : 0 };
+          break;
+        }
+      }
+      fitMode = false;
+      viewer.classList.remove('fit-mode');
+      scale = next;
+      for (const e of pageMap.values()) e.rendered = false;
+      sizeUnrenderedPages();
+      for (const e of pageMap.values()) {
+        e.wrap.style.setProperty('--scale-factor', String(scale));
+        if (e.annotDiv) {
+          e.annotDiv.style.setProperty('--scale-factor', String(scale));
+          e.annotDiv.style.width = e.canvas.style.width;
+          e.annotDiv.style.height = e.canvas.style.height;
+        }
+      }
+      layoutAllOverlays();
+      layoutAllFillFields();
+      layoutAllHighlights();
+      if (anchor) {
+        const r = anchor.entry.canvas.getBoundingClientRect();
+        viewer.scrollLeft += r.left + anchor.fx * r.width - cx;
+        viewer.scrollTop += r.top + anchor.fy * r.height - cy;
+      }
+      positionStampFloatBar();
+      positionFillFloatBar();
       scheduleRescale();
-    };
+    }
+
+    // Trackpad pinch arrives as Ctrl+wheel. Handle it here so the WebView never magnifies the whole
+    // window (toolbar included); the page zooms smoothly around the fingers / cursor instead.
+    viewer.addEventListener('wheel', (ev) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      const px = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+      zoomAt(scale * Math.exp(-px * 0.0022), ev.clientX, ev.clientY);
+    }, { passive: false });
+
+    document.getElementById('zoomIn').onclick = () => zoomAt(scale * 1.2);
     document.getElementById('hudZoomIn').onclick = () => document.getElementById('zoomIn').click();
     document.getElementById('hudZoomOut').onclick = () => document.getElementById('zoomOut').click();
-    document.getElementById('zoomOut').onclick = () => {
-      scale = Math.max(0.25, scale - 0.15);
-      scheduleRescale();
-    };
+    document.getElementById('zoomOut').onclick = () => zoomAt(scale / 1.2);
     document.getElementById('fit').onclick = async () => {
       await applyFit(false);
     };
@@ -2697,9 +3048,14 @@
         renderVisiblePages(true).then(() => { layoutAllOverlays(); layoutAllFillFields(); layoutAllHighlights(); paintAllSearchHits(); });
       }
       if (msg?.type === 'fitPage') applyFit(false);
+      if (msg?.type === 'zoomStep') {
+        if (msg.dir > 0) zoomAt(scale * 1.2);
+        else if (msg.dir < 0) zoomAt(scale / 1.2);
+        else applyFit(false);
+      }
       if (msg?.type === 'enterStampMode') enterStampMode(msg.dataUrl || stampDataUrl);
       if (msg?.type === 'enterFillMode') enterFillMode();
-      if (msg?.type === 'exitFillMode') exitFillMode();
+      if (msg?.type === 'exitFillMode') { resumeFillAfterStamp = false; exitFillMode(); }
       if (msg?.type === 'enterTextEditMode') {
         enterFillMode();
         bboxMode = true;
@@ -2876,7 +3232,7 @@
             fields: fillFields.map(f => ({
               id: f.id, page: f.page, xPt: +f.xPt.toFixed(2), yFromBottom: +f.yFromBottom.toFixed(2),
               wPt: +f.wPt.toFixed(2), hPt: +f.hPt.toFixed(2), fontPt: +f.fontPt.toFixed(2),
-              text: f.text, snapped: f.snapped, cover: !!f.cover, connected: !!f.el?.isConnected
+              text: f.text, snapped: f.snapped, comb: f.comb || 0, cover: !!f.cover, connected: !!f.el?.isConnected
             }))
           },
           highlightMode, markupKind,

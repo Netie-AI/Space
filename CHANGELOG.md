@@ -6,6 +6,107 @@ Append-only. Never edited, only added to. Newest first.
 
 - license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
 
+## 2026-12-02
+
+- Bundled Python built (founder: "Lean, build it"). DR-0003 is accepted and amended: it ships Python 3.14, not 3.13. python.org's last Windows build of 3.13 is 3.13.17. From 3.13.18 on, 3.13 gets security fixes as source only, so a bundled 3.13 could never be patched.
+  - `requirements-ship.txt` holds the Lean set, pinned at the versions the tests ran on. `requirements-ship.lock` has 23 packages, each with a hash. Two dependencies resolved one release newer than `.venv313`: cryptography 51.0.0 and soupsieve 4.1.4.
+  - `scripts/build-python-runtime.ps1`:
+    - Downloads `python-3.14.10-embed-amd64.zip` and checks it against the SHA-256 python.org publishes.
+    - Writes `python314._pth` and installs the lock as wheels only, with hashes.
+    - Precompiles `site-packages` and `tools\`.
+    - Appends every package and its declared licence to `THIRD-PARTY-NOTICES.txt` (new section 5).
+    - Fails above 150 MB, on any path over 180 characters, or when the packages do not import with junk `PYTHONHOME` / `PYTHONPATH` set.
+    - On this laptop: 2 min, 2,154 files, 104.5 MB. The `._pth` file does put Python in isolated mode.
+  - `publish.ps1` builds the runtime by default, before the AGPL gate. `-NoPython` skips it; `-IncludeVenv` is removed here and from `package-release.ps1`. `tools\__pycache__` is no longer copied. The gate on the result: 2,392 entries scanned, 0 banned.
+  - The installer copied the repo's `THIRD-PARTY-NOTICES.txt` over the package's copy, which would have dropped the generated package list. That second copy is removed.
+  - `package.yml`:
+    - setup-python 3.14 (used only to run pip).
+    - `scripts/smoke-python-runtime.py`: 9 conversions through the bundled Python, with PATH cut to the Windows folders and junk `PYTHONHOME` / `PYTHONPATH`. The cases are a DOCX with a picture, a text PDF to MD and HTML, a scanned PDF to MD and HTML, HTML, PPTX to MD, and PDF protect then unlock.
+    - All 9 pass here, at 1 to 7 s each.
+  - App: `PythonLocator` tries `python\python.exe` (with its `._pth`) first, then the repo venvs. Only a source checkout (with `NetieSpace.sln` above it) falls back to PATH `python`. An installed build without `python\` says "The conversion engine is missing from this install". Remove background says rembg is not included instead of trying pip. `NetieSpace.exe --doctor`, run from a copy beside the scratch package, shows pikepdf present. New: `PythonLocatorTests` (6).
+  - Engine without markitdown:
+    - Text PDFs go through pdfplumber: ruled tables become pipe tables where they stand. markitdown wrote the cells as loose lines after the closing paragraph.
+    - HTML goes through markdownify.
+    - PPTX to Markdown reads the slide XML: titles become headings, paragraphs a list, tables pipe tables. It replaces the plain per-slide fallback. It runs before pptx2md, whose import took 94 s here to return nothing. A deck with no slide text goes straight to pictures.
+    - Fixed in passing: slides were read in sorted file-name order, so slide10 came before slide2 in the peek preview and in Markdown. They now follow `presentation.xml`.
+  - Tests: new `tests/test_python_runtime_build.py`. The gate test now pins the runtime step. 6 new engine tests. The CI python job installs markdownify and pdfplumber by name.
+  - Results on this laptop:
+    - Every Python contract file passes except `test_ffmpeg_nle_export.py`. There, the PATH ffmpeg crashes (0xC0000005) in `drawtext`, twice. Not touched here; found, not fixed.
+    - All 156 engine tests pass, with 3 skips for optional pillow-heif and ocrmypdf, which CI installs.
+    - The full run needed per-conversion timeouts above 60 s. Importing svglib and reportlab from `.venv313` on this drive took 30 s with about 700 MB free. One test hit "WinError 1450 insufficient system resources" and passed when run alone.
+    - xunit: `PythonLocatorTests` 6 of 6 pass. The app builds.
+  - Not run: `package.yml` on CI, a clean-machine install.
+- Python packaging plan (founder: "Yes, plan it", on replacing the shipped venv with an embedded Python): `docs/decisions/DR-0003-ship-python-as-an-embedded-runtime.md`, status proposed.
+  - Findings: the package ships no Python, so conversions start PATH `python`, which is the Microsoft Store alias on a stock PC. `pdfmd>=1.6.0` in `requirements.txt` cannot install on any Python (its only release is 0.2.1) and wraps the AGPL pymupdf4llm. The full requirement set is 333 MB because of pptx2md (scipy, numpy) and markitdown (magika, onnxruntime); a lean set is 72 MB in 23 packages.
+  - Recommends: the python.org embeddable 3.13 runtime in `python\` with the lean set, pinned with hashes; no PATH fallback in installed builds; markitdown replaced by direct markdownify and pdfplumber calls; a clean-machine smoke test in `package.yml`. Nothing built yet.
+- `requirements.txt` lists `markdownify`. The DOCX-to-Markdown path from 2026-12-01 imports it, but it was only installed as a dependency of markitdown.
+- Corrections to the 2026-12-01 entry:
+  - `publish.ps1 -IncludeVenv` would not ship PyMuPDF. The AGPL gate scans the package and stops the publish, as DR-0002 records.
+  - pdfmd does not fail only on Python 3.13. No version 1.6.0 or later exists for any Python.
+
+## 2026-12-01
+
+- Peek key, hardened (founder: "is it still use space as hotkeys? wont be randomly trigger ... when we typing in another space or we are tpying inside there it wont trigger okay hotkey can feel free to change inside software", and "not always on top in setting").
+  - The keyboard hook runs on its own thread with its own message loop. It ran on the UI thread, where Windows routes every keystroke of every app through it, so any stall in Space became typing lag everywhere.
+  - Space opens a peek only when Explorer or the Desktop is the foreground window, with no Ctrl, Shift, Alt or Win held (Ctrl+Space and Shift+Space are Chinese IME chords, Win+Space switches layout, Alt+Space is the window menu) and no caret or text field focused, including the Windows 11 Explorer search box and address bar. "Space ignored" is logged at most once a minute.
+  - Tray menu: "Peek key" (Space, Ctrl+Shift+Space, or Off) and "Keep peek on top of other apps" (on by default, as before). Saved in prefs as `PeekHotkey` and `PeekAlwaysOnTop`.
+  - Any open editor (video edit, text, Markdown or CSV edit, the PDF workbench) keeps Space, the arrows and Home/End. In the video editor Space plays and pauses wherever focus is; S splits and I / O set Mark In / Out. A Space typed while the peek had focus used to close the Markdown editor.
+  - Checked on this laptop against the running app with a guarded script that sends keys only when the expected window is in front. Space opens and closes the peek on a selected file. Ctrl+Space and Shift+Space do nothing. Space types into Explorer's search box. Typing in another app with the pointer over Explorer goes to that app. The Ctrl+Shift+Space mode works, and the on-top switch sets and clears `WS_EX_TOPMOST`. Space in the Markdown editor leaves it open and the file unchanged.
+- Lag (founder: "use debug why lag"), measured on this laptop while other sessions left about 550 MB of 16 GB free:
+  - Reading Explorer's selection (Shell COM and UI Automation into explorer.exe) ran on the UI thread; one Space froze Space for 13 s. It now runs on its own STA thread with a 4 s limit ("Explorer is busy" balloon). Arrow and Home/End travel in the peek does the same.
+  - Cold start: the first Explorer lookup in a fresh process took 9.2 s (the next one 0.06 s), so a read-only Shell call now runs at start-up. Building the first peek window took 6.1 s (0.8 s the next time), so one hidden peek is built at idle and closed unshown. First Space to visible peek went from 10.5 s to 6.2 s on this loaded PC.
+  - Each open logs `Peek timing: build / show / load` in milliseconds. The glyph-font log line no longer lists every installed font family on the UI thread.
+  - Converter: a scanned PDF (no text layer) went through pdfmd and markitdown before falling back to page pictures, and importing markitdown (magika, onnxruntime) took 59 s of an 87 s export. Such PDFs now go straight to the picture path: 20 s to HTML and 10 s to Markdown on the same PC (`test_scan_pdf_skips_text_backends`). Text PDFs keep markitdown, which turns tables into Markdown tables.
+- Slimmer chrome (founder: "eveyrthign slightly thinner slimmer the top panlle too thick", "all synchronise ... liek the amrdown eidtor stykle ui"). The peek title row is 40 px (was 56) and holds the zoom controls, so the second toolbar row is gone. Peek buttons are 26 to 28 px, and icon buttons are 28 px app-wide. The Markdown, CSV and JSON viewers share one slim bar: 34 px, 26 px borderless buttons, and a hint that shortens to an ellipsis instead of wrapping to a second row. On this 200% screen the content starts at about 155 px instead of 280 px.
+- Markdown pictures (founder: "after dropconvert auto check source and become perfect ui with image connect all the iamges"):
+  - DOCX to Markdown now uses mammoth and markdownify. Headings, bold and tables (header row inferred) come through. Pictures are saved next to the file in `<name>.assets/imageN.png`, Typora style, linked relatively, and formats a browser cannot show are turned into PNG. Before, the pictures were dropped (`test_docx_md_keeps_structure_and_pictures`).
+  - The peek shows a Markdown file's own pictures. A relative link is pointed at the file only when the file exists inside the document's folder; parent-folder paths, links that escape the folder, web URLs and missing files are left as written (`MdPicturesTests`). The Edit view serves the document's folder on the same host as the Netie MD app, so its preview shows them too.
+- Python found per PC: `PythonLocator` takes the first of `.venv`, `.venv314`, `.venv313` and `.venv312` whose base Python exists on this machine (`pyvenv.cfg` home). The `.venv` on this portable drive points at a Python 3.14 install this laptop does not have, so conversion and background removal failed here. Conversion, background removal and the engine probes use the locator; `.venv*/` is git-ignored.
+- Editor fixes from the same pass:
+  - Ripple delete puts the playhead on the join; it used to show "00:02 / 00:01" and the deleted frame.
+  - Export stays in the editor; it used to drop to a plain peek of the new file.
+  - Done no longer sits in a zero-width slot on a freshly opened `--edit` window.
+  - Pictures fit by their display size, not pixel count: a 192-dpi screenshot was halved on a 200% screen and 300-dpi scans shrank to a stamp. The transparency checkerboard covers exactly the picture.
+  - Ctrl+wheel on a picture zooms around the pointer in proportional steps.
+  - In the Markdown and CSV editors, Ctrl+wheel and Ctrl + / - / 0 size the text instead of zooming the whole page, toolbar included, and the toolbar no longer slides away when idle.
+  - PDF zoom keys are handled once, by the viewer; the host applied a second, stale zoom and the page jumped.
+- Found and not fixed:
+  - Packaging (needs the founder): `.venv` holds PyMuPDF (AGPL), which `requirements.txt` says must never ship, and `publish.ps1 -IncludeVenv` would ship it. A venv also runs only where its base Python is installed, so a shipped one breaks conversion on other PCs; an embeddable Python is the fix.
+  - `publish.ps1` turns ReadyToRun off, so every user pays the full JIT of the peek window on the first Space.
+  - OpenVault sync answers 401 at start-up.
+  - `pdfmd` has no build for Python 3.13.
+- Tests on this laptop, run while other sessions left about 550 MB of RAM free:
+  - xunit: 1446 of 1461 passed. Of the 15 failures:
+    - The zoom-placement test pinned the old toolbar row. It is rewritten for the title-row layout and passes.
+    - 12 pass on rerun: 8 `BridgeCliTests` and 4 `MdHtmlTests`. On that rerun a different `MdHtmlTests` speed check took 4.2 s and failed, and the test host crashed at exit on a Chromium window-class error.
+    - 2 need the Python engines to answer a 2 s probe: the doctor test and `AuditDefaultsTests` (40 runnable tools, floor 51). Each import works but took 3 to 18 s here.
+  - PDF viewer stress: 45 of 45.
+  - Markdown and CSV editor headless check: 14 of 14.
+  - The guarded hotkey checks above.
+  - `test_convert_engine.py`: the new DOCX and scan tests pass on their own. The full file stops at `test_pdf_text_extracted_in_order` on its 60 s limit, because importing markitdown took about 64 s per process on this PC.
+- PRD: ledger row 54 is drafted (peek key setting and editor key rule, slim chrome, Markdown pictures, lag fixes; competitor-gap items and the venv packaging question parked) but not written. The prd-agent was not available in this session, and rows 52 and 53 are still waiting to be copied into the PRD as well.
+
+## 2026-11-30
+
+- One flat design, after the Claude desktop app (founder: "why so many different ui ... clean one design ... if the whole ui looks like claude interface ... edit video . sign stuff"). Supersedes the colours of the entry below; its token plumbing is unchanged.
+  - Look: `NetieTheme` light is warm off-white paper `#FAF9F5`, a `#F2F0E9` sidebar, `#1F1E1D` ink and hairline borders; dark is `#262624` charcoal. Text is Segoe UI Variable (Bahnschrift dropped), radii 8 and 12. No glass: the Glass* colours are solid paper, `GlassHelper` keeps every window fully opaque with no acrylic blur, and the dialog and peek gradients lost their see-through opacity, so nothing shows through (the signature dialog used to).
+  - One accent: Netie PDF, Image, Video and MD share one palette (`AppPalette`): teal for buttons and fills, a neutral tile and near-black icons for every tool, no red/violet per app and no coloured line under the title bar. The Windows title bar takes the paper colour (`DWMWA_CAPTION_COLOR`). The PDF workbench tool rail lost its eight category colours.
+  - Buttons: one base button (white, hairline border, warm hover) and one primary (solid teal) in `App.xaml`; icon, close and More buttons are borderless. Peek says "Netie Space" in sentence case.
+  - Video editing: the Video editor card in Netie Video was greyed out ("not built") and peek only offered it under More. `ToolLaunchers` makes the card open the file in the timeline editor (`--edit` now opens a video in the editor, not only a PDF in the workbench); peek's More menu says "Edit video" and "Fill & sign". The timeline's hint text and track rows were white on the light paper and now read in both themes.
+  - Sign: checked end to end on this laptop: `--edit` on a PDF opens Fill & sign, New signature opens the solid Create signature dialog (typed name, font, Stamp onto PDF); Netie PDF's Sign PDF page renders in both themes.
+  - Seen on this laptop in light and dark: peek on `.md`, `.pdf` and `.mp4`, the Markdown editor, the video editor, the PDF workbench with the signature dialog, and the Netie PDF, Video and Image apps (`--snapshot`). PRD ledger row 53 is drafted but not written: writing to the PRD is blocked in this session.
+- Laptop QA pass on a 2560x1600 display at 200% scale (founder: "run it in laptop ... use playwright check screenshot improve everything"). Built from `space/readiness-20261128`, ran `--doctor`, rendered all 94 app and tool pages with `--snapshot --view`, drove `check-desktop.ps1` (121 of 121 checks on the final build), and attached Playwright over CDP to every peek web pane (0 console errors, 0 failed requests, 25-216 ms loads). Fixed what it found:
+  - Security: a peeked `.md` ran its own `<script>` and `onerror` handlers in the peek page, which can post messages to the host. `ContentParserService.WrapHtml` now sets a Content-Security-Policy with a per-render nonce, so only the page's own table-of-contents script runs. Proven with a test file before and after.
+  - Security: `System.Security.Cryptography.Pkcs` 8.0.1 to 8.0.2 (GHSA-846f-f764-76mx high, GHSA-2fmv-rv2c-59x7 moderate), app and tests.
+  - Windows PDF rendering at display scale above 100%: `RenderToStreamAsync` sizes the bitmap in device-independent pixels, so PDF to JPG, Redact, OCR, PDF to PowerPoint and thumbnails came out 2x on a 200% laptop (2480 px for 150 dpi A4). `WinPdfRender.RenderAsync` learns the factor from the first render, asks for the corrected size and resamples to the exact size when rounding is a pixel off; `pdf-to-jpg` now uses it. Windows CI at 100% could not see this; 8 tests failed on this laptop before and pass after.
+  - Netie MD showed HTML comments (`<!-- NETIE:BEGIN ... -->`) as text. `MdMarkdigEngine` finds comments with an HTML-enabled parse and drops them before the HTML-disabled render, so comments in code stay and raw HTML is still escaped (`MdMarkdigEngineTests`).
+  - Word, Excel and PowerPoint to PDF (catalog rows S50-E3, Office engines already probed) now run: `OfficeToPdfToolProvider` opens each file read-only and hidden through the installed Office app and exports with Office's own PDF writer. A protected file fails instead of prompting; an Office app the person already had open is never closed. Proven on this laptop with Word, Excel and PowerPoint open; 71 of 91 tools available here (68 before). On a PC without Office the tools stay "engine missing" (`WinToolOfficeTests`).
+  - Full xunit on this laptop: 1435 of 1436. `WinTool2WebTests.Html_to_pdf_is_one_page...` passes alone and fails only under full-suite load, also before these changes.
+- One look for every screen (founder: "all app look the same despite is peek ... look like the markdown editor ... pretty and synchronised", then "Yes, all screens"). `Helpers/NetieTheme.cs` is the single source of colours, text and code fonts, and corner radii, in a light palette (the Netie MD look: white paper, `#F4F5F7` sidebar, `#2C2C2C` ink, teal `#5EC4B8`, Bahnschrift, Cascadia for code only) and a dark one. The theme follows the Windows app theme; `NETIE_THEME=light|dark` (environment or `prefs.env`) forces one. WPF gets it through `NetieThemeDictionary`, merged first in `App.xaml`; every web page gets the same `--n-*` CSS variables (generated pages embed them, file pages get them injected into the WebView2, which also sets `prefers-color-scheme`).
+  - Peek: `App.xaml` and `PreviewWindow.xaml` colours (135 places) now read theme keys, so the glass header, menus, workbench and frost go light or dark together; layout and behaviour are unchanged. Video overlays, the timeline and the PDF category colours stay as they were. The peek dialogs (login, AI setup, vault, signature, merge, organize, clip order, chat), the startup and export toasts, the prompt, choice and autofill-profile dialogs, and the two cloud-consent windows follow the same keys, so none of them puts theme text on a fixed dark glass.
+  - Pages: peek Markdown now uses the Netie MD reading style (shared `NetieTheme.ProseCss`), so a file looks the same in peek and in Netie MD; code and JSON use theme syntax colours instead of the fixed dark highlight.js theme; the Edit view (`md-editor.html`) follows the app theme, shows prose in Bahnschrift with code font only in the source pane, and no longer lets a wide code block squeeze the source pane to a sliver; CSV editor, pdf.js chrome, Office and file-info pages use the same variables (PDF pages stay white).
+  - Apps: the shell's base colours moved out of `AppTheme.xaml` into the theme, each app keeps its accent fill and gets dark-theme tints and icon colours that pass 4.5:1 (`AppUiTests`), and the title bar goes dark with the theme.
+  - Seen on this laptop in both themes: peek on a `.md`, its Edit view, peek on a `.json`, the startup toast, Netie MD and Netie PDF. Not yet recorded in the PRD ledger: writing row 52 to the PRD (`E:\Netie` on this laptop) was blocked in this session.
 ## 2026-11-20
 
 - Readiness PR #335: lengthen cancel-test fixtures (1080p testsrc) so `build (windows)` gets mid-encode progress on FFmpeg 9.1 (`vid-add-text`, `vid-speed`); point readiness Linux job at FFmpeg-Builds 9.1 tarball (BtbN n9.0 asset 404); per-tool cancel clips for `vid-reverse`; WebView2 block counter sees external subresources again (drop host-resolver NOTFOUND).

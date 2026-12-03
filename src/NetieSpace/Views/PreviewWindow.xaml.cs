@@ -199,6 +199,7 @@ public partial class PreviewWindow : Window
     {
         InitializeComponent();
         AppIconHelper.ApplyWindowIcon(this);
+        Topmost = UserPrefs.PeekAlwaysOnTop;
         _animationMs = animationMs;
         _parser = parser;
         _conversion = conversion;
@@ -217,6 +218,18 @@ public partial class PreviewWindow : Window
         PreviewVideo.MediaFailed += PreviewVideo_MediaFailed;
         InstallTooltipGuard();
 
+        // Video editor: Space plays / pauses wherever focus sits (as in Premiere / CapCut). Preview phase, because a
+        // focused toolbar button would otherwise take Space as a click (Split twice, Delete...).
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None &&
+                _content?.Kind == PreviewKind.Video && _editMode && !IsTypingOrEditCapture)
+            {
+                e.Handled = true;
+                PlayPauseButton_Click(this, new RoutedEventArgs());
+            }
+        };
+
         _videoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
         _videoTimer.Tick += (_, _) => UpdateVideoUi();
 
@@ -234,7 +247,7 @@ public partial class PreviewWindow : Window
         // crashed/composited badly with AllowsTransparency + WebView2 HWND.
         try
         {
-            PreviewWebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, 0x10, 0x14, 0x1C);
+            PreviewWebView.DefaultBackgroundColor = NetieThemeWpf.DrawingColor(NetieTheme.Current.Paper);
         }
         catch { /* ignore */ }
 
@@ -292,6 +305,22 @@ public partial class PreviewWindow : Window
     }
 
     public bool IsPdfWorkbench => _pdfSpaceMode;
+
+    /// <summary>
+    /// Any editor is open: media edit, text / Markdown / CSV edit, or the PDF workbench. Plain bool reads, so the
+    /// keyboard-hook thread may call it: there Space and the arrows belong to the editor, never to peek
+    /// close / next-file (a Space with focus on an editor toolbar button closed the editor).
+    /// </summary>
+    public bool IsEditingAnything => _editMode || _textEditMode || _pdfSpaceMode;
+
+    /// <summary>Tray "Keep peek on top" changed while this peek is open. The editor is never on top.</summary>
+    public void ApplyAlwaysOnTopPref()
+    {
+        if (_pdfSpaceMode)
+            return;
+        Topmost = UserPrefs.PeekAlwaysOnTop;
+        EnsureTopmostNoActivate();
+    }
     public bool HasPreviewContent => _content is not null;
     public DateTime PeekShownUtc => _peekShownUtc;
 
@@ -299,7 +328,7 @@ public partial class PreviewWindow : Window
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (_pdfSpaceMode || !UserPrefs.PeekAlwaysOnTop)
             return;
         try
         {
@@ -590,7 +619,7 @@ public partial class PreviewWindow : Window
             else
             {
                 EditModeButton.Visibility = (isVideo || isPdf) ? Visibility.Visible : Visibility.Collapsed;
-                EditModeButton.Content = _editMode ? "Done" : "Edit";
+                EditModeButton.Content = _editMode ? "Done" : isVideo ? "Edit video" : "Edit";
                 EditModeButton.ToolTip = _editMode
                     ? "Return to light Space preview"
                     : "Light tools in this preview";
@@ -613,10 +642,10 @@ public partial class PreviewWindow : Window
         if (EditInAppButton is not null)
         {
             EditInAppButton.Visibility = isPdf ? Visibility.Visible : Visibility.Collapsed;
-            EditInAppButton.Content = _pdfSpaceMode ? "Done" : "Workbench";
+            EditInAppButton.Content = _pdfSpaceMode ? "Done" : "Fill & sign";
             EditInAppButton.ToolTip = _pdfSpaceMode
                 ? "Back to preview"
-                : "Open the PDF workbench";
+                : "Fill in, sign and stamp the PDF";
         }
 
         if (TextEditButton is not null)
@@ -633,14 +662,14 @@ public partial class PreviewWindow : Window
         if (BrandModeText is not null)
         {
             BrandModeText.Text = _pdfSpaceMode && isPdf
-                ? "PDFSPACE"
+                ? "PDF workbench"
                 : editing
                 ? (isPdf ? "PDF Editor" : "Video Editor")
                 : _textEditMode && isHtmlWord
                     ? HtmlWordBrandLabel()
                     : _textEditMode && isTextCode
                         ? "Text Editor"
-                        : "NETIE SPACE";
+                        : "Netie Space";
         }
 
         // ApplySummaryLayout already yields the row to the editor ribbons while editing.
@@ -702,8 +731,9 @@ public partial class PreviewWindow : Window
         ZoomOutButton.Visibility = zoomable ? Visibility.Visible : Visibility.Collapsed;
         ZoomFitButton.Visibility = zoomable ? Visibility.Visible : Visibility.Collapsed;
         ZoomLabel.Visibility = zoomable ? Visibility.Visible : Visibility.Collapsed;
+        // Zoom sits in the title row; the row below it no longer takes height.
         if (PeekToolbar is not null)
-            PeekToolbar.Visibility = zoomable ? Visibility.Visible : Visibility.Collapsed;
+            PeekToolbar.Visibility = Visibility.Collapsed;
         PlacePeekActions();
 
         // Let the WebView own trackpad/Ctrl+wheel zoom for reflowable content; keep it OFF for PDF
@@ -747,7 +777,9 @@ public partial class PreviewWindow : Window
 
             if (_editMode)
             {
-                if (ActualHeight < 720)
+                if (_content?.Kind == PreviewKind.Video)
+                    FitWindowForEditor(minWidth: 1100, minHeight: 900);
+                else if (ActualHeight < 720)
                     Height = Math.Max(ActualHeight, Math.Min(900, SystemParameters.WorkArea.Height * 0.85));
 
                 ConvertStatusText.Text = _content?.Kind == PreviewKind.Video
@@ -803,6 +835,30 @@ public partial class PreviewWindow : Window
         await SetPdfWorkbenchAsync(!_pdfSpaceMode);
     }
 
+    /// <summary>
+    /// --edit (and the Video editor card in Netie Video): a video opens in the timeline editor, a PDF in the
+    /// workbench with Fill &amp; sign.
+    /// </summary>
+    public async Task EnterEditorAsync()
+    {
+        var isVideo = _content?.Kind == PreviewKind.Video;
+        if (isVideo)
+        {
+            if (!_editMode)
+                EditModeButton_Click(this, new RoutedEventArgs());
+            // On a window that was only just shown, Done moved into the header during the first layout passes and
+            // kept a zero-width slot (drawn nowhere, search icon on top of it). Re-measure once layout settles.
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                PlacePeekActions();
+                EditModeButton?.InvalidateMeasure();
+                PeekPrimarySlot?.InvalidateMeasure();
+                PeekHeaderRow?.InvalidateMeasure();
+            });
+            return;
+        }
+        await SetPdfWorkbenchAsync(true);
+    }
     public async Task SetPdfWorkbenchAsync(bool on)
     {
         try
@@ -884,8 +940,8 @@ public partial class PreviewWindow : Window
         try
         {
             PreviewWebView.DefaultBackgroundColor = (_content?.Kind == PreviewKind.Pdf)
-                ? System.Drawing.Color.FromArgb(255, 0xE8, 0xE8, 0xE8)
-                : System.Drawing.Color.FromArgb(255, 0x10, 0x14, 0x1C);
+                ? NetieThemeWpf.DrawingColor(NetieTheme.Current.Canvas)
+                : NetieThemeWpf.DrawingColor(NetieTheme.Current.Paper);
         }
         catch { /* ignore */ }
         PostDocChrome();
@@ -957,28 +1013,28 @@ public partial class PreviewWindow : Window
             Opacity = 1.0;
             if (GlassShell is not null)
             {
-                GlassShell.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
-                GlassShell.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6));
+                GlassShell.Background = (Brush)FindResource("NetieSidebar");
+                GlassShell.BorderBrush = (Brush)FindResource("NetieLine");
                 GlassShell.CornerRadius = new CornerRadius(8);
             }
             if (TitleBarHost is not null)
             {
-                TitleBarHost.Background = Brushes.White;
+                TitleBarHost.Background = (Brush)FindResource("NetiePaper");
                 TitleBarHost.CornerRadius = new CornerRadius(8, 8, 0, 0);
             }
             if (RibbonBand is not null)
             {
-                RibbonBand.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
-                RibbonBand.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6));
+                RibbonBand.Background = (Brush)FindResource("NetieSidebar");
+                RibbonBand.BorderBrush = (Brush)FindResource("NetieLine");
             }
             if (DocLeftNav is not null)
             {
-                DocLeftNav.Background = new SolidColorBrush(Color.FromRgb(0xF3, 0xF3, 0xF3));
-                DocLeftNav.BorderBrush = new SolidColorBrush(Color.FromRgb(0xD6, 0xD6, 0xD6));
+                DocLeftNav.Background = (Brush)FindResource("NetieSidebar");
+                DocLeftNav.BorderBrush = (Brush)FindResource("NetieLine");
             }
             if (ContentWellBorder is not null)
             {
-                ContentWellBorder.Background = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xE8));
+                ContentWellBorder.Background = (Brush)FindResource("NetieCanvas");
                 ContentWellBorder.CornerRadius = new CornerRadius(0, 0, 8, 8);
             }
             if (ContentWellInner is not null)
@@ -988,7 +1044,7 @@ public partial class PreviewWindow : Window
         }
         else
         {
-            Topmost = true;
+            Topmost = UserPrefs.PeekAlwaysOnTop;
             if (GlassShell is not null)
             {
                 if (_workbenchGlassRest is not null)
@@ -1014,7 +1070,7 @@ public partial class PreviewWindow : Window
             if (BrandModeText is not null)
                 BrandModeText.Foreground = (Brush)FindResource("TextBrush");
             if (ConvertStatusText is not null)
-                ConvertStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xEC, 0xF4));
+                ConvertStatusText.Foreground = (Brush)FindResource("NetieInk");
             HidePeekChrome(false);
             if (EditInAppButton is not null)
                 EditInAppButton.Style = (Style)FindResource("GhostButton");
@@ -1169,7 +1225,7 @@ public partial class PreviewWindow : Window
     {
         if (DocThumbsBtn is null) return;
         DocThumbsBtn.Background = _pdfThumbsOn
-            ? new SolidColorBrush(Color.FromRgb(0xE8, 0xF2, 0xFF))
+            ? (Brush)FindResource("NetieTint")
             : Brushes.Transparent;
     }
 
@@ -1567,6 +1623,9 @@ public partial class PreviewWindow : Window
         var core = PreviewWebView.CoreWebView2;
         if (core is null)
             return;
+
+        // Theming only: prefers-color-scheme and the --n-* colours of the shared Netie theme.
+        await NetieThemeWpf.ApplyAsync(core);
 
         core.Settings.AreDefaultContextMenusEnabled = true;
         core.Settings.IsStatusBarEnabled = false;
@@ -2478,6 +2537,16 @@ public partial class PreviewWindow : Window
             finally { _suppressSliderValueChanged = false; }
             SeekTimelineSeconds(gapStart.TotalSeconds, force: true);
         }
+        else if (ok && _videoEdit.Kept.Count > 0)
+        {
+            // Ripple left the playhead where the deleted clip was: the clock read "00:02 / 00:01" and the
+            // picture kept the deleted frame. Land on the join (or the new last frame) instead.
+            var packed = PackedRulerSeconds();
+            _suppressSliderValueChanged = true;
+            try { VideoSlider.Maximum = Math.Max(0.001, packed); }
+            finally { _suppressSliderValueChanged = false; }
+            SeekTimelineSeconds(Math.Clamp(gapStart.TotalSeconds, 0, Math.Max(0, packed - 0.04)), force: true);
+        }
 
         ConvertStatusText.Text = ok
             ? choice == "black"
@@ -2557,12 +2626,17 @@ public partial class PreviewWindow : Window
                     // after Export clicked (whisper finish) and the toast would lie.
                     var burned = !string.IsNullOrWhiteSpace(timelineSnapshot.SubtitleBurnPath) &&
                                  IoFile.Exists(timelineSnapshot.SubtitleBurnPath);
+                    // Stay in the editor. Loading the export used to drop the user out of edit mode into a
+                    // plain peek of the new file: the timeline was gone and the "Saved" line never showed.
+                    var where = string.Equals(IoPath.GetDirectoryName(output), IoPath.GetDirectoryName(_currentFilePath),
+                        StringComparison.OrdinalIgnoreCase)
+                        ? "next to the original"
+                        : IoPath.GetDirectoryName(output);
                     ConvertStatusText.Text = burned
-                        ? $"Saved timeline → {IoPath.GetFileName(output)} (captions burned in)"
-                        : $"Saved timeline → {IoPath.GetFileName(output)}";
-                    await LoadFileAsync(output);
-                    PreviewVideo.Play();
-                    PlayPauseButton.Content = "Pause";
+                        ? $"Saved timeline → {IoPath.GetFileName(output)} ({where}, captions burned in)"
+                        : $"Saved timeline → {IoPath.GetFileName(output)} ({where})";
+                    try { ToastHud.Show($"Saved {IoPath.GetFileName(output)}"); }
+                    catch { /* toast is a nicety */ }
                 }
                 else if (!result.Success)
                 {
@@ -4251,6 +4325,43 @@ public partial class PreviewWindow : Window
         RenderAudioTrackClips(AudioTrack2Canvas, AudioTrack2Host, "A2", w, max);
         RenderOverlayTrack(w, max);
         RenderCaptionTrack(w, max);
+        ShowLaneWhenUsed(A2Lane, AudioTrack2Canvas);
+        ShowLaneWhenUsed(OvLane, OverlayTrackCanvas);
+        ShowLaneWhenUsed(CcLane, CaptionTrackCanvas);
+    }
+
+    /// <summary>A2 / OV / CC appear once they hold a clip, card or cue; empty, they only took the picture's room.</summary>
+    private static void ShowLaneWhenUsed(FrameworkElement? lane, Panel? canvas)
+    {
+        if (lane is null || canvas is null)
+            return;
+        var want = canvas.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (lane.Visibility != want)
+            lane.Visibility = want;
+    }
+
+    /// <summary>
+    /// Grow the window for an editor and keep all of it on its monitor's work area. The video editor used
+    /// to keep the peek size, which left the picture a thumbnail above the timeline on a laptop screen.
+    /// </summary>
+    private void FitWindowForEditor(double minWidth, double minHeight)
+    {
+        if (WindowState != WindowState.Normal)
+            return;
+        var wa = SystemParameters.WorkArea;
+        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero && Win32Api.TryGetMonitorWorkArea(hwnd, out var work))
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var sx = dpi.DpiScaleX <= 0 ? 1.0 : dpi.DpiScaleX;
+            var sy = dpi.DpiScaleY <= 0 ? 1.0 : dpi.DpiScaleY;
+            wa = new Rect(work.Left / sx, work.Top / sy, (work.Right - work.Left) / sx, (work.Bottom - work.Top) / sy);
+        }
+        const double pad = 12;
+        Width = Math.Max(MinWidth, Math.Min(wa.Width - 2 * pad, Math.Max(ActualWidth, minWidth)));
+        Height = Math.Max(MinHeight, Math.Min(wa.Height - 2 * pad, Math.Max(ActualHeight, minHeight)));
+        Left = Math.Clamp(Left, wa.Left + pad, Math.Max(wa.Left + pad, wa.Right - Width - pad));
+        Top = Math.Clamp(Top, wa.Top + pad, Math.Max(wa.Top + pad, wa.Bottom - Height - pad));
     }
 
     /// <summary>
@@ -5685,9 +5796,9 @@ public partial class PreviewWindow : Window
             var (ok, msg) = await _bgRemoval.EnsureInstalledAsync();
             if (!ok)
             {
-                ConvertStatusText.Text =
-                    $"rembg install failed: {msg}. Need .venv + pip. See optional/README.md " +
-                    "(or publish.ps1 -IncludeVenv).";
+                ConvertStatusText.Text = msg == BackgroundRemovalService.RembgNotIncludedMessage
+                    ? msg
+                    : $"rembg install failed: {msg}. Need .venv + pip. See optional/README.md.";
                 StatusText.Text = "rembg install failed";
                 return;
             }
@@ -6349,6 +6460,24 @@ public partial class PreviewWindow : Window
                     }
                     catch { /* already mapped */ }
 
+                    // Relative pictures in the .md load from its own folder (same host the Netie MD app uses).
+                    var docBase = "";
+                    if (isMd)
+                    {
+                        try
+                        {
+                            var docFolder = IoPath.GetDirectoryName(_currentFilePath);
+                            if (!string.IsNullOrEmpty(docFolder))
+                            {
+                                try { core.ClearVirtualHostNameToFolderMapping(NetieSpace.Apps.Md.MdPictures.Host); } catch { /* none yet */ }
+                                core.SetVirtualHostNameToFolderMapping(NetieSpace.Apps.Md.MdPictures.Host, docFolder,
+                                    CoreWebView2HostResourceAccessKind.DenyCors);
+                                docBase = NetieSpace.Apps.Md.MdPictures.HostOrigin;
+                            }
+                        }
+                        catch (Exception ex) { AppLogger.Warn($"md picture folder map failed: {ex.Message}"); }
+                    }
+
                     var page = isCsv ? "csv-editor.html" : "md-editor.html";
                     PreviewWebView.Source = new Uri($"https://netie.markdown/{page}?boot=1");
                     async Task PushEditorAsync()
@@ -6366,14 +6495,11 @@ public partial class PreviewWindow : Window
                             }
                             catch { /* ignore */ }
                         }
-                        var assetDir = IoPath.GetDirectoryName(_currentFilePath) ?? "";
-                        if (!assetDir.EndsWith("\\") && !assetDir.EndsWith("/"))
-                            assetDir += "\\";
                         var payload = System.Text.Json.JsonSerializer.Serialize(new
                         {
                             type = isCsv ? "setCsv" : "setMarkdown",
                             text = _content.RawText ?? "",
-                            @base = string.IsNullOrEmpty(assetDir) ? "" : new Uri(assetDir).AbsoluteUri
+                            @base = docBase
                         });
                         core.PostWebMessageAsJson(payload);
                     }
@@ -7127,7 +7253,9 @@ public partial class PreviewWindow : Window
             return;
 
         EnsurePdfSignFontsLoaded();
-        if (_pdfToolMode != "sign")
+        // Fill & Sign keeps both panels: switching to Sign-only here hid Fill and turned the viewer's
+        // fill mode off, so after signing every cell click did nothing.
+        if (_pdfToolMode is not ("sign" or "fillsign"))
             SetPdfToolMode("sign");
 
         var dlg = SignatureDialog.Show(this);
@@ -7199,7 +7327,9 @@ public partial class PreviewWindow : Window
         if (string.IsNullOrWhiteSpace(_currentFilePath))
             return;
 
-        if (_pdfToolMode != "sign")
+        // Fill & Sign keeps both panels: switching to Sign-only here hid Fill and turned the viewer's
+        // fill mode off, so after signing every cell click did nothing.
+        if (_pdfToolMode is not ("sign" or "fillsign"))
             SetPdfToolMode("sign");
 
         var entries = _sigLibrary.List();
@@ -8123,9 +8253,9 @@ public partial class PreviewWindow : Window
         SharePopup.IsOpen = false;
         if (!TryRequireFile(out var path))
             return;
-        if (!_conversion.IsAvailable)
+        if (_conversion.UnavailableReason is { } unavailable)
         {
-            ConvertStatusText.Text = "Conversion engine not found. Ensure tools/convert_engine.py exists.";
+            ConvertStatusText.Text = unavailable;
             return;
         }
 
@@ -8870,12 +9000,14 @@ public partial class PreviewWindow : Window
                 return null;
             }
 
-            var installed = System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).ToList();
-            bool Has(string n) => installed.Any(f => string.Equals(f, n, StringComparison.OrdinalIgnoreCase));
+            // The font files, not Fonts.SystemFontFamilies: enumerating every installed family cost seconds on the UI
+            // thread of a busy PC, for one diagnostic line.
+            var fonts = System.Environment.GetFolderPath(System.Environment.SpecialFolder.Fonts);
+            bool Has(string file) => IoFile.Exists(IoPath.Combine(fonts, file));
             var tb = FirstText(LookupClipButton);
             AppLogger.Info(
                 $"Peek glyph font: button='{LookupClipButton.FontFamily.Source}' drawn='{tb?.FontFamily.Source}' " +
-                $"text='{tb?.Text}' installed: SegoeFluentIcons={Has("Segoe Fluent Icons")} SegoeMDL2Assets={Has("Segoe MDL2 Assets")}");
+                $"text='{tb?.Text}' installed: SegoeFluentIcons={Has("SegoeIcons.ttf")} SegoeMDL2Assets={Has("segmdl2.ttf")}");
         }
         catch (Exception ex)
         {
@@ -9003,6 +9135,23 @@ public partial class PreviewWindow : Window
         // Arrows are handled by the global hook while preview is open (WebView-safe).
         // Ctrl+/- / Ctrl+0 — also works for PDF via WebView2.ZoomFactor (toolbar mirrors this)
         var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+        // PDF zoom belongs to the viewer (it zooms the pages around the view centre). When the viewer has
+        // focus it already handled the key; zooming here too re-applied a stale host scale and jumped.
+        if (ctrl && _content?.Kind == PreviewKind.Pdf &&
+            e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract or Key.D0 or Key.NumPad0)
+        {
+            e.Handled = true;
+            if (PreviewWebView.IsKeyboardFocusWithin)
+                return;
+            var dir = e.Key is Key.OemPlus or Key.Add ? 1 : e.Key is Key.D0 or Key.NumPad0 ? 0 : -1;
+            try
+            {
+                PreviewWebView.CoreWebView2?.PostWebMessageAsJson(
+                    System.Text.Json.JsonSerializer.Serialize(new { type = "zoomStep", dir }));
+            }
+            catch { /* viewer not ready */ }
+            return;
+        }
         if (ctrl && (e.Key == Key.OemPlus || e.Key == Key.Add))
         {
             e.Handled = true;
@@ -9033,6 +9182,15 @@ public partial class PreviewWindow : Window
         {
             e.Handled = true;
             PdfSaveStamps_Click(sender, e);
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.S or Key.I or Key.O &&
+                 _content?.Kind == PreviewKind.Video && _editMode && !IsTypingOrEditCapture)
+        {
+            // Editor keys (as in Premiere / CapCut): S splits at the playhead, I and O set Mark In / Out.
+            e.Handled = true;
+            if (e.Key == Key.S) SplitAtPlayhead_Click(sender, e);
+            else if (e.Key == Key.I) MarkInButton_Click(sender, e);
+            else MarkOutButton_Click(sender, e);
         }
         else if (e.Key == Key.Delete && !IsTypingOrEditCapture)
         {
@@ -9125,25 +9283,32 @@ public partial class PreviewWindow : Window
             if (vk == 0)
                 vk = delta > 0 ? (uint)Win32Api.VkDown : (uint)Win32Api.VkUp;
 
-            string? next = null;
-            var shell = _explorer.TryPostArrowToExplorer(_currentFilePath, _ownerHwnd, vk);
-            if (shell != IntPtr.Zero)
+            // Move Explorer's highlight, then poll its selection. All of it is COM into explorer.exe, so it runs off the
+            // UI thread: up to 16 polls per press used to freeze the peek while Explorer was busy.
+            var current = _currentFilePath;
+            var owner = _ownerHwnd;
+            var (_, next) = await ExplorerFileService.OffUiAsync(() =>
             {
-                for (var i = 0; i < 16; i++)
+                string? found = null;
+                var shell = _explorer.TryPostArrowToExplorer(current, owner, vk);
+                if (shell != IntPtr.Zero)
                 {
-                    if (gen != _travelGeneration)
-                        return;
-                    await Task.Delay(30);
-                    next = _explorer.ReadSelectionNear(shell, _currentFilePath);
-                    if (!string.IsNullOrWhiteSpace(next))
-                        break;
+                    for (var i = 0; i < 16 && gen == Volatile.Read(ref _travelGeneration); i++)
+                    {
+                        Thread.Sleep(30);
+                        found = _explorer.ReadSelectionNear(shell, current);
+                        if (!string.IsNullOrWhiteSpace(found))
+                            break;
+                    }
                 }
-            }
+
+                if (gen != Volatile.Read(ref _travelGeneration))
+                    return null;
+                return found ?? _explorer.NavigateAdjacent(current, delta, owner, vk);
+            }, TimeSpan.FromSeconds(4));
 
             if (gen != _travelGeneration)
                 return;
-
-            next ??= _explorer.NavigateAdjacent(_currentFilePath, delta, _ownerHwnd, vk);
 
             if (string.IsNullOrWhiteSpace(next))
             {
@@ -9186,7 +9351,10 @@ public partial class PreviewWindow : Window
                 return;
             }
 
-            _explorer.TrySelectPath(_ownerHwnd, next);
+            // Keep Explorer's highlight in step, without waiting on Explorer (COM, off the UI thread).
+            var owner = _ownerHwnd;
+            _ = ExplorerFileService.OffUiAsync<object>(() => { _explorer.TrySelectPath(owner, next); return null; },
+                TimeSpan.FromSeconds(4));
             ConvertStatusText.Text = IoPath.GetFileName(next);
             Activate();
             ClearPreviewStack();
@@ -9285,10 +9453,25 @@ public partial class PreviewWindow : Window
 
     private void ImageScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Keyboard.Modifiers == ModifierKeys.Control)
+        if (Keyboard.Modifiers == ModifierKeys.Control ||
+            (Keyboard.Modifiers == ModifierKeys.None && Win32Api.IsCtrlDown()))
         {
+            // Zoom around the cursor in proportional steps (~20% a notch, finer on a trackpad), so the
+            // spot you point at stays under the pointer instead of the picture sliding to its corner.
             e.Handled = true;
-            AdjustZoom(e.Delta > 0 ? 0.1 : -0.1);
+            var p = e.GetPosition(ImageScroll);
+            // Image-local point under the cursor (before the zoom transform). Following that exact point keeps
+            // it under the pointer even while the picture stops being centred in the pane as it grows.
+            var onImage = e.GetPosition(PreviewImage);
+            var before = _zoom;
+            AdjustZoom(_zoom * (Math.Pow(1.0015, e.Delta) - 1));
+            if (Math.Abs(_zoom - before) > 1e-6 && before > 0)
+            {
+                ImageScroll.UpdateLayout();
+                var q = PreviewImage.TranslatePoint(onImage, ImageScroll);
+                ImageScroll.ScrollToHorizontalOffset(Math.Max(0, ImageScroll.HorizontalOffset + q.X - p.X));
+                ImageScroll.ScrollToVerticalOffset(Math.Max(0, ImageScroll.VerticalOffset + q.Y - p.Y));
+            }
             return;
         }
 
@@ -9375,13 +9558,10 @@ public partial class PreviewWindow : Window
         SyncImageCanvasMinSize();
         var vw = ImageScroll.ViewportWidth - 32;
         var vh = ImageScroll.ViewportHeight - 32;
+        // The Image lays out at Source.Width/Height (DIPs: pixels x 96 / the file's dpi), so fit against that.
+        // Fitting against PixelWidth halved a 192-dpi screenshot on a 200% screen and shrank 300-dpi scans to a stamp.
         double iw = PreviewImage.Source.Width;
         double ih = PreviewImage.Source.Height;
-        if (PreviewImage.Source is BitmapSource bs)
-        {
-            iw = bs.PixelWidth;
-            ih = bs.PixelHeight;
-        }
 
         // Fit shrinks a large picture to the pane and never enlarges a small one (was 684% for 64 px).
         _fitZoom = PeekChromeRules.FitZoom(vw, vh, iw, ih);
@@ -9412,6 +9592,15 @@ public partial class PreviewWindow : Window
         }, DispatcherPriority.Loaded);
     }
 
+    /// <summary>The transparency checkerboard covers exactly the zoomed picture, no more.</summary>
+    private void SizeImageAlphaBoard()
+    {
+        if (ImageAlphaBoard is null || PreviewImage.Source is not { } src)
+            return;
+        ImageAlphaBoard.Width = Math.Max(0, src.Width * _zoom);
+        ImageAlphaBoard.Height = Math.Max(0, src.Height * _zoom);
+    }
+
     private void SyncImageCanvasMinSize()
     {
         if (ImageCanvas is null || ImageScroll.Visibility != Visibility.Visible)
@@ -9428,6 +9617,7 @@ public partial class PreviewWindow : Window
         {
             ImageScale.ScaleX = _zoom;
             ImageScale.ScaleY = _zoom;
+            SizeImageAlphaBoard();
             SyncImageCanvasMinSize();
             return;
         }

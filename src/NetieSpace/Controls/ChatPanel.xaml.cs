@@ -309,7 +309,7 @@ public partial class ChatPanel : UserControl
         textStack.Children.Add(new TextBlock
         {
             Text = asset.Title,
-            FontFamily = new FontFamily("Bahnschrift, Segoe UI Variable Text, Segoe UI"),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             Foreground = new SolidColorBrush(Color.FromRgb(242, 244, 248)),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
@@ -318,7 +318,7 @@ public partial class ChatPanel : UserControl
         textStack.Children.Add(new TextBlock
         {
             Text = asset.Detail,
-            FontFamily = new FontFamily("Bahnschrift, Segoe UI Variable Text, Segoe UI"),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             Foreground = new SolidColorBrush(Color.FromRgb(160, 168, 184)),
             FontSize = 10.5,
             TextTrimming = TextTrimming.CharacterEllipsis
