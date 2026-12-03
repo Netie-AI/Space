@@ -108,6 +108,8 @@ public partial class PreviewWindow : Window
     private bool _summaryBarEnabled = true;
     /// <summary>The user asked for a summary of a picture or clip (they have none by default). Per file.</summary>
     private bool _summaryAsked;
+    /// <summary>SP-SUM: Preview:AutoSummary from prefs.env, re-read per file so the tray toggle needs no restart.</summary>
+    private AutoSummaryMode _autoSummary = AutoSummaryMode.Off;
     private bool _textEditMode;
     private CancellationTokenSource? _textAutosaveCts;
     private readonly Stack<string> _previewStack = new();
@@ -417,6 +419,7 @@ public partial class PreviewWindow : Window
         _currentFilePath = filePath;
         _activeSheetName = null;
         _summaryAsked = false;
+        _autoSummary = SummaryPolicy.ParseAutoSummary(UserPrefs.Read(SummaryPolicy.AutoSummaryKey));
         ResetTooltipGuard();
         // Binding does a synchronous JSON read + full bubble rebuild. Only pay it when the panel is
         // actually visible — a closed panel rebinds lazily in OpenChatPanel, so arrow-key browsing
@@ -484,7 +487,7 @@ public partial class PreviewWindow : Window
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
             NoteDropConvert(filePath);
             PaintCloudPathChip();
-            if (_summaryBarEnabled && PeekChromeRules.SummaryByDefault(_content.Kind))
+            if (_summaryBarEnabled && SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary))
             {
                 // First-run consent is modal — showing it inside the load path pinned the loading
                 // overlay behind the dialog. Defer it so the preview paints first, then prompt.
@@ -6168,14 +6171,14 @@ public partial class PreviewWindow : Window
         }
     }
 
-    private bool SummaryIsOptIn => _content is not null && !PeekChromeRules.SummaryByDefault(_content.Kind);
+    private bool SummaryIsOptIn => _content is not null && !SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary);
 
     private void RefreshSummaryToggleLabel()
     {
         if (SummaryToggleButton is null)
             return;
         SummaryToggleButton.Content = SummaryIsOptIn
-            ? (_summaryAsked && _summaryBarEnabled ? "Hide summary" : "Summary")
+            ? (_summaryAsked && _summaryBarEnabled ? "Hide summary" : "Summarize")
             : (_summaryBarEnabled ? "Summary" : "Summary off");
     }
 
@@ -6225,7 +6228,7 @@ public partial class PreviewWindow : Window
     /// <summary>True when the summary should occupy chrome at all (editor ribbons win the row).</summary>
     private bool SummaryChromeAllowed =>
         _summaryBarEnabled && !(_editMode && _content?.Kind is PreviewKind.Video or PreviewKind.Pdf)
-        && (_content is null || PeekChromeRules.SummaryByDefault(_content.Kind) || _summaryAsked);
+        && (_content is null || SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary) || _summaryAsked);
 
     private void ApplySummaryBarVisibility() => ApplySummaryLayout(animate: false);
 

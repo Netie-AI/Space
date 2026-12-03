@@ -376,7 +376,7 @@ function New-OpenXml([string]$Path, [hashtable]$Parts) {
 }
 $ctDocx = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
 $relRoot = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
-$docBody = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Lease summary</w:t></w:r></w:p><w:p><w:r><w:t>Tenant pays rent on the first of each month.</w:t></w:r></w:p></w:body></w:document>'
+$docBody = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Lease summary</w:t></w:r></w:p><w:p><w:r><w:t>Tenant pays rent on the first of each month.</w:t></w:r></w:p><w:p><w:r><w:t>The deposit is two months of rent, held in a separate account.</w:t></w:r></w:p><w:p><w:r><w:t>Late rent after the seventh day carries a fee of five percent.</w:t></w:r></w:p><w:p><w:r><w:t>The landlord repairs the roof, walls, pipes and wiring.</w:t></w:r></w:p><w:p><w:r><w:t>The tenant keeps the unit clean and reports damage within three days.</w:t></w:r></w:p><w:p><w:r><w:t>Pets need written consent from the landlord.</w:t></w:r></w:p><w:p><w:r><w:t>Either side gives sixty days of notice before the lease ends.</w:t></w:r></w:p><w:p><w:r><w:t>Keys are returned on the last day; the deposit comes back in thirty days.</w:t></w:r></w:p><w:p><w:r><w:t>Utilities are paid by the tenant from the start date.</w:t></w:r></w:p><w:p><w:r><w:t>Subletting is not allowed without written consent.</w:t></w:r></w:p><w:p><w:r><w:t>The unit is inspected together at move-in and at move-out.</w:t></w:r></w:p><w:p><w:r><w:t>This summary does not replace the signed lease.</w:t></w:r></w:p></w:body></w:document>'
 New-OpenXml (Join-Path $fx "memo.docx") @{ "[Content_Types].xml" = $ctDocx; "_rels/.rels" = $relRoot; "word/document.xml" = $docBody }
 $ctXlsx = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'
 $relX = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
@@ -497,7 +497,7 @@ foreach ($name in $fixtures) {
                 if ($w2.Current.ProcessId -ne $space.Id) { continue }
                 $all += Get-Buttons $w2
             }
-            $need = @("Summary", "Chat", "Remove BG", "OCR", "Copy", "Compress", "Rotate 90", "Send to Comfy...", "Windows AI...")
+            $need = @("Summarize", "Chat", "Remove BG", "OCR", "Copy", "Compress", "Rotate 90", "Send to Comfy...", "Windows AI...")
             $missing = @($need | Where-Object { $all -notcontains $_ })
             Check "More sheet lists every image action" ($missing.Count -eq 0) "missing=[$($missing -join ', ')] found=[$($all -join ' | ')]"
             [void](Invoke-Element $moreBtn)   # toggle closed
@@ -508,6 +508,8 @@ foreach ($name in $fixtures) {
     }
 
     # Word: the page text is readable. Crop the page area, measure ink against its background.
+    # memo.docx fills the page with lines so the crop reads document text wherever the peek chrome ends
+    # (with the summary bar off by default the page starts higher; a two-line memo sat above the crop).
     if ($name -eq "memo.docx") {
         $cx = [int]($winRect.X + $winRect.Width * 0.12); $cy = [int]($top + 190)
         $cw = [int]($winRect.Width * 0.76); $chh = [int]($winRect.Height * 0.40)

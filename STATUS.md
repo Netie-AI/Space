@@ -39,9 +39,11 @@
 12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
-13. **Preview hotkey (SP-HK, draft PR)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
+13. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
    Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
-14. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
+14. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
+    Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
+15. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
    "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
 
 ## Next
