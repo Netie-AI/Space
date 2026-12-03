@@ -126,20 +126,29 @@ public partial class App : Application
 
             WebViewWarmup.StartWarmup();
 
+            var hotkey = UserPrefs.PreviewHotkeyChoice;
             _keyboardHook = new GlobalKeyboardHook
             {
                 SpacePressed = HandleSpacePressed,
                 EscapePressed = HandleEscapePressed,
                 ArrowPressed = HandleArrowPressed,
-                HomeEndPressed = HandleHomeEndPressed
+                HomeEndPressed = HandleHomeEndPressed,
+                PreviewHotkey = hotkey
             };
-            _keyboardHook.Start();
-            AppLogger.Info("Global Space/Esc/Arrow/HomeEnd hooks registered");
+            if (PreviewHotkey.NeedsHook(hotkey))
+            {
+                _keyboardHook.Start();
+                AppLogger.Info($"Global hooks registered (preview hotkey {PreviewHotkey.Label(hotkey)}, Esc/Arrow/HomeEnd)");
+            }
+            else
+            {
+                AppLogger.Info("Preview hotkey Off -- no keyboard hook; Open with / tray still preview");
+            }
 
             _trayIcon = new TaskbarIcon
             {
                 Icon = AppIconHelper.LoadTrayIcon(),
-                ToolTipText = "NETIE SPACE — Space in Explorer/Desktop to preview",
+                ToolTipText = TrayToolTip(hotkey),
                 Visibility = Visibility.Visible
             };
             _trayIcon.TrayMouseDoubleClick += (_, _) =>
@@ -721,11 +730,11 @@ public partial class App : Application
                 i + 1 < args.Length)
             {
                 var p = args[i + 1].Trim('"');
-                if (IoFile.Exists(p))
+                if (IoFile.Exists(p) || IoDirectory.Exists(p))
                     return p;
             }
 
-            if (i == 0 && !args[i].StartsWith('-') && IoFile.Exists(args[i]))
+            if (i == 0 && !args[i].StartsWith('-') && (IoFile.Exists(args[i]) || IoDirectory.Exists(args[i])))
                 return args[i];
         }
 
@@ -995,6 +1004,23 @@ public partial class App : Application
         };
         menu.Items.Add(cloudAi);
 
+        // SP-SUM: Off (default) = no AI call on peek; the Summarize button still asks on demand.
+        var autoSummary = new MenuItem
+        {
+            Header = "Auto summary on peek",
+            IsCheckable = true,
+            IsChecked = SummaryPolicy.ParseAutoSummary(UserPrefs.Read(SummaryPolicy.AutoSummaryKey)) == AutoSummaryMode.On
+        };
+        autoSummary.Click += (_, _) =>
+        {
+            var mode = autoSummary.IsChecked ? AutoSummaryMode.On : AutoSummaryMode.Off;
+            UserPrefs.Write(SummaryPolicy.AutoSummaryKey, SummaryPolicy.FormatAutoSummary(mode));
+            ShowBalloon("Auto summary", mode == AutoSummaryMode.On
+                ? "On: peek asks the AI for a summary when a document opens."
+                : "Off: no AI call on peek. Press Summarize for one.");
+        };
+        menu.Items.Add(autoSummary);
+
         var vault = new MenuItem { Header = "Password Vault…" };
         vault.Click += (_, _) => PasswordVaultWindow.ShowVault();
         menu.Items.Add(vault);
@@ -1024,6 +1050,9 @@ public partial class App : Application
         };
         menu.Items.Add(provider);
 
+        menu.Items.Add(BuildPreviewHotkeyMenu());
+        menu.Items.Add(BuildAlwaysOnTopItem()); // SP-TOP: the one tray item for Preview:AlwaysOnTop
+
         var about = new MenuItem { Header = "About" };
         about.Click += (_, _) => ShowAbout();
         menu.Items.Add(about);
@@ -1035,6 +1064,84 @@ public partial class App : Application
         menu.Items.Add(quit);
 
         return menu;
+    }
+
+    /// <summary>SP-HK: "Preview hotkey" with one radio item per value. Applies at once.</summary>
+    private MenuItem BuildPreviewHotkeyMenu()
+    {
+        var current = UserPrefs.PreviewHotkeyChoice;
+        var root = new MenuItem { Header = $"Preview hotkey ({PreviewHotkey.Label(current)})" };
+        foreach (var choice in PreviewHotkey.All)
+        {
+            var item = new MenuItem
+            {
+                Header = PreviewHotkey.Label(choice),
+                IsCheckable = true,
+                IsChecked = choice == current
+            };
+            item.Click += (_, _) => ApplyPreviewHotkey(choice);
+            root.Items.Add(item);
+        }
+
+        return root;
+    }
+
+    private static string TrayToolTip(PreviewHotkeySetting hotkey) =>
+        hotkey == PreviewHotkeySetting.Off
+            ? "NETIE SPACE — preview hotkey off (Open with still works)"
+            : $"NETIE SPACE — {PreviewHotkey.Label(hotkey)} in Explorer/Desktop to preview";
+
+    /// <summary>Saves the choice, retargets or removes the hook, no restart. Failures are shown, not swallowed.</summary>
+    private void ApplyPreviewHotkey(PreviewHotkeySetting choice)
+    {
+        try
+        {
+            UserPrefs.PreviewHotkeyChoice = choice;
+            if (_keyboardHook is not null)
+            {
+                _keyboardHook.PreviewHotkey = choice;
+                if (PreviewHotkey.NeedsHook(choice))
+                    _keyboardHook.Start();
+                else
+                    _keyboardHook.Stop();
+            }
+
+            AppLogger.Info($"Preview hotkey set to {PreviewHotkey.Label(choice)} (hook {(_keyboardHook?.IsRunning == true ? "on" : "off")})");
+            if (_trayIcon is not null)
+                _trayIcon.ToolTipText = TrayToolTip(choice);
+
+            string[] running;
+            try
+            {
+                running = System.Diagnostics.Process.GetProcesses().Select(p => { using (p) return p.ProcessName; }).ToArray();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Preview hotkey clash check skipped: {ex.Message}");
+                running = [];
+            }
+
+            var clash = PreviewHotkey.ClashWarning(choice, running);
+            if (clash is not null)
+            {
+                AppLogger.Warn(clash);
+                ShowBalloon("Preview hotkey clash", clash);
+            }
+            else
+            {
+                ShowBalloon("Preview hotkey", choice == PreviewHotkeySetting.Off
+                    ? "Off. Use Open with Netie Space to preview."
+                    : $"{PreviewHotkey.Label(choice)} previews the selected file.");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error(ex, "Preview hotkey change failed");
+            ShowBalloon("Preview hotkey not changed", ex.GetBaseException().Message);
+        }
+
+        if (_trayIcon?.ContextMenu is not null)
+            _trayIcon.ContextMenu = BuildTrayMenu();
     }
 
     private static void OpenLogFolder()
@@ -1132,6 +1239,44 @@ public partial class App : Application
         {
             AppLogger.Warn($"OpenVault startup sync: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// SP-TOP tray toggle "Keep preview on top" (Preview:AlwaysOnTop, default on).
+    /// Saves to the user's prefs.env and applies at once to an open peek; the workbench is untouched.
+    /// </summary>
+    private MenuItem BuildAlwaysOnTopItem()
+    {
+        bool current;
+        try { current = UserPrefs.PreviewAlwaysOnTop; }
+        catch (Exception ex)
+        {
+            current = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, showing default: {ex.Message}");
+        }
+
+        var item = new MenuItem { Header = "Keep preview on top", IsCheckable = true, IsChecked = current };
+        item.Click += (_, _) =>
+        {
+            var want = item.IsChecked;
+            try
+            {
+                UserPrefs.PreviewAlwaysOnTop = want;
+            }
+            catch (Exception ex)
+            {
+                item.IsChecked = !want;
+                AppLogger.Warn($"Preview:AlwaysOnTop save failed: {ex.Message}");
+                ShowBalloon("Keep preview on top", "Could not save the setting: " + ex.Message);
+                return;
+            }
+
+            PreviewWindow? win;
+            lock (_previewLock)
+                win = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
+            win?.ApplyAlwaysOnTop(want);
+        };
+        return item;
     }
 
     private void ShowBalloon(string title, string text)
@@ -1255,7 +1400,7 @@ public partial class App : Application
                                 var edit = pending.StartsWith("edit|", StringComparison.OrdinalIgnoreCase);
                                 if (edit)
                                     pending = pending[5..];
-                                if (!string.IsNullOrWhiteSpace(pending) && IoFile.Exists(pending))
+                                if (!string.IsNullOrWhiteSpace(pending) && (IoFile.Exists(pending) || IoDirectory.Exists(pending)))
                                 {
                                     AppLogger.Info($"Pending preview from second instance: {pending}");
                                     await OpenPreviewAsync(pending, enterPdfWorkbench: edit);

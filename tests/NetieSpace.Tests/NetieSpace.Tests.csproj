@@ -59,6 +59,11 @@
     <Compile Include="..\..\src\NetieSpace\Models\AppModels.cs" Link="Linked\Models\AppModels.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\LocalSummaryService.cs" Link="Linked\LocalSummaryService.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\PeekChromeRules.cs" Link="Linked\PeekChromeRules.cs" />
+    <!-- SP-HK preview hotkey: pure rules plus the prefs.env store they persist through. -->
+    <Compile Include="..\..\src\NetieSpace\Helpers\PreviewHotkey.cs" Link="Linked\PreviewHotkey.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\SummaryPolicy.cs" Link="Linked\SummaryPolicy.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\PeekTopmostPolicy.cs" Link="Linked\PeekTopmostPolicy.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegExportGraph.cs" Link="Linked\FfmpegExportGraph.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ContentParserService.Kind.cs" Link="Linked\ContentParserService.Kind.cs" />

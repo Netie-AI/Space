@@ -37,6 +37,9 @@ echo  - No .NET install needed on this or other laptops
 echo.
 echo  Copy the entire dist\NetieSpace folder to any Windows 10/11 laptop.
 echo.
+echo  Restarting NetieSpace...
+start "" "%~dp0dist\NetieSpace\NetieSpace.exe"
+echo.
 pause
 exit /b 0
 

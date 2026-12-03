@@ -142,7 +142,12 @@ public sealed class AiService
             new ChatMessage
             {
                 Role = "system",
-                Content = "Write 3-5 short bullet points summarizing the document. No JSON. No preamble. Prefer local dual-brain signals when present."
+                // SP-SUM: concrete facts in the document's language; a prefs.env override still wins.
+                Content = SummaryPolicy.BuildSystemPrompt(
+                    UserPrefs.Read(SummaryPolicy.PromptOverrideKey),
+                    _settings.SummaryPrompt,
+                    SummaryPolicy.DetectLanguage(readable),
+                    hasLocalMemory: !string.IsNullOrWhiteSpace(brainDigest))
             },
             new ChatMessage
             {
