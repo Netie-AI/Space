@@ -783,9 +783,15 @@ public sealed class MdView : Grid
 
     private void OpenClicked()
     {
-        var picked = PickFile();
-        if (!string.IsNullOrEmpty(picked))
-            _ = OpenAsync(picked);
+        // Defer modal dialog off the Invoke call stack so UI Automation / screen readers return immediately.
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (_shutdown)
+                return;
+            var picked = PickFile();
+            if (!string.IsNullOrEmpty(picked))
+                _ = OpenAsync(picked);
+        });
     }
 
     /// <summary>The existing Space editor opens the file; Netie MD edits nothing itself.</summary>

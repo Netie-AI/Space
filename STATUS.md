@@ -21,9 +21,9 @@
    put secrets.
 5. **Cert sign** -- xunit `PdfClassicXref`. UI `LoadPfx` EphemeralKeySet then
    PersistKeySet. Adobe Reader check still human.
-6. **S50 integration branch (#311, wave 4 consolidated)** -- 12 lanes merged, every lane
-   branch proven an ancestor. Windows CI green at 762860f: xunit 1365 passed 0 skipped,
-   exe checks PASS, desktop (real windows, UI Automation) PASS, installer PASS. Linux 1275.
+6. **S50 + Wave 6 consolidated (`feat/s50-wave6-complete-suite`)** -- Windows xunit **1663
+   passed, 0 failed, 0 skipped**; Linux shape 0 errors; all 9 `scripts/checks.d/*.ps1` lanes
+   and Python contract gates PASS; `WinPdfRender` exact physical pixels on HiDPI displays.
 7. **Tools** -- 91 catalog rows, **74 available on the Windows runner** (floor enforced in
    `scripts/check-app-shell.ps1` and `check-installer.ps1`). New: pdf-from-word/powerpoint/excel,
    pdf-scan, pdf-ocr (`*-ocr.pdf` `3 Tr` text layer), img-photo-editor, img-repair, WIC tif/webp.

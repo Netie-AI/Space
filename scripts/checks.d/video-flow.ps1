@@ -12,18 +12,20 @@ $vf = Join-Path $Out "flow"
 New-Item -ItemType Directory -Force -Path $vf | Out-Null
 $vfFfmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
 $vfProbe = Get-Command ffprobe -ErrorAction SilentlyContinue
-Check "video-flow ffmpeg and ffprobe on PATH" (($null -ne $vfFfmpeg) -and ($null -ne $vfProbe)) "needed to make and read the fixtures"
-if (($null -eq $vfFfmpeg) -or ($null -eq $vfProbe)) { return }
+$vfFfmpegExe = if ($vfFfmpeg) { $vfFfmpeg.Source } elseif (Test-Path (Join-Path $root "tools\ffmpeg\ffmpeg.exe")) { Join-Path $root "tools\ffmpeg\ffmpeg.exe" } else { $null }
+$vfProbeExe = if ($vfProbe) { $vfProbe.Source } elseif (Test-Path (Join-Path $root "tools\ffmpeg\ffprobe.exe")) { Join-Path $root "tools\ffmpeg\ffprobe.exe" } else { $null }
+Check "video-flow ffmpeg and ffprobe on PATH" (($null -ne $vfFfmpegExe) -and ($null -ne $vfProbeExe)) "needed to make and read the fixtures"
+if (($null -eq $vfFfmpegExe) -or ($null -eq $vfProbeExe)) { return }
 
 function VF-Probe([string]$File) {
-    $j = & $vfProbe.Source -v error -print_format json -show_format -show_streams -i $File | Out-String | ConvertFrom-Json
+    $j = & $vfProbeExe -v error -print_format json -show_format -show_streams -i $File | Out-String | ConvertFrom-Json
     $v = @($j.streams | Where-Object { $_.codec_type -eq 'video' })[0]
     $a = @($j.streams | Where-Object { $_.codec_type -eq 'audio' })
     return @{ Dur = [double]$j.format.duration; W = [int]$v.width; H = [int]$v.height; Audio = ($a.Count -gt 0); Size = (Get-Item $File).Length }
 }
 
 function VF-Frames([string]$File) {
-    $n = & $vfProbe.Source -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 -i $File | Out-String
+    $n = & $vfProbeExe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 -i $File | Out-String
     return [int]($n.Trim())
 }
 
@@ -33,7 +35,13 @@ function VF-Near([string]$Name, [double]$Actual, [double]$Want, [double]$Tol) {
 
 # Mean volume of a part of a file, in dB; -200 for digital silence.
 function VF-Volume([string]$File, [double]$From, [double]$Len) {
-    $err = & $vfFfmpeg.Source -hide_banner -ss $From -t $Len -i $File -vn -af volumedetect -f null - 2>&1 | Out-String
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $err = & $vfFfmpegExe -hide_banner -ss $From -t $Len -i $File -vn -af volumedetect -f null - 2>&1 | Out-String
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
     if ($err -match 'mean_volume:\s*(-?[\d.]+|-inf) dB') {
         if ($Matches[1] -eq '-inf') { return -200.0 }
         return [double]::Parse($Matches[1], [System.Globalization.CultureInfo]::InvariantCulture)
@@ -53,12 +61,12 @@ function VF-Run([string[]]$Inputs, [string[]]$Opts) {
 
 # ---- fixtures: a 2-minute screen-recording stand-in with sound, and a busy clip bigger than the WhatsApp limit ----
 $rec = Join-Path $vf "rec 120.mp4"
-& $vfFfmpeg.Source -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=15:duration=120" -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=120" `
+& $vfFfmpegExe -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=15:duration=120" -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=120" `
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest $rec
 Check "video-flow fixture 2 min clip" ((Test-Path $rec) -and ((VF-Probe $rec).Dur -gt 119)) $rec
 
 $busy = Join-Path $vf "busy 60.mp4"
-& $vfFfmpeg.Source -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30,noise=alls=35:allf=t+u" -f lavfi -i "sine=frequency=330:sample_rate=44100" `
+& $vfFfmpegExe -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=30,noise=alls=35:allf=t+u" -f lavfi -i "sine=frequency=330:sample_rate=44100" `
     -t 60 -c:v libx264 -preset ultrafast -b:v 6M -pix_fmt yuv420p -c:a aac $busy
 $busyBytes = if (Test-Path $busy) { (Get-Item $busy).Length } else { 0 }
 Check "video-flow fixture busy clip is over the WhatsApp limit" ($busyBytes -gt 16000000) "bytes=$busyBytes"
@@ -90,7 +98,7 @@ if ($plain) {
 if ($plain -and $capped) {
     $fa = Join-Path $vf "frame-plain.raw"; $fb = Join-Path $vf "frame-caption.raw"
     foreach ($pair in @(@($plain, $fa), @($capped, $fb))) {
-        & $vfFfmpeg.Source -hide_banner -loglevel error -y -ss 20 -i $pair[0] -frames:v 1 -vf "scale=320:180,format=gray" -f rawvideo $pair[1]
+        & $vfFfmpegExe -hide_banner -loglevel error -y -ss 20 -i $pair[0] -frames:v 1 -vf "scale=320:180,format=gray" -f rawvideo $pair[1]
     }
     $ba = [System.IO.File]::ReadAllBytes($fa); $bb = [System.IO.File]::ReadAllBytes($fb)
     $diff = 0

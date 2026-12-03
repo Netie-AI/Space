@@ -24,6 +24,7 @@ function Invoke-App([string[]]$ArgList, [int]$TimeoutSec = 120) {
     $quoted = $ArgList | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
     $p = Start-Process -FilePath $Exe -ArgumentList $quoted -PassThru -NoNewWindow `
         -RedirectStandardError $errFile -RedirectStandardOutput $outFile
+    $null = $p.Handle
     if (-not $p.WaitForExit($TimeoutSec * 1000)) {
         try { $p.Kill() } catch { }
         return @{ Code = -999; Err = "timed out after $TimeoutSec s"; Out = "" }
@@ -158,9 +159,9 @@ Invoke-Tool "vid-tts" @() @("--opt", "text=Netie check.")
 # 10. Start Menu registration: write, read back with an independent reader, remove.
 $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $r = Invoke-App @("--register-apps")
-$lnk = @("Netie PDF.lnk", "Netie Image.lnk", "Netie Video.lnk") | ForEach-Object { Join-Path $programs $_ }
+$lnk = @("Netie PDF.lnk", "Netie Image.lnk", "Netie Video.lnk", "Netie MD.lnk") | ForEach-Object { Join-Path $programs $_ }
 $present = @($lnk | Where-Object { Test-Path $_ }).Count
-Check "register-apps" (($r.Code -eq 0) -and ($present -eq 3)) "exit=$($r.Code) shortcuts=$present $($r.Out) $($r.Err)"
+Check "register-apps" (($r.Code -eq 0) -and ($present -eq 4)) "exit=$($r.Code) shortcuts=$present $($r.Out) $($r.Err)"
 $reader = Join-Path $PSScriptRoot "check-app-shortcuts.ps1"
 $readOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $reader -ExePath $Exe 2>&1 | Out-String
 $readCode = $LASTEXITCODE
@@ -194,9 +195,11 @@ if (-not $ffmpeg) {
 # parallel work from editing this script.
 $laneDir = Join-Path $PSScriptRoot "checks.d"
 if (Test-Path $laneDir) {
-    foreach ($lane in (Get-ChildItem -Path $laneDir -Filter *.ps1 | Sort-Object Name)) {
+    $lanes = @(Get-ChildItem -Path $laneDir -Filter *.ps1)
+    [Array]::Sort($lanes, [System.Comparison[System.IO.FileInfo]]{ param($a, $b) [string]::CompareOrdinal($a.Name, $b.Name) })
+    foreach ($lane in $lanes) {
         Write-Host "== lane check $($lane.Name)"
-        . $lane.FullName
+        & { . $lane.FullName }
     }
 }
 

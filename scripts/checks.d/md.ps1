@@ -469,8 +469,8 @@ if (Test-Path $darkPdf) {
     $pdfSize2 = (Get-Item $darkPdf).Length
     $c = Get-PdfContent $darkPdf
     $pages = [regex]::Matches($c.Raw, '/Type\s*/Page(?![s])').Count
-    $darkFill = [regex]::Matches($c.Streams, '0\.08\d*\s+0\.09\d*\s+0\.1[01]\d*\s+rg').Count + [regex]::Matches($c.Streams, '0\.12\d*\s+0\.13\d*\s+0\.15\d*\s+rg').Count
-    $lightFill = [regex]::Matches($c.Streams, '0\.95\d*\s+0\.96\d*\s+0\.9[67]\d*\s+rg').Count
+    $darkFill = [regex]::Matches($c.Streams, '0?\.08\d*\s+0?\.09\d*\s+0?\.1[01]\d*\s+rg').Count + [regex]::Matches($c.Streams, '0?\.12\d*\s+0?\.13\d*\s+0?\.15\d*\s+rg').Count
+    $lightFill = [regex]::Matches($c.Streams, '0?\.95\d*\s+0?\.96\d*\s+0?\.9[67]\d*\s+rg').Count
     $sample = ([regex]::Matches($c.Streams, '[\d.]+\s+[\d.]+\s+[\d.]+\s+rg') | Select-Object -First 8 | ForEach-Object { $_.Value }) -join ' | '
     Check "md pdf of a dark document is a multi-page PDF" (($c.Raw.StartsWith('%PDF-')) -and ($pages -ge 2) -and ($pdfSize2 -gt 20000)) "bytes=$pdfSize2 pages=$pages"
     Check "md pdf of a dark document has no dark fill" (($lightFill -gt 0) -and ($darkFill -eq 0)) "dark-fills=$darkFill light-panel-fills=$lightFill colours: $sample"
@@ -557,41 +557,67 @@ try {
     if ($null -ne $openBtn) {
         $dialogNote = "dialog did not appear"
         Invoke-Uia $openBtn
-        $procCond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty), $real2.Id
-        $dlg = $null
-        $nameOpen = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), "Open"
-        $isWindow = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Window)
-        $dialogCond = New-Object System.Windows.Automation.AndCondition($nameOpen, $isWindow)
-        for ($i = 0; $i -lt 120 -and $null -eq $dlg; $i++) {
-            Start-Sleep -Milliseconds 250
-            # an owned dialog can be listed under the desktop or under its owner window: look in both
-            $dlg = $uiRoot.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $dialogCond)
-            if ($null -eq $dlg) {
-                foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $procCond)) {
-                    if ($w.Current.Name -eq "Open") { $dlg = $w }
+        if (-not ('MdCheck.DlgWin' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+namespace MdCheck {
+    public static class DlgWin {
+        public delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+        [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr lp);
+        [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr lp);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr hWnd);
+        [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr hDlg, int id);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, string lParam);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        public static bool TrySubmit(uint targetPid, string filePath) {
+            IntPtr dlg = IntPtr.Zero;
+            EnumWindows((h, _) => {
+                uint p; GetWindowThreadProcessId(h, out p);
+                if (p != targetPid || !IsWindowVisible(h)) return true;
+                var sb = new StringBuilder(64); GetClassName(h, sb, 64);
+                if (sb.ToString() == "#32770") { dlg = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+            if (dlg == IntPtr.Zero) return false;
+
+            IntPtr edit = IntPtr.Zero, fallbackEdit = IntPtr.Zero;
+            EnumChildWindows(dlg, (c, _) => {
+                var sb = new StringBuilder(64); GetClassName(c, sb, 64);
+                if (sb.ToString() == "Edit") {
+                    if (fallbackEdit == IntPtr.Zero) fallbackEdit = c;
+                    if (GetDlgCtrlID(c) == 1148) { edit = c; return false; }
                 }
-            }
+                return true;
+            }, IntPtr.Zero);
+            if (edit == IntPtr.Zero) edit = fallbackEdit;
+            var ok = GetDlgItem(dlg, 1);
+            if (edit == IntPtr.Zero || ok == IntPtr.Zero) return false;
+
+            SendMessage(edit, 0x000C, IntPtr.Zero, filePath);
+            PostMessage(ok, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+            return true;
         }
-        if ($null -ne $dlg) {
-            $edits = $dlg.FindAll([System.Windows.Automation.TreeScope]::Descendants,
-                (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit)))
-            $edit = $null
-            foreach ($e in $edits) { if ($e.Current.AutomationId -eq "1148") { $edit = $e } }
-            if ($null -eq $edit -and $edits.Count -gt 0) { $edit = $edits[0] }
-            $accept = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
-                (New-Object System.Windows.Automation.AndCondition(
-                    (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::AutomationIdProperty), "1"),
-                    (New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)))))
-            if (($null -ne $edit) -and ($null -ne $accept)) {
-                $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($second)
-                Start-Sleep -Milliseconds 300
-                Invoke-Uia $accept
-                $t = Wait-Title $real2 "second.md - Netie MD" 15
-                $dialogOk = ($t -eq "second.md - Netie MD")
-                $dialogNote = "title='$t'"
-            } else {
-                $dialogNote = "dialog controls not found (edit=$($null -ne $edit) accept=$($null -ne $accept))"
-            }
+    }
+}
+'@
+        }
+        $submitted = $false
+        for ($i = 0; $i -lt 80 -and -not $submitted; $i++) {
+            Start-Sleep -Milliseconds 250
+            $submitted = [MdCheck.DlgWin]::TrySubmit([uint32]$real2.Id, $second)
+        }
+        if ($submitted) {
+            $t = Wait-Title $real2 "second.md - Netie MD" 15
+            $dialogOk = ($t -eq "second.md - Netie MD")
+            $dialogNote = "title='$t'"
+        } else {
+            $dialogNote = "OpenFileDialog (#32770) controls not found"
         }
     }
     Check "md real Open dialog opens the chosen file" $dialogOk $dialogNote

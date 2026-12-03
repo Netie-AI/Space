@@ -82,11 +82,22 @@ if (-not (Get-Variable clip -ErrorAction SilentlyContinue) -or -not (Test-Path $
     Check "video3 fixture" $false "the 3 second clip from check-app-shell.ps1 is missing"
     return
 }
+$bundledDir = Join-Path $root "tools\ffmpeg"
+$stashedBundled = $null
+$savedOuterPath = $env:PATH
+if (Test-Path (Join-Path $bundledDir "ffmpeg.exe")) {
+    $stashedBundled = Join-Path $Out "v3-stash-ffmpeg"
+    if (Test-Path $stashedBundled) { Remove-Item $stashedBundled -Recurse -Force }
+    Move-Item $bundledDir $stashedBundled
+    if ($null -eq (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+        $env:PATH = "$stashedBundled;$env:PATH"
+    }
+}
+try {
 $pathProbe = (Get-Command ffprobe -ErrorAction SilentlyContinue)
 $pathFfmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue)
 Check "video3 PATH ffmpeg and ffprobe" (($null -ne $pathProbe) -and ($null -ne $pathFfmpeg)) "ffmpeg and ffprobe must be on PATH for the baseline battery"
 Write-Host ("PATH ffmpeg: " + (& $pathFfmpeg.Source -version | Select-Object -First 1))
-$bundledDir = Join-Path $root "tools\ffmpeg"
 Check "video3 no bundled ffmpeg yet" (-not (Test-Path (Join-Path $bundledDir "ffmpeg.exe"))) "tools\ffmpeg\ffmpeg.exe already exists, the PATH baseline would not be the PATH build"
 
 # ---- 1. vid-meme on a still and on the clip (decoded-frame checks are in the xunit suite) ----
@@ -181,5 +192,11 @@ if ($got) {
     } finally {
         # Leave the workspace as it was for the lane checks that run after this one.
         Remove-Item $bundledDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+} finally {
+    $env:PATH = $savedOuterPath
+    if ($stashedBundled -and (Test-Path $stashedBundled) -and -not (Test-Path $bundledDir)) {
+        Move-Item $stashedBundled $bundledDir
     }
 }

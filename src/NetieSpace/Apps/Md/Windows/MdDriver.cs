@@ -231,7 +231,14 @@ public sealed class MdDriver
                 await Task.Delay(500);
                 return _launched.Count == 0 ? null : $"launched: [{string.Join(", ", _launched)}]";
             case "expect-clipboard":
-                return Clipboard.ContainsText() && Clipboard.GetText().Contains(arg, StringComparison.Ordinal) ? null : "clipboard does not hold the text";
+            {
+                var ok = await WaitAsync(() =>
+                {
+                    try { return Task.FromResult(Clipboard.ContainsText() && Clipboard.GetText().Contains(arg, StringComparison.Ordinal)); }
+                    catch { return Task.FromResult(false); }
+                }, 3);
+                return ok ? null : "clipboard does not hold the text";
+            }
             case "expect-status":
             {
                 var ok = await WaitAsync(() => Task.FromResult(_view.StatusText.Contains(arg, StringComparison.OrdinalIgnoreCase)), 3);
@@ -257,26 +264,35 @@ public sealed class MdDriver
 
     private async Task<string?> ClickAsync(CoreWebView2 core, string selector, string? text)
     {
-        var js = "(function(sel,t){var l=document.querySelectorAll(sel);for(var i=0;i<l.length;i++){" +
-                 "if(t===null||l[i].textContent.trim()===t){l[i].scrollIntoView({block:'center'});var r=l[i].getBoundingClientRect();" +
-                 "return [r.left+r.width/2,r.top+r.height/2];}}return null;})(" +
-                 JsonSerializer.Serialize(selector) + "," + (text is null ? "null" : JsonSerializer.Serialize(text)) + ")";
-        var raw = await _view.EvalAsync(js);
+        var prepJs = "(function(sel,t){window.__mdHit=0;var l=document.querySelectorAll(sel);for(var i=0;i<l.length;i++){" +
+                     "if(t===null||l[i].textContent.trim()===t){var el=l[i];el.scrollIntoView({block:'center',behavior:'instant'});" +
+                     "el.addEventListener('click',function(){window.__mdHit=1;},{once:true,capture:true});" +
+                     "var r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];}}return null;})(" +
+                     JsonSerializer.Serialize(selector) + "," + (text is null ? "null" : JsonSerializer.Serialize(text)) + ")";
+        var raw = await _view.EvalAsync(prepJs);
         if (raw == "null")
             return $"nothing to click for '{text ?? selector}'";
         using var point = JsonDocument.Parse(raw);
         var x = point.RootElement[0].GetDouble();
         var y = point.RootElement[1].GetDouble();
-        foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
+        for (var attempt = 0; attempt < 4; attempt++)
         {
-            await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+            await core.CallDevToolsProtocolMethodAsync("Page.getLayoutMetrics", "{}");
+            if (attempt > 0)
+                await Task.Delay(80);
+            foreach (var type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
             {
-                type,
-                x,
-                y,
-                button = type == "mouseMoved" ? "none" : "left",
-                clickCount = type == "mouseMoved" ? 0 : 1,
-            }));
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type,
+                    x,
+                    y,
+                    button = type == "mouseMoved" ? "none" : "left",
+                    clickCount = type == "mouseMoved" ? 0 : 1,
+                }));
+            }
+            if (await EvalTextAsync("String(window.__mdHit||0)") == "1")
+                break;
         }
         return null;
     }

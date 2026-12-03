@@ -12,6 +12,7 @@ namespace NetieSpace.Tests;
 /// either produce a correct, readable result or fail with a message that names what is missing, never crash,
 /// hang or leave a stray file behind. Driven from the registry, so a tool added later is covered automatically.
 /// </summary>
+[Collection(IsolatedMeasurementCollection.Name)]
 public class AuditDefaultsTests
 {
     private readonly ITestOutputHelper _out;
@@ -62,6 +63,12 @@ public class AuditDefaultsTests
                 IoFile.WriteAllText(p, "Hello from Netie.\n");
                 return p;
             }
+            case Kind.Other when ext.Equals(".docx", StringComparison.OrdinalIgnoreCase):
+                return PdfFromOfficeTests.MakeDocx(dir);
+            case Kind.Other when ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase):
+                return PdfFromOfficeTests.MakePptx(dir, "Audit slide");
+            case Kind.Other when ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase):
+                return PdfFromOfficeTests.MakeXlsx(dir);
             default: throw new InvalidOperationException("no fixture for " + ext);
         }
     }
@@ -81,6 +88,9 @@ public class AuditDefaultsTests
             // Given a subtitle file this tool writes a temp file that VideoTool2OverlayTests asserts is absent, and
             // the suite runs classes in parallel, so it gets the video alone (and refuses, which is also a default).
             else if (e.Id == "vid-subtitles") ext = ".mp4";
+            else if (e.Id == "pdf-from-word") ext = ".docx";
+            else if (e.Id == "pdf-from-powerpoint") ext = ".pptx";
+            else if (e.Id == "pdf-from-excel") ext = ".xlsx";
             else
             {
                 ext = types[0];

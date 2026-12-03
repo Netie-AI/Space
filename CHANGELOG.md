@@ -9,6 +9,7 @@ Append-only. Never edited, only added to. Newest first.
   - Photo editor (`img-photo-editor`) and image repair (`img-repair`) on the W6 image flow (ImageSharp 1.0.4 + Windows WIC decode for `.tif`/`.tiff`/`.webp`; live before/after preview, crop box, watermark pad, batch thumb strip, presets).
   - Searchable PDF OCR (`pdf-ocr`, #337: invisible selectable `3 Tr` word layer in `*-ocr.pdf` preserving embedded images; `tools/convert_engine.py` `pdf_ocr` on `pypdfium2` + Tesseract + `pikepdf`), strict `/ByteRange` PKCS#7 CMS verification (#339), Office-to-PDF (`pdf-from-word`, `pdf-from-powerpoint`, `pdf-from-excel` via Office COM tier + `DocumentFormat.OpenXml` + `PdfSharpCore` fallback), and `pdf-scan` (`O(W*H)` integral-image `doc-clear` and adaptive B/W).
   - Ecosystem synergy: `DropConvertClient` (`127.0.0.1:8765`, `wait=1`, watch-folder sibling images, `md-editor.html` `bindAssets`), 1-click Light Share (`Copy`, `Send to AirGPT` with `Space#3` confirm, `To Markdown`) on Tool Result Cards and Peek More menu, `json-viewer.html` `A-`/`A+`, configurable caret-safe Peek hotkey, and OpenVault FreeRoute (#336).
+  - HiDPI & CI hardening: `WinPdfRender` compensates `GetDpiForSystem()` DIP scaling so `pdf-redact`, `pdf-to-jpg`, `pdf-to-powerpoint`, and `pdf-ocr` produce exact physical pixel dimensions on 125%/150%/200% displays; `Netie MD` defers modal `OpenFileDialog` off the UI Automation `Invoke` call stack and syncs Blink scroll layout before CDP clicks; Windows xunit **1663 passed, 0 failed, 0 skipped**.
 
 ## 2026-11-21
 

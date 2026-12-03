@@ -48,7 +48,7 @@ $tmpBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempP
 $installDir = [NetieLongPath]::Get((Join-Path $tmpBase ('netie-install-' + [guid]::NewGuid().ToString('N'))))
 $exe = Join-Path $installDir 'NetieSpace.exe'
 $programs = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'
-$lnkNames = @('Netie PDF.lnk', 'Netie Image.lnk', 'Netie Video.lnk')
+$lnkNames = @('Netie PDF.lnk', 'Netie Image.lnk', 'Netie Video.lnk', 'Netie MD.lnk')
 
 function Get-UserChoice {
     $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice'

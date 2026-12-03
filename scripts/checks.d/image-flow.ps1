@@ -182,12 +182,12 @@ $batchFiles = @($photos[0], $photos[1], $broken, $photos[2], $photos[3], $photos
 $s = IF-Snap "flow-batch-strip" "img-resize" $batchFiles @("mode=pixels", "width=1080", "height=1080", "fit=cover") @("--flow-run", "--flow-out", $batchOut)
 $states = @($s.Out -split "`r?`n" | Where-Object { $_ -like "FLOW_STATE *" })
 $doneN = @($states | Where-Object { $_ -like "*|Done|*" }).Count
-$failed = @($states | Where-Object { $_ -like "*|Failed|*" })
-$reasonOk = ($failed.Count -eq 1) -and ($failed[0] -like "FLOW_STATE broken.jpg|Failed|*") -and ($failed[0] -match "not a readable|damaged")
+$failedStates = @($states | Where-Object { $_ -like "*|Failed|*" })
+$reasonOk = ($failedStates.Count -eq 1) -and ($failedStates[0] -like "FLOW_STATE broken.jpg|Failed|*") -and ($failedStates[0] -match "not a readable|damaged")
 $outs = @(Get-ChildItem -Path $batchOut -Filter *.jpg -ErrorAction SilentlyContinue)
 $sizesOk = $outs.Count -eq 5
 foreach ($f in $outs) { $d = [NetieFlowPhoto]::Size($f.FullName); if ($d[0] -ne 1080 -or $d[1] -ne 1080) { $sizesOk = $false } }
-Check "flow batch strip: 5 done, the damaged one failed with its reason, outputs are 1080 square" (($s.Code -eq 0) -and ($s.Size -gt 20000) -and ($doneN -eq 5) -and $reasonOk -and $sizesOk) ("exit={0} bytes={1} done={2} failed={3} outputs={4} {5} {6}" -f $s.Code, $s.Size, $doneN, $failed.Count, $outs.Count, ($failed -join ";"), $s.Err)
+Check "flow batch strip: 5 done, the damaged one failed with its reason, outputs are 1080 square" (($s.Code -eq 0) -and ($s.Size -gt 20000) -and ($doneN -eq 5) -and $reasonOk -and $sizesOk) ("exit={0} bytes={1} done={2} failed={3} outputs={4} {5} {6}" -f $s.Code, $s.Size, $doneN, $failedStates.Count, $outs.Count, ($failedStates -join ";"), $s.Err)
 
 # The old tool pages must still draw for tools the panel does not take over.
 $s = IF-Snap "flow-untouched-dpi" "img-dpi" @($photos[0]) @()
