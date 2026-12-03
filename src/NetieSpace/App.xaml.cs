@@ -1208,7 +1208,7 @@ public partial class App : Application
                                 var edit = pending.StartsWith("edit|", StringComparison.OrdinalIgnoreCase);
                                 if (edit)
                                     pending = pending[5..];
-                                if (!string.IsNullOrWhiteSpace(pending) && IoFile.Exists(pending))
+                                if (!string.IsNullOrWhiteSpace(pending) && (IoFile.Exists(pending) || IoDirectory.Exists(pending)))
                                 {
                                     AppLogger.Info($"Pending preview from second instance: {pending}");
                                     await OpenPreviewAsync(pending, enterPdfWorkbench: edit);

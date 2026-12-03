@@ -330,20 +330,20 @@ public partial class PreviewWindow : Window
             var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
             if (string.IsNullOrEmpty(name) || !IoFile.Exists(IoPath.Combine(dir, name + ".figures.json")))
                 return;
-            ConvertStatusText.Text = "DropConvert output. Library http://127.0.0.1:8765/";
+            ConvertStatusText.Text = "DropConvert output. Library http://127.0.0.1:8790/";
             _ = Task.Run(async () =>
             {
                 try
                 {
                     using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-                    var body = await http.GetStringAsync("http://127.0.0.1:8765/api/health");
+                    var body = await http.GetStringAsync("http://127.0.0.1:8790/api/health");
                     var ver = "running";
                     var m = System.Text.RegularExpressions.Regex.Match(body, "\"version\"\\s*:\\s*\"([^\"]+)\"");
                     if (m.Success)
                         ver = "v" + m.Groups[1].Value;
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        ConvertStatusText.Text = "DropConvert " + ver + ". Library http://127.0.0.1:8765/";
+                        ConvertStatusText.Text = "DropConvert " + ver + ". Library http://127.0.0.1:8790/";
                     });
                 }
                 catch
