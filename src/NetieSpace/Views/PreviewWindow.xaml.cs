@@ -9487,7 +9487,9 @@ public partial class PreviewWindow : Window
 
     private void ScheduleTextAutosave(string text)
     {
-        if (string.IsNullOrWhiteSpace(_currentFilePath) || !IoFile.Exists(_currentFilePath))
+        // A peeked DropConvert folder shows (and saves) its <folder>.md.
+        var target = Apps.Md.DropConvertOutput.FindMarkdown(_currentFilePath, IoFile.Exists, IoDirectory.Exists) ?? _currentFilePath;
+        if (string.IsNullOrWhiteSpace(target) || !IoFile.Exists(target))
             return;
         _textAutosaveCts?.Cancel();
         _textAutosaveCts = new CancellationTokenSource();
@@ -9497,7 +9499,7 @@ public partial class PreviewWindow : Window
             try
             {
                 await Task.Delay(350, ct);
-                await IoFile.WriteAllTextAsync(_currentFilePath!, text, ct);
+                await IoFile.WriteAllTextAsync(target, text, ct);
                 await Dispatcher.InvokeAsync(() =>
                 {
                     if (!ct.IsCancellationRequested)

@@ -41,16 +41,12 @@ public sealed class ContentParserService
     public ContentParserService(ConversionService conversion) => _conversion = conversion;
     public async Task<PreviewContent> ParseAsync(string filePath, int maxImageDimension, CancellationToken ct = default)
     {
+        // DropConvert output (folder X holding X.md, or an .md beside X.assets): markdown with its pictures.
+        if (Apps.Md.DropConvertOutput.FindMarkdown(filePath, IoFile.Exists, IoDirectory.Exists) is { } dropConvertMd)
+            return await ParseDropConvertAsync(dropConvertMd, ct);
+        // A DropConvert folder (X holding X.md) is already handled above by DropConvertOutput.FindMarkdown.
         if (IoDirectory.Exists(filePath))
-        {
-            var inside = DropConvertMarkdown(filePath);
-            if (inside != null)
-            {
-                var info = new FileInfo(inside);
-                return await ParseMarkdownAsync(inside, info.Name, info.Length, ct);
-            }
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
-        }
         var fileInfo = new System.IO.FileInfo(filePath);
         var extension = fileInfo.Extension.ToLowerInvariant();
         var fileName = fileInfo.Name;
@@ -138,6 +134,41 @@ public sealed class ContentParserService
         if (OfficeExtensions.Contains(extension))
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
         return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
+    }
+    /// <summary>
+    /// DropConvert output in the markdown viewer: tables by Markdig, pictures from the .md folder
+    /// embedded as data: URIs, and a page policy that fetches nothing. Local files only.
+    /// </summary>
+    private async Task<PreviewContent> ParseDropConvertAsync(string markdownPath, CancellationToken ct)
+    {
+        var info = new System.IO.FileInfo(markdownPath);
+        var folder = info.DirectoryName ?? "";
+        var markdown = await File.ReadAllTextAsync(markdownPath, ct);
+        var (body, notes) = await Task.Run(() =>
+        {
+            var resolved = Apps.Md.DropConvertOutput.ResolvePictures(
+                Markdown.ToHtml(markdown, _markdownPipeline),
+                folder,
+                p => IoFile.Exists(p) && Apps.Md.MdPictures.HasNoLinkBelow(folder, p),
+                p => new System.IO.FileInfo(p).Length,
+                IoFile.ReadAllBytes,
+                out var pictureNotes);
+            return (resolved, pictureNotes);
+        }, ct);
+        var unshown = notes.Count(n => n != Apps.Md.DropConvertPictureNote.Shown);
+        if (unshown > 0)
+            AppLogger.Info($"DropConvert peek {info.Name}: {unshown} of {notes.Count} pictures not shown");
+        var html = Apps.Md.DropConvertOutput.WithLocalOnlyPolicy(
+            WrapHtml($"<article class='markdown-body'>{body}</article>"));
+        return new PreviewContent
+        {
+            FilePath = markdownPath,
+            FileName = info.Name,
+            Kind = PreviewKind.Markdown,
+            FileSizeBytes = info.Length,
+            RawText = markdown,
+            RenderedHtml = html
+        };
     }
     private async Task<PreviewContent> ParseDocxPreviewAsync(
         string filePath, string fileName, long size, DateTime lastWriteUtc, CancellationToken ct)
@@ -460,16 +491,6 @@ public sealed class ContentParserService
             RenderedHtml = null
         };
     }
-    /// <summary>A DropConvert output folder is named after its markdown file.</summary>
-    private static string? DropConvertMarkdown(string dir)
-    {
-        var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
-        if (string.IsNullOrEmpty(name))
-            return null;
-        var md = IoPath.Combine(dir, name + ".md");
-        return IoFile.Exists(md) ? md : null;
-    }
-
     /// <summary>Picture links in a converted markdown point at a sibling assets folder.</summary>
     private static string RewriteLocalImages(string markdown, string mdPath)
     {
