@@ -4,6 +4,7 @@ Append-only. Never edited, only added to. Newest first.
 
 ## 2026-12-03
 
+- SP-HK preview hotkey (brief section 1): per-user `Preview:Hotkey` in `%LocalAppData%\NetieSpace\prefs.env` = `Space` (default), `Ctrl+Space`, `Alt+Space`, `Shift+Space` or `Off`. Tray "Preview hotkey" radio menu applies at once, no restart. Modifiers must match exactly (Win+Space and Ctrl+Space under the Space setting now pass through). Double-tap and the typing guard follow the chosen chord. `Off` unhooks the keyboard; Open with and the tray still preview. `Ctrl+Space` with PowerToys Peek running shows a one-line clash warning. Pure rules in `Helpers/PreviewHotkey.cs`, 29 xunit tests (`PreviewHotkeyTests.cs`) incl. a prefs.env round trip. Hotkey feel and Alt+Space in Explorer are still a human check on Windows.
 - license-api ticket 1.1 (EPIC-LIC-1): `npm test` runs 91 vitest tests (`@cloudflare/vitest-pool-workers`, local D1, fake secrets, outbound fetch stubbed) against the real Worker `fetch` handler and `verifyStripeSignature`; CI job `license-api` runs it after typecheck. Worker code unchanged.
 
 ## 2026-11-20

@@ -39,6 +39,8 @@
 12. **Peek chrome (S50 wave 5, PR into the integration branch)** -- header is one row, secondary
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
+13. **Preview hotkey (SP-HK, draft PR)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
+   Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
 
 ## Next
 

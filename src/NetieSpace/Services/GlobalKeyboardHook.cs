@@ -10,8 +10,19 @@ public sealed class GlobalKeyboardHook : IDisposable
     private IntPtr _hookId = IntPtr.Zero;
     private bool _disposed;
 
-    /// <summary>Invoked on Space. Return true to swallow the key.</summary>
+    /// <summary>Invoked on the preview hotkey (see <see cref="PreviewHotkey"/>). Return true to swallow the key.</summary>
     public Func<bool>? SpacePressed { get; set; }
+
+    private volatile int _previewHotkey = (int)Helpers.PreviewHotkey.Default;
+
+    /// <summary>Which Space chord counts as the preview hotkey. A change applies on the next key.</summary>
+    public PreviewHotkeySetting PreviewHotkey
+    {
+        get => (PreviewHotkeySetting)_previewHotkey;
+        set => _previewHotkey = (int)value;
+    }
+
+    public bool IsRunning => _hookId != IntPtr.Zero;
 
     /// <summary>Invoked on Escape while preview may be open. Return true to swallow.</summary>
     public Func<bool>? EscapePressed { get; set; }
@@ -68,7 +79,8 @@ public sealed class GlobalKeyboardHook : IDisposable
             {
                 if (data.vkCode == Win32Api.VkSpace)
                 {
-                    swallow = SpacePressed?.Invoke() == true;
+                    if (Helpers.PreviewHotkey.IsPreviewHotkey(data.vkCode, Win32Api.CurrentHotkeyModifiers(), PreviewHotkey))
+                        swallow = SpacePressed?.Invoke() == true;
                 }
                 else if (data.vkCode == Win32Api.VkEscape)
                 {
