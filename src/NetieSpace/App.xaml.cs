@@ -977,7 +977,9 @@ public partial class App : Application
         };
         menu.Items.Add(provider);
 
-        var about = new MenuItem { Header = "About" };
+        menu.Items.Add(BuildAlwaysOnTopItem()); // SP-TOP: the one tray item for Preview:AlwaysOnTop
+
+        var about =new MenuItem { Header = "About" };
         about.Click += (_, _) => ShowAbout();
         menu.Items.Add(about);
 
@@ -1085,6 +1087,44 @@ public partial class App : Application
         {
             AppLogger.Warn($"OpenVault startup sync: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// SP-TOP tray toggle "Keep preview on top" (Preview:AlwaysOnTop, default on).
+    /// Saves to the user's prefs.env and applies at once to an open peek; the workbench is untouched.
+    /// </summary>
+    private MenuItem BuildAlwaysOnTopItem()
+    {
+        bool current;
+        try { current = UserPrefs.PreviewAlwaysOnTop; }
+        catch (Exception ex)
+        {
+            current = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, showing default: {ex.Message}");
+        }
+
+        var item = new MenuItem { Header = "Keep preview on top", IsCheckable = true, IsChecked = current };
+        item.Click += (_, _) =>
+        {
+            var want = item.IsChecked;
+            try
+            {
+                UserPrefs.PreviewAlwaysOnTop = want;
+            }
+            catch (Exception ex)
+            {
+                item.IsChecked = !want;
+                AppLogger.Warn($"Preview:AlwaysOnTop save failed: {ex.Message}");
+                ShowBalloon("Keep preview on top", "Could not save the setting: " + ex.Message);
+                return;
+            }
+
+            PreviewWindow? win;
+            lock (_previewLock)
+                win = _previewWindow is { IsLoaded: true } ? _previewWindow : null;
+            win?.ApplyAlwaysOnTop(want);
+        };
+        return item;
     }
 
     private void ShowBalloon(string title, string text)

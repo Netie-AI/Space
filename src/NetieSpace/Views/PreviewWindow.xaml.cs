@@ -78,6 +78,7 @@ public partial class PreviewWindow : Window
     private Task<bool>? _pdfFlushTask;
     private bool _closingInProgress;
     private bool _pdfSpaceMode;
+    private bool _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop; // SP-TOP, cached: the guard runs on every WM_WINDOWPOSCHANGED
     private bool _wantPdfWorkbench;
     private DateTime _peekShownUtc = DateTime.UtcNow;
     private bool _pdfThumbsOn;
@@ -281,7 +282,50 @@ public partial class PreviewWindow : Window
             src.AddHook(ImageHorizontalWheelHook);
             src.AddHook(TopmostGuardHook);
         }
+        LoadAlwaysOnTop();
         EnsureTopmostNoActivate();
+    }
+
+    /// <summary>SP-TOP: read Preview:AlwaysOnTop once per window. A read error keeps the default (on) and is logged.</summary>
+    private void LoadAlwaysOnTop()
+    {
+        try
+        {
+            _alwaysOnTop = UserPrefs.PreviewAlwaysOnTop;
+        }
+        catch (Exception ex)
+        {
+            _alwaysOnTop = PeekTopmostPolicy.DefaultAlwaysOnTop;
+            AppLogger.Warn($"Preview:AlwaysOnTop read failed, keeping default on: {ex.Message}");
+        }
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        AppLogger.Info($"[topmost] Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP tray toggle: applies at once to the open peek. The workbench stays not topmost.</summary>
+    public void ApplyAlwaysOnTop(bool alwaysOnTop)
+    {
+        _alwaysOnTop = alwaysOnTop;
+        Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, _pdfSpaceMode);
+        EnsureTopmostNoActivate();
+        AppLogger.Info($"[topmost] toggled Preview:AlwaysOnTop={_alwaysOnTop} topmost={Topmost}");
+    }
+
+    /// <summary>SP-TOP off: a peek may sit behind Explorer, so lift it once without taking focus.</summary>
+    private void RaiseIfNotTopmost()
+    {
+        if (!PeekTopmostPolicy.RaiseOnPeek(_alwaysOnTop, _pdfSpaceMode))
+            return;
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero && !Win32Api.RaiseNoActivate(hwnd))
+                AppLogger.Warn("[topmost] raise without activate was refused by Windows; peek may be behind other windows");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"[topmost] raise failed: {ex.Message}");
+        }
     }
 
     private IntPtr TopmostGuardHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -295,11 +339,15 @@ public partial class PreviewWindow : Window
     public bool HasPreviewContent => _content is not null;
     public DateTime PeekShownUtc => _peekShownUtc;
 
-    public void MarkPeekShown() => _peekShownUtc = DateTime.UtcNow;
+    public void MarkPeekShown()
+    {
+        _peekShownUtc = DateTime.UtcNow;
+        RaiseIfNotTopmost();
+    }
 
     public void EnsureTopmostNoActivate()
     {
-        if (_pdfSpaceMode)
+        if (!PeekTopmostPolicy.GuardActive(_alwaysOnTop, _pdfSpaceMode))
             return;
         try
         {
@@ -988,7 +1036,7 @@ public partial class PreviewWindow : Window
         }
         else
         {
-            Topmost = true;
+            Topmost = PeekTopmostPolicy.WantTopmost(_alwaysOnTop, workbench: false);
             if (GlassShell is not null)
             {
                 if (_workbenchGlassRest is not null)
