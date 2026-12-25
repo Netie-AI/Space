@@ -447,6 +447,17 @@ public sealed class MdView : Grid
         return core;
     }
 
+    /// <summary>Navigates to <paramref name="page"/>; true or false when it completed, null when it did not complete in time.</summary>
+    private async Task<bool?> NavigateAsync(CoreWebView2 core, string page, TimeSpan wait)
+    {
+        var navigated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _navigated = navigated;
+        _awaitStart = true;
+        core.NavigateToString(page);
+        var done = await Task.WhenAny(navigated.Task, Task.Delay(wait));
+        return done == navigated.Task ? navigated.Task.Result : null;
+    }
+
     private static string Truncate(string text) => text.Length <= 120 ? text : text[..120];
 
     private void MapFolder(CoreWebView2 core, string folder)
@@ -490,14 +501,18 @@ public sealed class MdView : Grid
             }
 
             MapFolder(core, doc.Folder);
-            _navigated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _awaitStart = true;
-            core.NavigateToString(doc.Page);
-            var done = await Task.WhenAny(_navigated.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+            // A cold WebView2 (first open on a busy machine) can stall one navigation: try once more
+            // before giving up, and say which way it failed.
+            var loaded = await NavigateAsync(core, doc.Page, TimeSpan.FromSeconds(20));
+            if (loaded is null && version == _openVersion && !_shutdown)
+            {
+                AppLogger.Warn("[app:md] page did not finish loading in 20 s; navigating once more");
+                loaded = await NavigateAsync(core, doc.Page, TimeSpan.FromSeconds(40));
+            }
             if (version != _openVersion || _shutdown)
                 return;
-            if (done != _navigated.Task || !_navigated.Task.Result)
-                doc = doc with { Error = doc.Error ?? "Page did not load" };
+            if (loaded != true)
+                doc = doc with { Error = doc.Error ?? (loaded is null ? "Page did not load (timed out)" : "Page did not load") };
 
             Document = doc;
             if (record)
