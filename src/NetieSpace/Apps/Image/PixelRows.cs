@@ -1,5 +1,5 @@
 using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Advanced; // harmless if the method is on Image itself
+using SixLabors.ImageSharp.Advanced; // DangerousGetPixelRowMemory is an extension method here
 using SixLabors.ImageSharp.PixelFormats;
 
 /// <summary>
