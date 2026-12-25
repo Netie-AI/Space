@@ -216,7 +216,7 @@ public class MdHtmlTests : IDisposable
     {
         // Seen on the Windows runner: the 5 s limit also counted the wait for a free pool thread.
         ThreadPool.GetMinThreads(out var workers, out _);
-        using var release = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim(); // not disposed: queued work items may still look at it
         for (var i = 0; i < workers + 40; i++)
             ThreadPool.QueueUserWorkItem(_ => release.Wait(TimeSpan.FromSeconds(20)));
         try
