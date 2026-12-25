@@ -37,6 +37,21 @@ public static class DeskNative {
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] public struct GUITHREADINFO {
+        public int cbSize; public int flags; public IntPtr hwndActive; public IntPtr hwndFocus; public IntPtr hwndCapture;
+        public IntPtr hwndMenuOwner; public IntPtr hwndMoveSize; public IntPtr hwndCaret; public RECT rcCaret; }
+    [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int n);
+    // The window that really receives keys: the focus window of the foreground thread, as "hwnd class pid".
+    public static string KeyFocus() {
+        var gi = new GUITHREADINFO(); gi.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+        uint pid; uint tid = GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        if (!GetGUIThreadInfo(tid, ref gi)) return "unknown";
+        var sb = new System.Text.StringBuilder(256); GetClassName(gi.hwndFocus, sb, 256);
+        uint fpid; GetWindowThreadProcessId(gi.hwndFocus, out fpid);
+        return gi.hwndFocus + " class=" + sb + " pid=" + fpid + " active=" + gi.hwndActive;
+    }
 }
 "@
 [void][DeskNative]::SetProcessDPIAware()
@@ -782,6 +797,7 @@ if ($fwin) {
     Dismiss-Dialogs "flow"
     $front = Focus-Window $fwin
     Check "flow: the peek is in front before the keyboard steps" $front "foreground=$([DeskNative]::GetForegroundWindow()) peek=$($fwin.Current.NativeWindowHandle)"
+    Write-Host "note: key focus before the keyboard steps: $([DeskNative]::KeyFocus()) (space pid=$($space.Id))"
     $fr = $fwin.Current.BoundingRectangle
 
     # 1. Open: file name, "1 of N", "Page 1 / 40".
@@ -796,6 +812,7 @@ if ($fwin) {
     # 2. Scroll: Page Down x3 changes the page; End goes to the last page; Home returns.
     $p0 = Get-UiaName $fwin "PeekPage"
     foreach ($k in 1..3) { Send-Keys "{PGDN}"; Start-Sleep -Milliseconds 450 }
+    Write-Host "note: key focus after Page Down: $([DeskNative]::KeyFocus())"
     $r = Wait-UiaName $fwin "PeekPage" { param($v) ($v -match '^Page \d+ / 40$') -and ($v -ne $p0) } 8
     Check "flow: Page Down moves the page indicator" $r.Ok "before='$p0' after='$($r.Value)'"
     Save-Screen "flow-2-pagedown.png" | Out-Null

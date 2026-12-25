@@ -9297,6 +9297,8 @@ public partial class PreviewWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (_content is not null && e.Key is Key.PageDown or Key.End or Key.F)
+            AppLogger.Info($"[peek] key {e.Key} reached the window (focus={Keyboard.FocusedElement?.GetType().Name ?? "none"})");
         if (ChatPanel.IsKeyboardFocusWithin)
             return;
 
