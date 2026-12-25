@@ -149,7 +149,8 @@
     .textLayer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: clip; opacity: 1;
       line-height: 1; text-align: initial; text-size-adjust: none; forced-color-adjust: none;
       transform-origin: 0 0; z-index: 2; pointer-events: none; }
-    html.slim-chrome .textLayer { pointer-events: auto; }
+    /* html/body are user-select: none (no stray selection over the chrome); the peek's text must opt back in. */
+    html.slim-chrome .textLayer { pointer-events: auto; user-select: text; -webkit-user-select: text; }
     #viewer.fill-mode .textLayer, #viewer.stamp-mode .textLayer { pointer-events: none; }
     .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre;
       cursor: text; transform-origin: 0% 0%; }
