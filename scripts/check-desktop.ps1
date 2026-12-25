@@ -431,17 +431,32 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 300
 }
 Check "space ready" $ready "pid=$($space.Id) exited=$($space.HasExited)"
-# Watchdog: managed stacks of every Space thread at 60 s, 120 s, then every 3 min, so a hung UI thread shows where it sits.
+# Watchdog: every 10 s, Space's memory and CPU, the WebView2 processes and free RAM go to space-health.txt;
+# managed stacks at 60 s, 120 s, then every 3 min. If memory runs away, a last stack is taken and Space is stopped,
+# so the run fails with evidence instead of the runner dying with no log.
 $stackJob = $null
 $dotnetStack = Join-Path $env:USERPROFILE ".dotnet\tools\dotnet-stack.exe"
 if (Test-Path $dotnetStack) {
     $stackJob = Start-Job -ArgumentList $dotnetStack, $space.Id, $Out -ScriptBlock {
         param($tool, $procId, $dir)
-        $last = 0
-        foreach ($t in @(60, 120, 300, 480, 660, 840, 1020)) {
-            Start-Sleep -Seconds ($t - $last)
-            $last = $t
-            & $tool report -p $procId *> (Join-Path $dir ("space-stacks-" + $t + "s.txt"))
+        $health = Join-Path $dir "space-health.txt"
+        $snaps = @(60, 120, 300, 480, 660, 840, 1020)
+        for ($t = 10; $t -le 1140; $t += 10) {
+            Start-Sleep -Seconds 10
+            $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+            if (-not $p) { Add-Content $health "t=${t}s space exited"; break }
+            $freeMb = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
+            $wv = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue)
+            $wvMb = [int](($wv | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
+            $line = "t=${t}s space ws=$([int]($p.WorkingSet64/1MB))MB private=$([int]($p.PrivateMemorySize64/1MB))MB cpu=$([int]$p.TotalProcessorTime.TotalSeconds)s handles=$($p.HandleCount) webview2=$($wv.Count)/${wvMb}MB free=${freeMb}MB"
+            Add-Content $health $line
+            if ($snaps -contains $t) { & $tool report -p $procId *> (Join-Path $dir ("space-stacks-" + $t + "s.txt")) }
+            if ($p.PrivateMemorySize64 -gt 3GB -or $freeMb -lt 1024) {
+                Add-Content $health "t=${t}s RUNAWAY: stopping Space before the runner runs out of memory"
+                & $tool report -p $procId *> (Join-Path $dir ("space-stacks-runaway-" + $t + "s.txt"))
+                Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
+                break
+            }
         }
     }
 } else { Write-Host "note: dotnet-stack not installed, no stack snapshots" }
