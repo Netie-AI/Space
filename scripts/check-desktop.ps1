@@ -149,7 +149,11 @@ function Dismiss-Dialogs([string]$Tag) {
         # Only windows of this run's Space process: never another application's button.
         foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
             if ($w.Current.ProcessId -ne $space.Id) { continue }
+            # Names the window before the search, so a window that stops answering UI Automation is identified.
+            $wsw = [Diagnostics.Stopwatch]::StartNew()
+            Write-Host "note: dialog scan ($Tag/$label) window class='$($w.Current.ClassName)' name='$($w.Current.Name)' hwnd=$($w.Current.NativeWindowHandle)"
             $b = Find-Button $w $label -Exact
+            if ($wsw.ElapsedMilliseconds -gt 5000) { Write-Host "note: dialog scan of '$($w.Current.Name)' took $($wsw.ElapsedMilliseconds) ms" }
             if ($b) { break }
         }
         if ($b) {
