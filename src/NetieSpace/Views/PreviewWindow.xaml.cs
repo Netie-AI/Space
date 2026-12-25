@@ -9431,6 +9431,14 @@ public partial class PreviewWindow : Window
         if (_content is null || !PeekFlowRules.Scrolls(_content.Kind) || _pdfSpaceMode || _editMode
             || PreviewWebView.Visibility != Visibility.Visible || PreviewWebView.CoreWebView2 is not { } core)
             return false;
+        // The page itself has Windows focus (a click in it): WebView2 forwards Ctrl+A / Ctrl+C here as accelerator
+        // keys, and handling them would stop the page's own select-all and copy.
+        if (Win32Api.FocusIsInChildOf(new System.Windows.Interop.WindowInteropHelper(this).Handle))
+        {
+            if (k == Key.C)
+                _ = LogEmptyPageSelectionAsync(core);
+            return false;
+        }
         if (k == Key.A)
         {
             try { _ = core.ExecuteScriptAsync("document.execCommand('selectAll')"); } catch { /* page tearing down */ }
@@ -9440,6 +9448,28 @@ public partial class PreviewWindow : Window
         return true;
     }
 
+    private const string PageSelectionProbe =
+        "JSON.stringify({sel:String(window.getSelection?window.getSelection():'').length," +
+        "spans:document.querySelectorAll('.textLayer span').length," +
+        "active:(document.activeElement&&(document.activeElement.id||document.activeElement.className||document.activeElement.tagName))||''})";
+
+    /// <summary>Ctrl+C in the page with nothing selected says so, with what the page holds, instead of nothing.</summary>
+    private async Task LogEmptyPageSelectionAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        try
+        {
+            await Task.Delay(50);
+            var raw = await core.ExecuteScriptAsync(PageSelectionProbe);
+            var json = System.Text.Json.JsonSerializer.Deserialize<string>(raw) ?? "";
+            if (json.Contains("\"sel\":0"))
+                AppLogger.Info($"[peek] Ctrl+C in the page: nothing is selected {json}");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"[peek] page selection probe failed: {ex.Message}");
+        }
+    }
+
     private async Task CopyPageSelectionAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core)
     {
         try
@@ -9447,7 +9477,10 @@ public partial class PreviewWindow : Window
             var raw = await core.ExecuteScriptAsync("String(window.getSelection ? window.getSelection() : '')");
             var text = System.Text.Json.JsonSerializer.Deserialize<string>(raw) ?? "";
             if (text.Length == 0)
-                AppLogger.Info("[peek] Ctrl+C: nothing is selected in the page");
+            {
+                var probe = System.Text.Json.JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync(PageSelectionProbe)) ?? "";
+                AppLogger.Info($"[peek] Ctrl+C: nothing is selected in the page {probe}");
+            }
             else if (!TrySetClipboardText(text))
                 AppLogger.Warn("[peek] Ctrl+C: the clipboard refused the page selection");
         }
