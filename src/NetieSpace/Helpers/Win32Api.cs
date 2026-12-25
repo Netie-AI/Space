@@ -100,6 +100,22 @@ internal static class Win32Api
     }
 
     /// <summary>True when the foreground window belongs to this process (preview / owned dialogs).</summary>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsChild(IntPtr parent, IntPtr child);
+
+    /// <summary>True when the foreground thread's keyboard focus is a child window of <paramref name="parent"/>
+    /// (such as WebView2's browser window inside a WPF window).</summary>
+    public static bool FocusIsInChildOf(IntPtr parent)
+    {
+        if (parent == IntPtr.Zero)
+            return false;
+        var info = new GuiThreadInfo { cbSize = Marshal.SizeOf<GuiThreadInfo>() };
+        if (!GetGUIThreadInfo(0, ref info))
+            return false;
+        return info.hwndFocus != IntPtr.Zero && info.hwndFocus != parent && IsChild(parent, info.hwndFocus);
+    }
+
     public static bool IsOurProcessForeground()
     {
         var fg = GetForegroundWindow();

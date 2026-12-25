@@ -48,6 +48,7 @@
     Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
 17. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
    "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
+18. **Wave 6 shell, peek, MD flows** -- drop anywhere -> "Suggested for <file>", Ctrl+K/P/O, F1, recents; peek Left/Right ("3 of 12"), Ctrl+F, zoom, "?" sheet; MD history/color/settings. Judged by CI snapshots + `check-desktop.ps1`; real drag and theme switch unverified.
 
 ## Next
 

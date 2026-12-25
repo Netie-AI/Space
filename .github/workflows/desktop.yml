@@ -27,9 +27,20 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: build
         run: dotnet build src/NetieSpace/NetieSpace.csproj -c Debug --nologo
+      - name: stack tool for hang diagnosis
+        run: dotnet tool install --global dotnet-stack
       - name: drive the real windows
+        timeout-minutes: 20
         shell: powershell
         run: ./scripts/check-desktop.ps1 -Out "$env:RUNNER_TEMP\s50-desktop"
+      - name: keep the app log
+        if: always()
+        shell: powershell
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA "NetieSpace\logs\app.log"
+          $out = Join-Path $env:RUNNER_TEMP "s50-desktop"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          if (Test-Path $log) { Copy-Item $log (Join-Path $out "app-final.log") -Force } else { Write-Host "no app.log at $log" }
       - name: upload screenshots and results
         if: always()
         uses: actions/upload-artifact@v4
