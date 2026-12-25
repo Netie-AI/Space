@@ -644,6 +644,8 @@ public partial class PreviewWindow : Window
         };
         MouseLeave += (_, _) => ResetTooltipGuard();
         Deactivated += (_, _) => ResetTooltipGuard();
+        // A peek that becomes active with nothing focused inside it would drop every key (Page Down, Ctrl+F, Esc).
+        Activated += (_, _) => FocusContentForKeys();
     }
 
     /// <summary>Called when the view changes: close what shows and wait for the pointer to move.</summary>
@@ -9461,15 +9463,22 @@ public partial class PreviewWindow : Window
     /// </summary>
     private void FocusContentForKeys(bool afterFind = false)
     {
-        if (!afterFind || _content is null || !PeekFlowRules.Scrolls(_content.Kind) || _findOpen || _pdfSpaceMode)
+        if (_content is null || !PeekFlowRules.Scrolls(_content.Kind) || _findOpen || _pdfSpaceMode)
             return;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             try
             {
-                // The find box that just collapsed must not keep the keyboard.
-                if (IsActive && !_findOpen)
-                    Keyboard.Focus(this);
+                if (!IsActive || _findOpen)
+                    return;
+                // Keep a focus the user chose inside the window (a click in the page, a text field), unless it is
+                // the find box that just collapsed.
+                var before = Keyboard.FocusedElement;
+                var inside = before is DependencyObject d && d != this && IsAncestorOf(d);
+                if (inside && !afterFind)
+                    return;
+                Keyboard.Focus(this);
+                AppLogger.Info($"[peek] keyboard focus -> window (was {before?.GetType().Name ?? "none"}, afterFind={afterFind})");
             }
             catch { /* control tearing down */ }
         }));
