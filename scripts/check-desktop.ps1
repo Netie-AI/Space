@@ -19,6 +19,7 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Write-Host "exe: $Exe"
 Write-Host "out: $Out"
 $script:failed = 0
+$script:reader = @()
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
     if ($Ok) { Write-Host "OK   $Name $Detail" }
     else { Write-Host "FAIL $Name $Detail"; Write-Host "::error::$Name $Detail"; $script:failed++ }
@@ -515,6 +516,7 @@ foreach ($item in $fixtures) {
             Check "peek $name has $n2" ($null -ne (Find-Button $win $n2 -Exact)) ""
         }
     }
+    if ($name -like "*.md") { $script:reader += "${name}: open $($timings[$name]) ms, window $([int]$winRect.Width)x$([int]$winRect.Height), panel at x+$([int]($tr.X - $winRect.X)) y+$([int]($tr.Y - $winRect.Y))" }
     if ($name -eq "Survey.md") {
         $row = Wait-Element $win "Floor loading*" ([System.Windows.Automation.ControlType]::Hyperlink) 5
         Check "contents row for page 2" ($null -ne $row) ""
@@ -531,6 +533,7 @@ foreach ($item in $fixtures) {
             if ($im) {
                 $ir = $im.Current.BoundingRectangle
                 $st = [PixelStats]::Region((Join-Path $Out "reader-original.png"), [int]$ir.X, [int]($ir.Y + 4), [int]$ir.Width, [int][Math]::Min($ir.Height, 300))
+                $script:reader += ("original page {0}x{1}, ink {2:N4}" -f [int]$ir.Width, [int]$ir.Height, $st[1])
                 Check "the original page is not blank" ($st[1] -gt 0.0005) ("ink={0:N5} size={1}x{2}" -f $st[1], [int]$ir.Width, [int]$ir.Height)
             }
         }
@@ -608,6 +611,7 @@ foreach ($item in $fixtures) {
             $until = (Get-Date).AddSeconds(15)
             while ((Get-Date) -lt $until -and -not $line) { Start-Sleep -Milliseconds 300; $line = Get-TextLine $win "DropConvert is not running" }
             Save-Screen "peek-read-no-dropconvert.png" | Out-Null
+            $script:reader += "Read said: $line"
             Check "Read says that DropConvert is not running" ($null -ne $line) "line='$line'"
         }
         if ($b) {
@@ -731,6 +735,8 @@ if ($pdfWin) {
 
 if (Test-Path $log) { Copy-Item $log (Join-Path $Out "app.log") -Force }
 Stop-All
+# Shown on the pull request, so the measurements are read without opening the log.
+Write-Host "::notice title=Reader on a real Windows desktop::$($script:reader -join ' | ')"
 if ($script:failed -gt 0) { Write-Host "$($script:failed) check(s) failed"; exit 1 }
 Write-Host "all checks passed"
 exit 0

@@ -78,6 +78,9 @@ body.dc-viewer { height: 100%; overflow: hidden; display: flex; flex-direction: 
 .dc-doc a { color: var(--dc-accent); text-underline-offset: 2px; }
 .dc-doc a.md-blocked-link { color: var(--dc-mute); text-decoration: none; cursor: default; }
 .dc-doc .md-anchor { display: none; }
+.dc-viewer .dc-table th, .dc-viewer .dc-table td { overflow-wrap: break-word; }
+.dc-viewer .dc-table th { word-break: keep-all; }
+.dc-viewer .dc-page-label { min-height: 24px; }
 .dc-doc blockquote { margin: 10px 0; padding: 6px 14px; border-left: 3px solid var(--dc-accent); color: var(--dc-mute); background: var(--dc-bg); border-radius: 0 6px 6px 0; }
 .dc-doc blockquote > :last-child { margin-bottom: 0; }
 .dc-doc :not(pre) > code { background: var(--dc-bg); border: 1px solid var(--dc-line); border-radius: 4px; padding: 1px 5px; }
