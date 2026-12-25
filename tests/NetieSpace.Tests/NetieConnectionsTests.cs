@@ -92,6 +92,22 @@ public class NetieConnectionsTests : IDisposable
         Assert.Contains("does not answer", sent.Message);
     }
 
+    private sealed class NoConnection : HttpMessageHandler
+    {
+        // What SocketsHttpHandler throws when the server is off and the connect limit passes.
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new TaskCanceledException("connect", new TimeoutException());
+    }
+
+    [Fact]
+    public async Task A_sleeping_server_is_said_as_not_answering_not_as_maybe_sent()
+    {
+        using var netie = new NetieDrop("https://nas:8806", new NoConnection());
+        var sent = await netie.SendAsync(_file);
+        Assert.False(sent.Ok);
+        Assert.Equal("Netie does not answer at nas:8806.", sent.Message);
+    }
+
     // ---- AirGPT
 
     private const string Stream =

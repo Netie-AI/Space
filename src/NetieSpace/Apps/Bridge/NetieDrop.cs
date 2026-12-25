@@ -82,6 +82,7 @@ public sealed class NetieDrop : IDisposable
     public async Task<NetieSent> SendAsync(string path, CancellationToken ct = default)
     {
         var name = IoPath.GetFileName(path);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             var info = new FileInfo(path);
@@ -114,7 +115,10 @@ public sealed class NetieDrop : IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new(false, "Netie took too long to answer. The file may or may not be there.", FilesPage);
+            // Before the overall limit only the connect limit can have passed: the server is off and nothing was sent.
+            return clock.Elapsed < _http.Timeout
+                ? new(false, $"Netie does not answer at {BaseUri.Authority}.", null)
+                : new(false, "Netie took too long to answer. The file may or may not be there.", FilesPage);
         }
         catch (HttpRequestException ex)
         {
