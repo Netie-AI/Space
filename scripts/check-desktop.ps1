@@ -431,14 +431,16 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 300
 }
 Check "space ready" $ready "pid=$($space.Id) exited=$($space.HasExited)"
-# Watchdog: managed stacks of every Space thread at 60 s and 120 s, so a hung UI thread shows where it sits.
+# Watchdog: managed stacks of every Space thread at 60 s, 120 s, then every 3 min, so a hung UI thread shows where it sits.
 $stackJob = $null
 $dotnetStack = Join-Path $env:USERPROFILE ".dotnet\tools\dotnet-stack.exe"
 if (Test-Path $dotnetStack) {
     $stackJob = Start-Job -ArgumentList $dotnetStack, $space.Id, $Out -ScriptBlock {
         param($tool, $procId, $dir)
-        foreach ($t in @(60, 120)) {
-            Start-Sleep -Seconds 60
+        $last = 0
+        foreach ($t in @(60, 120, 300, 480, 660, 840, 1020)) {
+            Start-Sleep -Seconds ($t - $last)
+            $last = $t
             & $tool report -p $procId *> (Join-Path $dir ("space-stacks-" + $t + "s.txt"))
         }
     }

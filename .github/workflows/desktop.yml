@@ -30,6 +30,7 @@ jobs:
       - name: stack tool for hang diagnosis
         run: dotnet tool install --global dotnet-stack
       - name: drive the real windows
+        timeout-minutes: 20
         shell: powershell
         run: ./scripts/check-desktop.ps1 -Out "$env:RUNNER_TEMP\s50-desktop"
       - name: keep the app log
