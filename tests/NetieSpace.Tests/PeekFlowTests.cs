@@ -109,6 +109,17 @@ public class PeekFlowTests
         Assert.Equal("", PeekFlowRules.CounterText(f, "d/other"));
     }
 
+    [Fact]
+    public void Viewer_scroll_key_names_match_the_viewer()
+    {
+        // WPF: Key.PageDown.ToString() == "Next", Key.PageUp.ToString() == "Prior".
+        Assert.Equal("PageDown", PeekFlowRules.ViewerScrollKey("Next"));
+        Assert.Equal("PageUp", PeekFlowRules.ViewerScrollKey("Prior"));
+        Assert.Equal("PageDown", PeekFlowRules.ViewerScrollKey("PageDown"));
+        Assert.Equal("End", PeekFlowRules.ViewerScrollKey("End"));
+        Assert.Equal("Up", PeekFlowRules.ViewerScrollKey("Up"));
+    }
+
     // ---- 3. readouts ----
 
     [Fact]

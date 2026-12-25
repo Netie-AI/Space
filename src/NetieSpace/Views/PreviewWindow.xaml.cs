@@ -9297,8 +9297,6 @@ public partial class PreviewWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (_content is not null && e.Key is Key.PageDown or Key.End or Key.F)
-            AppLogger.Info($"[peek] key {e.Key} reached the window (focus={Keyboard.FocusedElement?.GetType().Name ?? "none"})");
         if (ChatPanel.IsKeyboardFocusWithin)
             return;
 
@@ -9405,7 +9403,7 @@ public partial class PreviewWindow : Window
     {
         if (_content is null || !PeekFlowRules.Scrolls(_content.Kind) || PreviewWebView.Visibility != Visibility.Visible)
             return false;
-        var name = k.ToString();
+        var name = PeekFlowRules.ViewerScrollKey(k.ToString());
         if (_content.Kind == PreviewKind.Pdf)
         {
             PostViewer(new { type = "scrollKey", key = name });
@@ -9478,6 +9476,11 @@ public partial class PreviewWindow : Window
                 var before = Keyboard.FocusedElement;
                 var inside = before is DependencyObject d && d != this && IsAncestorOf(d);
                 if (inside && !afterFind)
+                    return;
+                // A click in the page puts Windows focus in WebView2's child window (another process) and can
+                // re-activate this window with no WPF focus: taking the keyboard back then would break the
+                // user's selection (triple-click, Ctrl+C).
+                if (!afterFind && Win32Api.FocusIsInChildOf(new System.Windows.Interop.WindowInteropHelper(this).Handle))
                     return;
                 Keyboard.Focus(this);
                 AppLogger.Info($"[peek] keyboard focus -> window (was {before?.GetType().Name ?? "none"}, afterFind={afterFind})");

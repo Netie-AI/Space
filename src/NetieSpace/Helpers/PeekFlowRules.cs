@@ -150,6 +150,17 @@ public static class PeekFlowRules
 
     // ---- readouts ----
 
+    /// <summary>
+    /// The viewer's name for a WPF scroll key. WPF's Key.PageDown and Key.Next share one value and ToString()
+    /// gives "Next" (PageUp gives "Prior"), which the viewer does not know, so Page Down never scrolled.
+    /// </summary>
+    public static string ViewerScrollKey(string wpfKeyName) => wpfKeyName switch
+    {
+        "Next" or "PageDown" => "PageDown",
+        "Prior" or "PageUp" => "PageUp",
+        _ => wpfKeyName,
+    };
+
     public static string PageText(int page, int pages) =>
         pages < 1 ? "" : $"Page {Math.Clamp(page, 1, pages)} / {pages}";
 
