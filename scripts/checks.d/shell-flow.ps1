@@ -78,7 +78,10 @@ $null = Invoke-Shot "shell-video-dark" @("--app", "video", "--theme", "dark")
 # 7. A tool page in both themes: every control named, the save folder and back button reachable.
 $tl = Invoke-Shot "shell-tool-light" @("--app", "pdf", "--view", "pdf-rotate", "--with-file", $sfPdf)
 $td = Invoke-Shot "shell-tool-dark" @("--app", "pdf", "--view", "pdf-rotate", "--with-file", $sfPdf, "--theme", "dark")
-Check "shell tool page buttons are named" ((Has-Named $tl.Text "Button" "Back to all tools") -and (Has-Named $tl.Text "Button" "Change the save folder") -and (Has-Named $tl.Text "Button" "Browse")) ""
+Check "shell tool page buttons are named" ((Has-Named $tl.Text "Button" "Back to all tools") -and (Has-Named $tl.Text "Button" "Change the save folder")) ""
+# The PDF page panel owns the file area: its Browse ("Choose a PDF") shows only while no file is open.
+$te = Invoke-Shot "shell-tool-empty" @("--app", "pdf", "--view", "pdf-rotate")
+Check "shell empty tool page offers Browse" (Has-Named $te.Text "Button" "Choose a PDF") ""
 
 # 8. An unavailable tool says what it needs in a sentence; the engine's own words stay out of the page (they live in a closed fold).
 $listJson = Join-Path $sf "tools.json"
