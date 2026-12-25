@@ -4,6 +4,9 @@ using NetieSpace.Services;
 
 namespace NetieSpace.Tests;
 
+// The client probes /api/health with a 1.2 s timeout. Under parallel test load a local listener can answer
+// later than that and the probe reads "down" (CI run 51720660139). Run these alone.
+[Collection(IsolatedMeasurementCollection.Name)]
 public class DropConvertClientTests
 {
     [Fact]
