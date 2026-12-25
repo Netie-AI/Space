@@ -9358,6 +9358,10 @@ public partial class PreviewWindow : Window
         {
             e.Handled = true;
         }
+        else if (ctrl && e.Key is Key.A or Key.C && !IsTypingOrEditCapture && PageKeyByScript(e.Key))
+        {
+            e.Handled = true;
+        }
         else if (ctrl && e.Key == Key.S && _pdfSpaceMode)
         {
             e.Handled = true;
@@ -9416,20 +9420,56 @@ public partial class PreviewWindow : Window
         return true;
     }
 
-    /// <summary>Documents take keyboard focus after loading so Page Down, Ctrl+C and the arrows reach the page.</summary>
+    /// <summary>
+    /// Ctrl+A / Ctrl+C while WPF (not the page) holds the keyboard: select all in the page, or copy the page's
+    /// selected text. The page handles both itself once a click has given it focus.
+    /// </summary>
+    private bool PageKeyByScript(Key k)
+    {
+        if (_content is null || !PeekFlowRules.Scrolls(_content.Kind) || _pdfSpaceMode || _editMode
+            || PreviewWebView.Visibility != Visibility.Visible || PreviewWebView.CoreWebView2 is not { } core)
+            return false;
+        if (k == Key.A)
+        {
+            try { _ = core.ExecuteScriptAsync("document.execCommand('selectAll')"); } catch { /* page tearing down */ }
+            return true;
+        }
+        _ = CopyPageSelectionAsync(core);
+        return true;
+    }
+
+    private async Task CopyPageSelectionAsync(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+    {
+        try
+        {
+            var raw = await core.ExecuteScriptAsync("String(window.getSelection ? window.getSelection() : '')");
+            var text = System.Text.Json.JsonSerializer.Deserialize<string>(raw) ?? "";
+            if (text.Length > 0 && !TrySetClipboardText(text))
+                AppLogger.Warn("[peek] Ctrl+C: the clipboard refused the page selection");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"[peek] Ctrl+C from the page failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// After loading, or after find closes, the keyboard stays with this window: the scroll keys reach the page
+    /// through the WPF forwarder above. Never moves focus into WebView2 from code: that crosses into the
+    /// browser process, and right after a PDF loaded it left the peek's UI thread blocked in DefWindowProc
+    /// (desktop CI, PR #356). A click in the page still gives it focus for selection and Ctrl+C.
+    /// </summary>
     private void FocusContentForKeys(bool afterFind = false)
     {
-        if (_content is null || !PeekFlowRules.Scrolls(_content.Kind) || _findOpen || _pdfSpaceMode)
+        if (!afterFind || _content is null || !PeekFlowRules.Scrolls(_content.Kind) || _findOpen || _pdfSpaceMode)
             return;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             try
             {
-                // Closing find hands the keyboard back to the page; the box that just collapsed must not keep it.
-                if (afterFind)
-                    Keyboard.ClearFocus();
-                if (IsActive && PreviewWebView.IsVisible && !_findOpen && (afterFind || !IsTypingOrEditCapture))
-                    PreviewWebView.Focus();
+                // The find box that just collapsed must not keep the keyboard.
+                if (IsActive && !_findOpen)
+                    Keyboard.Focus(this);
             }
             catch { /* control tearing down */ }
         }));
