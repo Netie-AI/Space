@@ -9446,7 +9446,9 @@ public partial class PreviewWindow : Window
         {
             var raw = await core.ExecuteScriptAsync("String(window.getSelection ? window.getSelection() : '')");
             var text = System.Text.Json.JsonSerializer.Deserialize<string>(raw) ?? "";
-            if (text.Length > 0 && !TrySetClipboardText(text))
+            if (text.Length == 0)
+                AppLogger.Info("[peek] Ctrl+C: nothing is selected in the page");
+            else if (!TrySetClipboardText(text))
                 AppLogger.Warn("[peek] Ctrl+C: the clipboard refused the page selection");
         }
         catch (Exception ex)

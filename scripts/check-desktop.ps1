@@ -840,6 +840,15 @@ if ($fwin) {
     Check "flow: Ctrl+F opens the find bar" ($null -ne $box) ""
     Send-Keys "exam"
     $r = Wait-UiaName $fwin "PeekFindCount" { param($v) $v -match '^\d+ of \d+$' } 20
+    # The viewer reports the count while it searches ("1 of 1", "1 of 2", ...): read it once it holds still for 2 s.
+    if ($r.Ok) {
+        $stableUntil = (Get-Date).AddSeconds(2); $hardStop = (Get-Date).AddSeconds(20)
+        while ((Get-Date) -lt $stableUntil -and (Get-Date) -lt $hardStop) {
+            Start-Sleep -Milliseconds 250
+            $now = Get-UiaName $fwin "PeekFindCount"
+            if ($now -ne $r.Value) { $r.Value = $now; $stableUntil = (Get-Date).AddSeconds(2) }
+        }
+    }
     $matchCount = 0
     if ($r.Ok) { $matchCount = [int](($r.Value -split ' of ')[1]) }
     Check "flow: find reports a match count > 0" ($matchCount -gt 0) "readout='$($r.Value)' after $($r.Ms) ms"
@@ -877,6 +886,7 @@ if ($fwin) {
     if ($line) {
         Click-At $line[0] $line[1] 3
         Start-Sleep -Milliseconds 400
+        Write-Host "note: key focus after the triple-click: $([DeskNative]::KeyFocus())"
         Send-Keys "^c"
         Start-Sleep -Milliseconds 600
     }
