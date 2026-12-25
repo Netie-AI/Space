@@ -1,4 +1,5 @@
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Advanced; // harmless if the method is on Image itself
 using SixLabors.ImageSharp.PixelFormats;
 
 /// <summary>
