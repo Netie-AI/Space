@@ -722,7 +722,20 @@ function Get-ClipText {
 }
 function Clear-Clip { for ($i = 0; $i -lt 8; $i++) { try { [System.Windows.Forms.Clipboard]::Clear(); return } catch { Start-Sleep -Milliseconds 200 } } }
 
-function Send-Keys([string]$Keys) { [System.Windows.Forms.SendKeys]::SendWait($Keys) }
+# Keys go only to a NetieSpace window. The runner's own console sits on this desktop: a Ctrl+C that lands
+# there kills the runner, and the job then ends with no log and no artifact (PR #356, eaaff94 onward).
+function Send-Keys([string]$Keys) {
+    $fg = [DeskNative]::GetForegroundWindow()
+    $fgPid = [uint32]0
+    [void][DeskNative]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+    $fgName = ""
+    try { $fgName = (Get-Process -Id $fgPid -ErrorAction Stop).ProcessName } catch { }
+    if ($fgName -ne "NetieSpace") {
+        Write-Host "note: keys '$Keys' refused: foreground is pid=$fgPid '$fgName', not NetieSpace"
+        return
+    }
+    [System.Windows.Forms.SendKeys]::SendWait($Keys)
+}
 
 function Click-At([int]$X, [int]$Y, [int]$Times = 1) {
     [void][DeskNative]::SetCursorPos($X, $Y)
