@@ -220,10 +220,14 @@ function Get-TextLine($Win, [string]$Prefix) {
 function Focus-Window($El) {
     $h = [IntPtr]0
     try { $h = [IntPtr]$El.Current.NativeWindowHandle } catch { return $false }
+    # Already in front: touch nothing. An Alt tap on the front window puts it in keyboard menu mode, and the
+    # menu loop then eats the next keys (Page Down, End, Ctrl+F) before WPF sees them.
+    if ([DeskNative]::GetForegroundWindow() -eq $h) { return $true }
     for ($i = 0; $i -lt 3; $i++) {
         try {
-            [DeskNative]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-            [DeskNative]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+            # A zero-distance mouse move makes this process the last input source (so SetForegroundWindow is
+            # allowed) without a key that any window could act on.
+            [DeskNative]::mouse_event(0x0001, 0, 0, 0, [UIntPtr]::Zero)
             [void][DeskNative]::SetForegroundWindow($h)
         } catch { }
         Start-Sleep -Milliseconds 300
