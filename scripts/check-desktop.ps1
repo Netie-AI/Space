@@ -21,7 +21,7 @@ Write-Host "out: $Out"
 $script:failed = 0
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
     if ($Ok) { Write-Host "OK   $Name $Detail" }
-    else { Write-Host "FAIL $Name $Detail"; $script:failed++ }
+    else { Write-Host "FAIL $Name $Detail"; Write-Host "::error::$Name $Detail"; $script:failed++ }
 }
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
@@ -180,6 +180,24 @@ function Wait-Button($Win, [string]$Pattern, [int]$TimeoutSec = 20, [switch]$Exa
         Start-Sleep -Milliseconds 200
     }
     return $null
+}
+
+# Chromium builds its accessibility tree on the first question, so web content is polled.
+function Wait-Element($Win, [string]$Pattern, $Type, [int]$TimeoutSec = 15) {
+    $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), $Type
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($e in $Win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)) {
+            try { if (([string]$e.Current.Name).Trim() -like $Pattern) { return $e } } catch { }
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    return $null
+}
+
+function Find-Toggle($Win, [string]$Name) {
+    $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $Name
+    return $Win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
 }
 
 function Get-TextLine($Win, [string]$Prefix) {
@@ -374,6 +392,17 @@ function New-OpenXml([string]$Path, [hashtable]$Parts) {
         }
     } finally { $zip.Dispose() }
 }
+# A file DropConvert made: folder X holding X.md, its pictures and the original.
+$conv = Join-Path $fx "Library\Survey"
+New-Item -ItemType Directory -Force -Path (Join-Path $conv "Survey.assets") | Out-Null
+Copy-Item (Join-Path $src "Q3_Report.pdf") (Join-Path $conv "Survey.pdf") -Force
+Copy-Item (Join-Path $src "Portrait_product.png") (Join-Path $conv "Survey.assets\p1-1.png") -Force
+$body = @("# Survey.pdf", "", "<!-- page 1 -->", "", "## Power and cooling", "", "Rack 2 needs 40 kW.", "", "| Item | Now | Needed |", "|---|---|---|", "| Rack 2 | 26 kW | 40 kW |", "",
+          "![Figure p1-1: Rack front](Survey.assets/p1-1.png)", "", "<!-- page 2 -->", "", "## Floor loading", "", ("Text of the second page. " * 60))
+Set-Content -Path (Join-Path $conv "Survey.md") -Encoding UTF8 -Value $body
+$other = Join-Path $fx "Library\Other"
+New-Item -ItemType Directory -Force -Path $other | Out-Null
+Set-Content -Path (Join-Path $other "Other.md") -Encoding UTF8 -Value "# Other"
 $ctDocx = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
 $relRoot = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
 $docBody = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Lease summary</w:t></w:r></w:p><w:p><w:r><w:t>Tenant pays rent on the first of each month.</w:t></w:r></w:p><w:p><w:r><w:t>The deposit is two months of rent, held in a separate account.</w:t></w:r></w:p><w:p><w:r><w:t>Late rent after the seventh day carries a fee of five percent.</w:t></w:r></w:p><w:p><w:r><w:t>The landlord repairs the roof, walls, pipes and wiring.</w:t></w:r></w:p><w:p><w:r><w:t>The tenant keeps the unit clean and reports damage within three days.</w:t></w:r></w:p><w:p><w:r><w:t>Pets need written consent from the landlord.</w:t></w:r></w:p><w:p><w:r><w:t>Either side gives sixty days of notice before the lease ends.</w:t></w:r></w:p><w:p><w:r><w:t>Keys are returned on the last day; the deposit comes back in thirty days.</w:t></w:r></w:p><w:p><w:r><w:t>Utilities are paid by the tenant from the start date.</w:t></w:r></w:p><w:p><w:r><w:t>Subletting is not allowed without written consent.</w:t></w:r></w:p><w:p><w:r><w:t>The unit is inspected together at move-in and at move-out.</w:t></w:r></w:p><w:p><w:r><w:t>This summary does not replace the signed lease.</w:t></w:r></w:p></w:body></w:document>'
@@ -410,14 +439,15 @@ Dismiss-Dialogs "ready"
 
 # 3. Peek each fixture.
 $fixtures = @("Q3_Report.pdf", "Contract_Lease.pdf", "Portrait_product.png", "Brand_mark.svg", "page.html",
-              "README.md", "notes_with_picture.md", "config.json", "Program.cs", "memo.docx", "budget.xlsx")
+              "README.md", "notes_with_picture.md", "Library\Survey\Survey.md", "config.json", "Program.cs", "memo.docx", "budget.xlsx")
 if (Test-Path $mp4) { $fixtures += "clip.mp4" } else { Check "mp4 fixture" $false "ffmpeg not found; no video peek" }
 $timings = @{}
 $controls = @{}
 $headerRows = @{}
 $title = "NETIE SPACE Preview"
-foreach ($name in $fixtures) {
-    $file = Join-Path $fx $name
+foreach ($item in $fixtures) {
+    $file = Join-Path $fx $item
+    $name = Split-Path $item -Leaf
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $fwd = Start-Process -FilePath $Exe -ArgumentList @("--preview", ('"' + $file + '"')) -PassThru
     $win = Wait-Window $title @($space.Id) 30
@@ -457,7 +487,7 @@ foreach ($name in $fixtures) {
     $top = [int]$winRect.Y
     # Only the names the peek header has ever held (so the viewer's own toolbar inside WebView2 never counts),
     # in the top 150 px: a wrapped header spreads these over 2-3 rows, one row keeps them in a single Y band.
-    $headerPattern = '^(Open in Netie|Edit$|Done$|Workbench$|Summary|Hide summary|AI:|Cloud:|Chat$|Look up|Remove BG|OCR$|Copy$|Compress$|Rotate 90|Send to Comfy|Windows AI|Share$|Settings$|More$|Close$)'
+    $headerPattern = '^(Open in Netie|Edit$|Done$|Workbench$|Read$|Summary|Hide summary|AI:|Cloud:|Chat$|Look up|Remove BG|OCR$|Copy$|Compress$|Rotate 90|Send to Comfy|Windows AI|Share$|Settings$|More$|Close$)'
     $headerBtns = @($rects | Where-Object { ($_.Y - $top) -lt 150 -and $_.Name -match $headerPattern })
     if ($headerBtns.Count -gt 0) {
         $centers = @($headerBtns | ForEach-Object { $_.Y + [int]($_.H / 2) })
@@ -471,10 +501,39 @@ foreach ($name in $fixtures) {
     }
     $headerRows[$name] = $headerBtns
 
-    # Summary strip: not on pictures and clips unless asked.
-    if ($name -in @("Portrait_product.png", "clip.mp4")) {
-        $strip = Get-TextLine $win "Type:"
-        Check "peek $name shows no summary strip by default" ($null -eq $strip) "text='$strip'"
+    # No summary line above the document, on any kind.
+    $strip = Get-TextLine $win "Type:"
+    if (-not $strip) { $strip = Get-TextLine $win "Generating summary" }
+    Check "peek $name shows no summary strip" ($null -eq $strip) "text='$strip'"
+
+    # The reader: contents, pictures and files on the left of every Markdown file, at the window's normal size.
+    if ($name -like "*.md") {
+        $tab = Wait-Element $win "Contents" ([System.Windows.Automation.ControlType]::TabItem) 15
+        $tr = if ($tab) { $tab.Current.BoundingRectangle } else { $null }
+        Check "peek $name has the left panel" ($tab -and -not $tab.Current.IsOffscreen -and ($tr.X - $winRect.X) -lt 60) "window=$([int]$winRect.Width)x$([int]$winRect.Height) tab=$tr"
+        foreach ($n2 in @("AirGPT", "Netie", "Ask")) {
+            Check "peek $name has $n2" ($null -ne (Find-Button $win $n2 -Exact)) ""
+        }
+    }
+    if ($name -eq "Survey.md") {
+        $row = Wait-Element $win "Floor loading*" ([System.Windows.Automation.ControlType]::Hyperlink) 5
+        Check "contents row for page 2" ($null -ne $row) ""
+        $o = Find-Button $win "Original" -Exact
+        if (-not $o) { $o = Find-Toggle $win "Original" }
+        Check "converted file has the Original button" ($null -ne $o) ""
+        if ($o) {
+            $on = $false
+            try { $o.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); $on = $true } catch { $on = Invoke-Element $o }
+            $im = Wait-Element $win "Original page 1" ([System.Windows.Automation.ControlType]::Image) 20
+            Check "the original PDF page is drawn beside the text" ($on -and ($null -ne $im)) "pressed=$on"
+            Start-Sleep -Milliseconds 600
+            Save-Screen "reader-original.png" | Out-Null
+            if ($im) {
+                $ir = $im.Current.BoundingRectangle
+                $st = [PixelStats]::Region((Join-Path $Out "reader-original.png"), [int]$ir.X, [int]($ir.Y + 4), [int]$ir.Width, [int][Math]::Min($ir.Height, 300))
+                Check "the original page is not blank" ($st[1] -gt 0.0005) ("ink={0:N5} size={1}x{2}" -f $st[1], [int]$ir.Width, [int]$ir.Height)
+            }
+        }
     }
 
     # Image: opens at Fit, which never enlarges, and the label shows the real zoom.
@@ -541,6 +600,16 @@ foreach ($name in $fixtures) {
     if ($name -eq "Q3_Report.pdf") {
         $b = Wait-Button $win "Open in Netie PDF" 15 -Exact
         Check "peek pdf has Open in Netie PDF" ($null -ne $b) ""
+        # DropConvert is not on this machine, so Read must say so where a person can see it.
+        $r = Find-Button $win "Read" -Exact
+        Check "peek pdf has Read" ($null -ne $r) ""
+        if ($r -and (Invoke-Element $r)) {
+            $line = $null
+            $until = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $until -and -not $line) { Start-Sleep -Milliseconds 300; $line = Get-TextLine $win "DropConvert is not running" }
+            Save-Screen "peek-read-no-dropconvert.png" | Out-Null
+            Check "Read says that DropConvert is not running" ($null -ne $line) "line='$line'"
+        }
         if ($b) {
             $clicked = Invoke-Element $b
             Check "Open in Netie PDF invoked" $clicked ""

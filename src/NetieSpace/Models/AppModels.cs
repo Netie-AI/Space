@@ -27,6 +27,9 @@ public sealed class PreviewContent
     public string? HtmlFilePath { get; init; }
 
     public long FileSizeBytes { get; init; }
+
+    /// <summary>What the reader's Files pane lists. The page sends back a row number, never a path.</summary>
+    public Apps.Md.ReaderFiles? Files { get; init; }
 }
 
 public sealed class ChatMessage

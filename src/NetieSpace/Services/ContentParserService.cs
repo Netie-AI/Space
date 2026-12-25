@@ -43,7 +43,7 @@ public sealed partial class ContentParserService
     {
         // DropConvert output (folder X holding X.md, or an .md beside X.assets): markdown with its pictures.
         if (Apps.Md.DropConvertOutput.FindMarkdown(filePath, IoFile.Exists, IoDirectory.Exists) is { } dropConvertMd)
-            return await ParseDropConvertAsync(dropConvertMd, ct);
+            return await ParseReaderAsync(dropConvertMd, ct);
         // A DropConvert folder (X holding X.md) is already handled above by DropConvertOutput.FindMarkdown.
         if (IoDirectory.Exists(filePath))
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
@@ -97,7 +97,7 @@ public sealed partial class ContentParserService
         if (extension == ".pdf")
             return await Task.Run(() => ParsePdf(filePath, fileName, fileInfo.Length), ct);
         if (extension is ".md" or ".markdown")
-            return await ParseMarkdownAsync(filePath, fileName, fileInfo.Length, ct);
+            return await ParseReaderAsync(filePath, ct);
         if (extension is ".html" or ".htm")
             return await ParseHtmlAsync(filePath, fileName, fileInfo.Length, ct);
         if (TextExtensions.Contains(extension))
@@ -148,31 +148,48 @@ public sealed partial class ContentParserService
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
         return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
     }
+    private static readonly MarkdownPipeline SlidePipeline = new MarkdownPipelineBuilder()
+        .UseAdvancedExtensions()
+        .UseSoftlineBreakAsHardlineBreak()
+        .Build();
+
+    /// <summary>Longest Markdown drawn in the reader. A longer file says so; Edit still opens all of it.</summary>
+    private const int MaxReaderChars = 6_000_000;
+
     /// <summary>
-    /// DropConvert output in the markdown viewer: tables by Markdig, pictures from the .md folder
-    /// embedded as data: URIs, and a page policy that fetches nothing. Local files only.
+    /// Every Markdown file, written by a person or by DropConvert, in one page: contents, pictures and files beside
+    /// the text (<see cref="Apps.Md.ReaderPage"/>). Local files only; the page fetches nothing.
     /// </summary>
-    private async Task<PreviewContent> ParseDropConvertAsync(string markdownPath, CancellationToken ct)
+    private async Task<PreviewContent> ParseReaderAsync(string markdownPath, CancellationToken ct)
     {
         var info = new System.IO.FileInfo(markdownPath);
         var folder = info.DirectoryName ?? "";
         var markdown = await File.ReadAllTextAsync(markdownPath, ct);
-        var (body, notes) = await Task.Run(() =>
+        var templatePath = FindMarkdownAsset("reader.html");
+        var cssPath = FindMarkdownAsset("viewer.css");
+        var (html, files) = await Task.Run(() =>
         {
-            var resolved = Apps.Md.DropConvertOutput.ResolvePictures(
-                Markdown.ToHtml(markdown, _markdownPipeline),
-                folder,
-                p => IoFile.Exists(p) && Apps.Md.MdPictures.HasNoLinkBelow(folder, p),
-                p => new System.IO.FileInfo(p).Length,
-                IoFile.ReadAllBytes,
-                out var pictureNotes);
-            return (resolved, pictureNotes);
+            var text = Apps.Md.ReaderPage.WithoutFrontMatter(markdown);
+            string? note = Apps.Md.ReaderPage.IsPending(markdown) ? "DropConvert is still working on this file. Open it again in a moment." : null;
+            if (text.Length > MaxReaderChars)
+            {
+                note = $"This file is very long. Shown are the first {MaxReaderChars:N0} of {text.Length:N0} characters. Edit opens all of it.";
+                text = text[..MaxReaderChars];
+            }
+            var body = Markdown.ToHtml(text, Apps.Md.ReaderPage.IsSlides(text) ? SlidePipeline : _markdownPipeline);
+            if (templatePath is null || cssPath is null)
+            {
+                AppLogger.Warn("reader assets missing beside the exe; showing the plain page");
+                return (Apps.Md.DropConvertOutput.WithLocalOnlyPolicy(WrapHtml($"<article class='markdown-body'>{body}</article>")), Apps.Md.ReaderFiles.None);
+            }
+            var list = Apps.Md.ReaderPage.ListFiles(markdownPath);
+            var page = Apps.Md.ReaderPage.Build(
+                new Apps.Md.ReaderInput(info.Name, body, folder, list,
+                    Apps.Md.ReaderPage.FindOriginal(markdownPath), Apps.Md.ReaderPage.ReadIssues(markdownPath), note),
+                IoFile.ReadAllText(templatePath), IoFile.ReadAllText(cssPath),
+                p => IoFile.Exists(p) && Apps.Md.MdPictures.HasNoLinkBelow(folder, p));
+            return (page, list);
         }, ct);
-        var unshown = notes.Count(n => n != Apps.Md.DropConvertPictureNote.Shown);
-        if (unshown > 0)
-            AppLogger.Info($"DropConvert peek {info.Name}: {unshown} of {notes.Count} pictures not shown");
-        var html = Apps.Md.DropConvertOutput.WithLocalOnlyPolicy(
-            WrapHtml($"<article class='markdown-body'>{body}</article>"));
         return new PreviewContent
         {
             FilePath = markdownPath,
@@ -180,8 +197,15 @@ public sealed partial class ContentParserService
             Kind = PreviewKind.Markdown,
             FileSizeBytes = info.Length,
             RawText = markdown,
-            RenderedHtml = html
+            RenderedHtml = html,
+            Files = files
         };
+    }
+
+    private static string? FindMarkdownAsset(string name)
+    {
+        var path = IoPath.Combine(AppContext.BaseDirectory, "Assets", "markdown", name);
+        return IoFile.Exists(path) ? path : null;
     }
     private async Task<PreviewContent> ParseDocxPreviewAsync(
         string filePath, string fileName, long size, DateTime lastWriteUtc, CancellationToken ct)
@@ -504,42 +528,6 @@ public sealed partial class ContentParserService
             RenderedHtml = null
         };
     }
-    /// <summary>Picture links in a converted markdown point at a sibling assets folder.</summary>
-    private static string RewriteLocalImages(string markdown, string mdPath)
-    {
-        var dir = IoPath.GetDirectoryName(mdPath) ?? "";
-        return System.Text.RegularExpressions.Regex.Replace(
-            markdown,
-            @"!\[([^\]]*)\]\(([^)]+)\)",
-            m =>
-            {
-                var rel = Uri.UnescapeDataString(m.Groups[2].Value);
-                if (rel.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                    return m.Value;
-                var abs = IoPath.GetFullPath(IoPath.Combine(dir, rel.Replace('/', IoPath.DirectorySeparatorChar)));
-                if (!IoFile.Exists(abs))
-                    return m.Value;
-                return "![" + m.Groups[1].Value + "](" + new Uri(abs).AbsoluteUri + ")";
-            });
-    }
-
-    private async Task<PreviewContent> ParseMarkdownAsync(string filePath, string fileName, long size, CancellationToken ct)
-    {
-        var original = await File.ReadAllTextAsync(filePath, ct);
-        var body = Markdown.ToHtml(RewriteLocalImages(original, filePath), _markdownPipeline);
-        var html = WrapHtml($"<article class='markdown-body'>{body}</article>");
-        return new PreviewContent
-        {
-            FilePath = filePath,
-            FileName = fileName,
-            Kind = PreviewKind.Markdown,
-            FileSizeBytes = size,
-            RawText = original,
-            RenderedHtml = html
-        };
-    }
     private async Task<PreviewContent> ParseHtmlAsync(string filePath, string fileName, long size, CancellationToken ct)
     {
         var html = await File.ReadAllTextAsync(filePath, ct);
@@ -824,7 +812,7 @@ public sealed partial class ContentParserService
               border-collapse: collapse;
               width: 100%;
               margin: 1.2em 0;
-              background: var(--card);
+              background: var(--glass);
               border-radius: 10px;
               overflow: hidden;
             }
@@ -834,39 +822,9 @@ public sealed partial class ContentParserService
             }
             .markdown-body th { background: #1a2030; color: var(--accent2); }
             hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
-            .md-toc {
-              position: sticky; top: 0; z-index: 5; margin: -8px 0 18px;
-              padding: 10px 12px; border-radius: 12px;
-              background: rgba(16,20,28,0.88); border: 1px solid rgba(255,255,255,0.1);
-              backdrop-filter: blur(12px); display: none; gap: 8px; flex-wrap: wrap;
-            }
-            .md-toc a {
-              color: var(--accent2); font-size: 12px; text-decoration: none;
-              padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.04);
-            }
-            .md-toc a:hover { background: rgba(94,196,184,0.18); }
           </style>
         </head>
         <body>{{body}}
-        <script>
-        (function(){
-          var article=document.querySelector('.markdown-body');
-          if(!article) return;
-          var heads=[].slice.call(article.querySelectorAll('h1,h2,h3')).slice(0,16);
-          if(heads.length<2) return;
-          var toc=document.createElement('nav');
-          toc.className='md-toc';
-          toc.style.display='flex';
-          heads.forEach(function(h,i){
-            if(!h.id) h.id='h'+i;
-            var a=document.createElement('a');
-            a.href='#'+h.id;
-            a.textContent=h.textContent||('§'+(i+1));
-            toc.appendChild(a);
-          });
-          article.insertBefore(toc, article.firstChild);
-        })();
-        </script>
         </body>
         </html>
         """;

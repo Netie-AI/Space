@@ -2,6 +2,14 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-25
+
+- Reader: every `.md`, and every file DropConvert made, opens in DropConvert's viewer layout inside the peek (`Assets/markdown/reader.html`, `viewer.css` copied unchanged from DropConvert, page built by `Apps/Md/ReaderPage.cs`). Left panel with Contents, Pictures and Files (the DropConvert library, or the folder); the original PDF page beside the text; find; counted facts on top. Off-screen pages are not laid out, so 1,000 pages open in about 0.2 s.
+- Removed: the AI summary strip above the page, the docked summary panel, their three settings and the row of up to 16 heading chips. Summarize answers in the chat panel.
+- `Read` in the peek header (was `To Markdown` under More): opens an earlier conversion of the same file at once, otherwise converts with DropConvert. Its progress and errors were written into a strip that is never shown; there is now one visible line under the title.
+- Netie: `Send to Netie` puts a file in Crew's Files (`POST /crew/docs/files`) and opens it there. Address in `Netie:Url` (default this PC, https only elsewhere, asked before a file leaves the PC).
+- AirGPT: with no AI key in Space, questions and summaries go to the AirGPT on this PC, in a chat named after the file.
+
 ## 2026-12-02
 
 - Complete Wave 6 + S50 release suite (`feat/s50-wave6-complete-suite`):
