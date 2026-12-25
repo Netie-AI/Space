@@ -52,6 +52,10 @@
    actions in a More sheet, Fit never enlarges, tooltips guarded, summary hidden for pictures and
    clips. Verified only by the desktop job screenshots; video pane cause is read from `[video]` log lines.
 13. **Shell UX (S50 wave 6, lane W6-5)** -- drop a file anywhere: "Suggested for <file>" first; Ctrl+K/Ctrl+P quick search, Ctrl+O, Alt+Left, F1; recent files with thumbnails and recent tools per app; human error sentences with one button and a Details fold; window size remembered; light/dark follows Windows. Verified by the CI snapshot pictures and `shell-flow.ps1`; a real drag and theme switch are unverified.
+13. **Peek flow (S50 wave 6, PR into the integration branch)** -- Left/Right step files (wrap, "3 of 12"),
+   Ctrl+F find with count, Ctrl+C, Ctrl +/-/0, PDF "Page 7 / 40" and Home/End, "?" cheat sheet, skeleton,
+   `[peek] open-to-content` log line. Order is natural name order, not the Explorer view sort. Judged only by
+   `check-desktop.ps1` (flow-*.png, open-to-content.json).
 
 ## Next
 

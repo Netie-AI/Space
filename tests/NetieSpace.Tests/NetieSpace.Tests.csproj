@@ -64,6 +64,8 @@
     <Compile Include="..\..\src\NetieSpace\Helpers\UserPrefs.cs" Link="Linked\UserPrefs.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\SummaryPolicy.cs" Link="Linked\SummaryPolicy.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\PeekTopmostPolicy.cs" Link="Linked\PeekTopmostPolicy.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\PeekFlowRules.cs" Link="Linked\PeekFlowRules.cs" />
+    <Compile Include="..\..\src\NetieSpace\Helpers\PeekScripts.cs" Link="Linked\PeekScripts.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegExportGraph.cs" Link="Linked\FfmpegExportGraph.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ContentParserService.Kind.cs" Link="Linked\ContentParserService.Kind.cs" />
