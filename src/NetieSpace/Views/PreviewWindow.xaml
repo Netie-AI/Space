@@ -352,6 +352,11 @@
                                     Click="TextEditButton_Click"
                                     ToolTip="Edit text"/>
                         </StackPanel>
+                        <Button x:Name="PeekToMarkdownButton" Content="Read" Visibility="Collapsed"
+                                Style="{StaticResource PeekQuietBtn}" Margin="0,0,6,0"
+                                Click="PeekToMarkdownButton_Click"
+                                ToolTip="Read as clean text with contents, pictures and tables (DropConvert on this PC)"
+                                AutomationProperties.Name="Read"/>
                         <Button x:Name="LookupClipButton" Content="&#xE721;"
                                 Style="{StaticResource IconGlyphButton}" Margin="0,0,6,0"
                                 Click="LookupClipButton_Click"
@@ -395,10 +400,10 @@
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="EditInAppButton_Click"
                                         ToolTip="Open the PDF workbench"/>
-                                <Button x:Name="SummaryToggleButton" Content="Summary"
+                                <Button x:Name="SummaryToggleButton" Content="Summarize"
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="SummaryToggleButton_Click"
-                                        ToolTip="AI summary"/>
+                                        ToolTip="Summarize in the chat panel"/>
                                 <Button x:Name="ContinueChatButton" Content="Chat"
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="ContinueChatButton_Click"
@@ -434,14 +439,14 @@
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="WindowsAiButton_Click"
                                         ToolTip="Windows AI"/>
-                                <Button x:Name="PeekToMarkdownButton" Content="To Markdown" Visibility="Collapsed"
-                                        Style="{StaticResource PeekMenuRow}"
-                                        Click="PeekToMarkdownButton_Click"
-                                        ToolTip="Convert with DropConvert on this PC"/>
                                 <Button x:Name="PeekSendAirGptButton" Content="Send to AirGPT" Visibility="Collapsed"
                                         Style="{StaticResource PeekMenuRow}"
                                         Click="PeekSendAirGptButton_Click"
                                         ToolTip="Send this file to AirGPT on this PC"/>
+                                <Button x:Name="PeekSendNetieButton" Content="Send to Netie" Visibility="Collapsed"
+                                        Style="{StaticResource PeekMenuRow}"
+                                        Click="PeekSendNetieButton_Click"
+                                        ToolTip="Put this file in your Netie"/>
                             </StackPanel>
                         </Border>
                     </Popup>
@@ -778,42 +783,21 @@
                                            TextTrimming="CharacterEllipsis" MaxWidth="330"/>
                             </StackPanel>
                         </Border>
-
-                        <!-- Floating handle: hides and shows the summary from the middle of the band -->
-                        <Button x:Name="SummaryFloatChip" Content="⌃ Summary"
-                                Style="{StaticResource FloatingHandleButton}"
-                                Visibility="Collapsed"
-                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Click="SummaryFloatChip_Click"
-                                ToolTip="Hide or show the summary panel"/>
                     </Grid>
 
                     <Grid>
-                        <Border x:Name="PreviewSummaryHost" Padding="22,8,14,6" MaxHeight="58">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Disabled" MaxHeight="40"
-                                              Style="{StaticResource GlassScrollViewer}">
-                                    <TextBlock x:Name="SummaryText" Text="Generating summary..."
-                                               FontFamily="{StaticResource BodyFont}"
-                                               Foreground="{StaticResource TextBrush}"
-                                               FontSize="13" LineHeight="19" TextWrapping="Wrap" Opacity="0.94"
-                                               MaxHeight="38" TextTrimming="CharacterEllipsis"
-                                               Cursor="Hand" MouseLeftButtonUp="SummaryText_MouseLeftButtonUp"/>
-                                </ScrollViewer>
-
-                                <Button x:Name="SummaryCollapseButton" Grid.Column="1" Content="⌃"
-                                        Style="{StaticResource MicroIconButton}"
-                                        VerticalAlignment="Top" Margin="10,1,0,0"
-                                        Click="SummaryCollapseButton_Click"
-                                        ToolTip="Hide summary"/>
-                                <Button x:Name="SummaryDockButton" Visibility="Collapsed"
-                                        Click="SummaryDockButton_Click"/>
-                            </Grid>
+                        <!-- What just happened, only while there is something to say (converting, sent, could not open).
+                             The old line for this sat in a strip that is never shown. -->
+                        <Border x:Name="PeekSayRow" Visibility="Collapsed" Padding="22,6,14,6">
+                            <DockPanel>
+                                <Button x:Name="PeekSayClose" DockPanel.Dock="Right" Content="✕" Style="{StaticResource MicroIconButton}"
+                                        Click="PeekSayClose_Click" ToolTip="Hide this line" AutomationProperties.Name="Hide this line"/>
+                                <Button x:Name="PeekSayButton" DockPanel.Dock="Right" Visibility="Collapsed"
+                                        Style="{StaticResource PeekQuietBtn}" Margin="10,0,6,0" Click="PeekSayButton_Click"/>
+                                <TextBlock x:Name="PeekSayText" FontFamily="{StaticResource BodyFont}"
+                                           Foreground="{StaticResource TextBrush}" FontSize="13" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
                         </Border>
 
                         <Border x:Name="PdfEditorRibbon" Visibility="Collapsed" Padding="8,4,8,6"
@@ -1032,40 +1016,13 @@
             <!-- Body — opaque content well (hero), chrome yields -->
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="SummaryRailColumn" Width="0"/>
                     <ColumnDefinition x:Name="DocLeftNavColumn" Width="0"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition x:Name="PdfSpaceRailColumn" Width="0"/>
                     <ColumnDefinition x:Name="ChatColumn" Width="0"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Summary docked left: same text, out of the way of the page -->
-                <Border x:Name="SummaryRail" Grid.Column="0" Visibility="Collapsed"
-                        Background="#1A000000" BorderBrush="{StaticResource GlassHighlight}"
-                        BorderThickness="0,0,1,0" Padding="14,12,10,12" ClipToBounds="True">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <Button DockPanel.Dock="Right" Content="⇥" Style="{StaticResource MicroIconButton}"
-                                    Click="SummaryUndockButton_Click"
-                                    ToolTip="Put the summary back on top"/>
-                            <TextBlock Text="Summary" FontFamily="{StaticResource DisplayFont}"
-                                       Foreground="{StaticResource Accent2Brush}"
-                                       FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                      Style="{StaticResource GlassScrollViewer}">
-                            <!-- Mirrors the top strip so every existing summary write reaches both -->
-                            <TextBlock x:Name="SummaryRailText"
-                                       Text="{Binding Text, ElementName=SummaryText, Mode=OneWay}"
-                                       FontFamily="{StaticResource BodyFont}"
-                                       Foreground="{StaticResource TextBrush}"
-                                       FontSize="12.5" LineHeight="18.5" TextWrapping="Wrap" Opacity="0.94"
-                                       Cursor="Hand" MouseLeftButtonUp="SummaryText_MouseLeftButtonUp"/>
-                        </ScrollViewer>
-                    </DockPanel>
-                </Border>
-
-                <Border x:Name="DocLeftNav" Grid.Column="1" Visibility="Collapsed"
+                <Border x:Name="DocLeftNav" Grid.Column="0" Visibility="Collapsed"
                         Background="#F3F3F3" BorderBrush="#D6D6D6" BorderThickness="0,0,1,0">
                     <DockPanel Margin="6,8,6,8">
                         <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,8">
@@ -1110,7 +1067,7 @@
                     </DockPanel>
                 </Border>
 
-                <Border x:Name="ContentWellBorder" Grid.Column="2" Background="{StaticResource ContentWellBrush}"
+                <Border x:Name="ContentWellBorder" Grid.Column="1" Background="{StaticResource ContentWellBrush}"
                         CornerRadius="0,0,22,22" ClipToBounds="True" Margin="1,0,1,1"
                         SizeChanged="ContentWellBorder_SizeChanged">
                 <Grid ClipToBounds="True" x:Name="ContentHost">
@@ -1495,7 +1452,7 @@
                 </Border>
 
                 <!-- Popup HWND so tools/zoom paint over WebView2 (same trick as Share). -->
-                <Popup x:Name="DocToolFloat" Grid.Column="2"
+                <Popup x:Name="DocToolFloat" Grid.Column="1"
                        PlacementTarget="{Binding ElementName=ContentWellBorder}"
                        Placement="Relative" AllowsTransparency="True" StaysOpen="True"
                        PopupAnimation="Fade" Focusable="False">
@@ -1511,7 +1468,7 @@
                         </Border.Effect>
                     </Border>
                 </Popup>
-                <Popup x:Name="DocZoomFloat" Grid.Column="2"
+                <Popup x:Name="DocZoomFloat" Grid.Column="1"
                        PlacementTarget="{Binding ElementName=ContentWellBorder}"
                        Placement="Relative" AllowsTransparency="True" StaysOpen="True"
                        PopupAnimation="Fade" Focusable="False">
@@ -1532,7 +1489,7 @@
                     </Border>
                 </Popup>
 
-                <Border x:Name="PdfSpaceRail" Grid.Column="3" Visibility="Collapsed"
+                <Border x:Name="PdfSpaceRail" Grid.Column="2" Visibility="Collapsed"
                         Background="#F3F3F3" BorderBrush="#D6D6D6"
                         BorderThickness="1,0,0,0" Padding="10,12,10,12">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -1614,7 +1571,7 @@
                     </ScrollViewer>
                 </Border>
 
-                <controls:ChatPanel x:Name="ChatPanel" Grid.Column="4" Visibility="Collapsed"/>
+                <controls:ChatPanel x:Name="ChatPanel" Grid.Column="3" Visibility="Collapsed"/>
             </Grid>
         </Grid>
             </Grid>

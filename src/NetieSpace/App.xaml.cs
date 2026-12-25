@@ -985,7 +985,7 @@ public partial class App : Application
             var mode = autoSummary.IsChecked ? AutoSummaryMode.On : AutoSummaryMode.Off;
             UserPrefs.Write(SummaryPolicy.AutoSummaryKey, SummaryPolicy.FormatAutoSummary(mode));
             ShowBalloon("Auto summary", mode == AutoSummaryMode.On
-                ? "On: peek asks the AI for a summary when a document opens."
+                ? "On: a document opens with its summary in the chat panel."
                 : "Off: no AI call on peek. Press Summarize for one.");
         };
         menu.Items.Add(autoSummary);

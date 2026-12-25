@@ -212,6 +212,26 @@ public class MdHtmlTests : IDisposable
     }
 
     [Fact]
+    public void A_busy_pc_does_not_make_a_short_document_too_complex()
+    {
+        // Seen on the Windows runner: the 5 s limit also counted the wait for a free pool thread.
+        ThreadPool.GetMinThreads(out var workers, out _);
+        var release = new ManualResetEventSlim(); // not disposed: queued work items may still look at it
+        for (var i = 0; i < workers + 40; i++)
+            ThreadPool.QueueUserWorkItem(_ => release.Wait(TimeSpan.FromSeconds(20)));
+        try
+        {
+            var md = IoPath.Combine(_dir, "busy.md");
+            IoFile.WriteAllText(md, "<h1>One</h1>");
+            Assert.Null(MdDocument.Load(md, new Echo(), "NN").Error);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    [Fact]
     public void An_engine_failure_becomes_a_notice_not_a_crash()
     {
         var md = IoPath.Combine(_dir, "doc.md");
