@@ -724,7 +724,24 @@ function Clear-Clip { for ($i = 0; $i -lt 8; $i++) { try { [System.Windows.Forms
 
 # Keys go only to a NetieSpace window. The runner's own console sits on this desktop: a Ctrl+C that lands
 # there kills the runner, and the job then ends with no log and no artifact (PR #356, eaaff94 onward).
+# $script:KeyTarget (a window element), when set, must itself be in front: another NetieSpace window (a Netie
+# app left open by an earlier step) is the right process but the wrong window.
+$script:KeyTarget = $null
 function Send-Keys([string]$Keys) {
+    if ($script:KeyTarget) {
+        $want = [IntPtr]0
+        try { $want = [IntPtr]$script:KeyTarget.Current.NativeWindowHandle } catch { }
+        if ([DeskNative]::GetForegroundWindow() -ne $want) { [void](Focus-Window $script:KeyTarget) }
+        if ([DeskNative]::GetForegroundWindow() -ne $want) {
+            $fg0 = [DeskNative]::GetForegroundWindow()
+            $p0 = [uint32]0
+            [void][DeskNative]::GetWindowThreadProcessId($fg0, [ref]$p0)
+            $t0 = ""
+            try { $t0 = [System.Windows.Automation.AutomationElement]::FromHandle($fg0).Current.Name } catch { }
+            Write-Host "note: keys '$Keys' refused: foreground hwnd=$fg0 pid=$p0 '$t0' is not the target window hwnd=$want"
+            return
+        }
+    }
     $fg = [DeskNative]::GetForegroundWindow()
     $fgPid = [uint32]0
     [void][DeskNative]::GetWindowThreadProcessId($fg, [ref]$fgPid)
@@ -758,11 +775,13 @@ $lecTotal = $lecNames.Count
 $flowSteps = [ordered]@{}
 $null = Start-Process -FilePath $Exe -ArgumentList @("--preview", ('"' + (Join-Path $lec $lecNames[0]) + '"')) -PassThru
 $fwin = Wait-Window $title @($space.Id) 30
+$script:KeyTarget = $fwin
 Check "flow: peek opens the lecture PDF" ($null -ne $fwin) "folder holds $lecTotal files: $($lecNames -join ', ')"
 if ($fwin) {
     [void](Wait-PeekRendered $fwin 45)
     Dismiss-Dialogs "flow"
-    [void](Focus-Window $fwin)
+    $front = Focus-Window $fwin
+    Check "flow: the peek is in front before the keyboard steps" $front "foreground=$([DeskNative]::GetForegroundWindow()) peek=$($fwin.Current.NativeWindowHandle)"
     $fr = $fwin.Current.BoundingRectangle
 
     # 1. Open: file name, "1 of N", "Page 1 / 40".
