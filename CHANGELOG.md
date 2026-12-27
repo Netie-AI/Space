@@ -2,6 +2,12 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- file-type matrix checked on Windows (#359, ticket 6)
+
+- New workflow `File types` (`.github/workflows/filetypes.yml`, `scripts/check-filetypes.ps1`): makes one file of each type on the runner (no binary fixtures in the repo), peeks it in the built app and records what is on screen: text, picture, media with a duration, details card, or a failure. It fails on a blank pane, a crash, the wrong content or a missing fixture.
+- A format this runner cannot show is listed as "not playable" with the reason, not passed. Audio and video are excused only when no file of that kind played at all.
+- `results.md`, one screenshot per type and `app.log` are uploaded even on failure. It installs `requirements-ship.lock` so conversions match the installed app. The desktop job is unchanged.
+
 ## 2026-12-27 -- every file shows something (#359, tickets 1-4)
 
 - `.zip` and `.skill` list their files; SKILL.md (or `*/SKILL.md`) is rendered. Nothing is extracted or run, at most 256 KB of SKILL.md and 8 MB of the archive are read, raw HTML is off, only `#heading` links work, and the view is read-only. A damaged or password-protected archive says so.
