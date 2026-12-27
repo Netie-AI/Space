@@ -97,7 +97,8 @@ public static class PeekScripts
             "Home" => "to(0)",
             _ => "to((d||document.documentElement).scrollHeight)",
         };
-        return "(function(){var d=document.getElementById('dc-doc'),t=d||window,h=d?d.clientHeight:innerHeight;" +
+        // The reader page and the sheet view scroll an inner box; their body does not move.
+        return "(function(){var d=document.getElementById('dc-doc')||document.querySelector('.xlsx-sheet.on .xlsx-wrap'),t=d||window,h=d?d.clientHeight:innerHeight;" +
                "function by(y){t.scrollBy({top:y,behavior:'smooth'});}" +
                "function to(y){t.scrollTo({top:y,behavior:'smooth'});}" + move + ";})()";
     }

@@ -2,6 +2,13 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- four branches in one
+
+- Merged, newest first where they met: the reader (PR #355), the dependency fix (PR #357), the laptop UI work (PR #346) and the 2026-12-02 laptop commits. Entries below that describe something listed here were not taken.
+- Not taken from #346: its app-shell and Netie MD colours (main's light/dark stayed), its second Office-to-PDF runner (its "keep the person's Office open, do not prompt for a password" behaviour was moved into main's), its Explorer-polling arrow travel, PDF zoom path and display-scale renderer.
+- Not taken from the laptop commits: the peek left pane and In front button, the custom hotkey window, the DropConvert and AirGPT prompt chips, Markdown opening straight into the editor, its comb-box filler, light-only colours, shell tile and window sizing.
+- Taken from them: tool pages hide the fields the chosen mode does not use; spreadsheet sheet tabs; Markdown editor Copy, F2 rename, format bar, and an Ask that reaches the chat; Summarize uses your key even for a short file.
+
 ## 2026-12-25
 
 - CI: `ffmpeg -filters` probe budget is 10s (`FilterListTimeoutMs`). GHA `build (windows)` on `e8dd27d` failed `ToolProbeWindowsTests` for vidstab/deshake: three 2s joins reported "probe timed out" at 6038ms while `-version` and later drawtext/subtitles passed. Missing vs present stays a definite answer.
@@ -154,8 +161,20 @@ Append-only. Never edited, only added to. Newest first.
 
 - Merged the old Cursor stack (`cursor/html-mso-stylename-828f`, 25 commits, includes `cursor/gha-billing-gate-828f`): Share exports to Word / PDF no longer carry leftover Word and RTF markup (`tools/convert_engine.py`), plus the CI contract tests that read every workflow file. Not adopted: its split of `ci.yml` into path-filtered `ci-windows.yml` / `ci-license.yml` (a path-filtered required check never reports on a PR that skips it, and the split Windows job lacked the engine gate and app shell steps). `docs/HUMAN_GHA_BILLING.md` now states that hosted runners start again.
 
+## 2026-11-13 -- DropConvert peek chips
+
+- Peek (not the PDF workbench) can queue the open file in local DropConvert and drop the AirGPT prompt into the note pane. Loopback only. If port 8765 is AirGPT, convert says so and the prompt view still works.
+
 ## 2026-11-13
 
+- Peek top bar is Edit, Pane, In front, and Close. Summary, chat, share, settings, zoom, and image tools sit in the left pane. Corners are 4px. In front or Behind is remembered.
+- Peek corners are 8px, buttons 6px. Markdown edit keeps a bottom bar: heading, lists, bold, italic, code, link, quote, and a Light or Dark switch that is remembered.
+- Peek bar: buttons are 40px, icons 18px, the file name is full contrast, and a keyboard focus ring shows. Icon-only buttons have names.
+- Markdown page uses the Netie PDF paper (white, #2C2C2C, teal). Pressing Summary uses your API key when one is saved. Opening a short note still stays local.
+- Markdown edit opens at 17px with the outline closed, so the page is the note. Copy copies the selection. F2 renames the file. Ask is gone: it posted a message nothing handled.
+- Markdown peek embeds a picture that sits next to the note. The preview HTML is cached elsewhere, so a relative image was a broken icon.
+- Shell window fits the desktop (a fixed 1280 ran off this 150% screen and hid the fourth tile). Home tiles are four equal columns, so the row fills whatever width is left.
+- Shell: a tool page shows only the options that apply to the current choice (watermark text vs picture, split mode, resize by pixels vs percent). Position is a 3 by 3 picker. Consecutive number fields sit side by side. Unavailable tiles say "Needs Microsoft Word" (and the same for the other engines); the registry reason stays on the tooltip.
 - Peek: an "Open in Netie PDF / Image / Video" button on PDFs, images and videos starts that app with the file (`Apps/Shell/PeekBridge.cs`; argv passed as separate arguments). First ticket-sized step of EPIC-S50-E6 #304; "Edit" and "Edit in app" are still there. Compile-checked and unit-tested; peek itself has no headless mode, so the button has not been seen or clicked.
 - Removed code nothing referenced: `Services/AirGptChatSync.cs`, `Services/PdfMergeService.cs`, `FfmpegService.DeleteMiddleAsync`, `OfficePreviewService.XlsxToMarkdown` (210 lines). The unreachable OpenVault login fallback is left alone: it is one of the four paths Space#3 says not to close by deletion.
 - Shell layout fixed from the first look at the rendered screens (CI snapshot artifact): search field 38 px wide is now 440 px with a glyph and hint; tool page fills up to 680 px with a dashed drop area (the file box had shrunk to 200 px); "All tools" back button on every tool page; tiles one line, four across, reason line only when a tool cannot run; no Recent heading over an empty list; Save to shows the folder name before a file is chosen; unavailable page headed "Not available".

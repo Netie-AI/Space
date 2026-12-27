@@ -3156,6 +3156,29 @@ public partial class PreviewWindow : Window
                 return;
             }
 
+            // The Markdown editor's Copy, F2 and Ask. Ask posted a message nothing handled.
+            if (type == "copyText")
+            {
+                var copied = root.TryGetProperty("text", out var copyEl) ? copyEl.GetString() : null;
+                if (!string.IsNullOrEmpty(copied) && TrySetClipboardText(copied))
+                    ConvertStatusText.Text = "Copied";
+                return;
+            }
+
+            if (type == "rename")
+            {
+                StartFileRename();
+                return;
+            }
+
+            if (type == "mdAsk")
+            {
+                var ask = root.TryGetProperty("text", out var askEl) ? askEl.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(ask))
+                    AddSelectionToChat(ask);
+                return;
+            }
+
             if (type == "htmlEdit")
             {
                 if (_textEditMode && IsHtmlWordEditable())
@@ -6265,12 +6288,19 @@ public partial class PreviewWindow : Window
 
     private void FileNameText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (StartFileRename())
+            e.Handled = true;
+    }
+
+    /// <summary>A click on the name, or F2 (also from the Markdown editor page), opens the name box.</summary>
+    private bool StartFileRename()
+    {
         if (string.IsNullOrWhiteSpace(_currentFilePath))
-            return;
+            return false;
         if (!IoFile.Exists(_currentFilePath) && !IoDirectory.Exists(_currentFilePath))
-            return;
-        if (FileNameEditBox is null)
-            return;
+            return false;
+        if (FileNameEditBox is null || FileNameEditBox.Visibility == Visibility.Visible)
+            return false;
 
         var isDir = IoDirectory.Exists(_currentFilePath);
         var stem = isDir
@@ -6281,7 +6311,7 @@ public partial class PreviewWindow : Window
         FileNameEditBox.Text = stem;
         FileNameEditBox.SelectAll();
         FileNameEditBox.Focus();
-        e.Handled = true;
+        return true;
     }
 
     private void FileNameEditBox_KeyDown(object sender, KeyEventArgs e)
@@ -8662,7 +8692,7 @@ public partial class PreviewWindow : Window
                 else if (EnsureCloudPathAcked())
                 {
                     // SummarizeAsync already falls back to local on provider failure — never dump JSON here
-                    var summary = await _ai.SummarizeAsync(content, ct);
+                    var summary = await _ai.SummarizeAsync(content, ct, asked);
                     if (!string.IsNullOrWhiteSpace(summary))
                         text = summary;
                     PaintCloudPathChip();
@@ -9168,6 +9198,10 @@ public partial class PreviewWindow : Window
             e.Handled = true;
             if (_content?.Kind == PreviewKind.Video && _editMode)
                 UndoVideoEdit();
+        }
+        else if (e.Key == Key.F2 && StartFileRename())
+        {
+            e.Handled = true;
         }
         else if (ctrl && e.Key == Key.F)
         {

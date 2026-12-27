@@ -13,7 +13,8 @@ public sealed record OptionDescriptor(
     IReadOnlyList<string> Choices,
     int? Min,
     int? Max,
-    bool IsPageRange = false)
+    bool IsPageRange = false,
+    string? ShowWhen = null)
 {
     /// <summary>What a person reads for a choice. The choice itself is what the runner receives.</summary>
     public string ChoiceLabel(string value) => OptionLabels.For(Key, value);
@@ -211,6 +212,18 @@ public sealed class ToolPageModel
             ToolOptionKind.Choice or ToolOptionKind.Grid => choices.Count > 0 ? choices[0] : "",
             _ => "",
         };
-        return new OptionDescriptor(o.Key, control, o.Label, def, choices, min, max, o.Kind == ToolOptionKind.PageRange);
+        return new OptionDescriptor(o.Key, control, o.Label, def, choices, min, max, o.Kind == ToolOptionKind.PageRange, o.ShowWhen);
+    }
+
+    /// <summary>True when <paramref name="showWhen"/> is empty or the named option currently matches.</summary>
+    public static bool IsShown(string? showWhen, IReadOnlyDictionary<string, string> values)
+    {
+        if (string.IsNullOrEmpty(showWhen))
+            return true;
+        var eq = showWhen.IndexOf('=');
+        if (eq <= 0)
+            return true;
+        values.TryGetValue(showWhen[..eq], out var current);
+        return showWhen[(eq + 1)..].Split('|').Any(a => string.Equals(a, current, StringComparison.OrdinalIgnoreCase));
     }
 }

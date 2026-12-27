@@ -34,6 +34,15 @@
     #bar input { width: 140px; font-weight: 500; }
     #bar .hint { color: var(--n-muted); font-size: 12px; margin-left: auto; }
     #main { display: flex; flex: 1 1 auto; min-height: 0; }
+    #fmt {
+      flex: none; display: flex; gap: 2px; align-items: center; height: 30px; padding: 0 8px;
+      background: var(--n-sidebar); border-top: 1px solid var(--n-line); overflow-x: auto;
+    }
+    #fmt button {
+      background: transparent; color: var(--n-ink); border: 1px solid transparent; border-radius: 6px;
+      height: 24px; padding: 0 9px; font: 500 12.5px/1 var(--n-font); cursor: pointer; white-space: nowrap;
+    }
+    #fmt button:hover { background: var(--n-hover); }
     #side {
       display: none; flex: 0 0 188px; width: 188px; overflow: auto;
       border-right: 1px solid var(--n-line); background: var(--n-sidebar); padding: 10px 8px 24px;
@@ -127,6 +136,7 @@
     <button type="button" id="btnSplit" class="on">Split</button>
     <button type="button" id="btnSource">Source</button>
     <button type="button" id="btnPreview">Preview</button>
+    <button type="button" id="btnCopy" title="Copy the selection, or the whole note">Copy</button>
     <button type="button" id="btnSide" class="on">Side</button>
     <button type="button" id="btnWidth">Narrow</button>
     <button type="button" id="btnTheme">System</button>
@@ -137,7 +147,7 @@
     <button type="button" id="btnImg" title="Image width">Img</button>
     <button type="button" id="btnAnnot" title="Wrap selection as a highlight that saves in the file">Annotate</button>
     <input id="noteIn" type="text" maxlength="160" placeholder="optional note" title="Annotate uses this as the mark title"/>
-    <button type="button" id="btnAsk" title="Send selection to chat (host wires later)">Ask</button>
+    <button type="button" id="btnAsk" title="Send the selection to chat">Ask</button>
     <span class="hint" id="hint">Offline Marked (MIT) · chrome hides idle</span>
   </div>
   <div id="main" class="side-on">
@@ -151,6 +161,17 @@
       <div id="srcWrap"><textarea id="src" spellcheck="false"></textarea></div>
       <div id="prevWrap"><div id="prev"></div></div>
     </div>
+  </div>
+  <div id="fmt">
+    <button type="button" id="fmtH" title="Heading">H</button>
+    <button type="button" id="fmtList" title="List">List</button>
+    <button type="button" id="fmtNum" title="Numbered list">1.</button>
+    <button type="button" id="fmtTask" title="Task">Task</button>
+    <button type="button" id="fmtB" title="Bold (Ctrl+B)">B</button>
+    <button type="button" id="fmtI" title="Italic (Ctrl+I)">I</button>
+    <button type="button" id="fmtCode" title="Code">Code</button>
+    <button type="button" id="fmtLink" title="Link">Link</button>
+    <button type="button" id="fmtQuote" title="Quote">Quote</button>
   </div>
   <script>
     const src = document.getElementById('src');
@@ -251,7 +272,30 @@
       const a = src.selectionStart, b = src.selectionEnd;
       const text = a !== b ? src.value.slice(a, b) : (src.value || '').slice(0, 4000);
       post({ type: 'mdAsk', text: text });
-      document.getElementById('hint').textContent = 'Ask posted · chat wire waits host';
+      document.getElementById('hint').textContent = 'Sent to chat';
+    }
+
+    function copyNote() {
+      const a = src.selectionStart, b = src.selectionEnd;
+      const text = a !== b ? src.value.slice(a, b) : (src.value || '');
+      post({ type: 'copyText', text: text });
+      document.getElementById('hint').textContent = text.length ? 'Copied' : 'Nothing to copy';
+    }
+
+    // Puts the mark at the start of the caret's line, or takes it off again.
+    function lineMark(mark) {
+      const t = src.value || '';
+      const a = src.selectionStart;
+      const lineStart = a > 0 ? t.lastIndexOf('\n', a - 1) + 1 : 0;
+      const lineEnd = t.indexOf('\n', a);
+      const end = lineEnd < 0 ? t.length : lineEnd;
+      const line = t.slice(lineStart, end);
+      const next = line.startsWith(mark) ? line.slice(mark.length) : mark + line;
+      src.value = t.slice(0, lineStart) + next + t.slice(end);
+      src.selectionStart = src.selectionEnd = lineStart + next.length;
+      src.focus();
+      render();
+      scheduleSave();
     }
 
     function emitSelection() {
@@ -469,6 +513,20 @@
     };
     document.getElementById('btnAnnot').onclick = annotateSel;
     document.getElementById('btnAsk').onclick = mdAsk;
+    document.getElementById('btnCopy').onclick = copyNote;
+    document.getElementById('fmtH').onclick = () => lineMark('# ');
+    document.getElementById('fmtList').onclick = () => lineMark('- ');
+    document.getElementById('fmtNum').onclick = () => lineMark('1. ');
+    document.getElementById('fmtTask').onclick = () => lineMark('- [ ] ');
+    document.getElementById('fmtB').onclick = () => wrapSel('**', '**');
+    document.getElementById('fmtI').onclick = () => wrapSel('*', '*');
+    document.getElementById('fmtCode').onclick = () => wrapSel('`', '`');
+    document.getElementById('fmtLink').onclick = () => wrapSel('[', '](https://)');
+    document.getElementById('fmtQuote').onclick = () => lineMark('> ');
+    // Rename the file; the host owns the name box.
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'F2') { ev.preventDefault(); post({ type: 'rename' }); }
+    });
     document.getElementById('outline').addEventListener('click', (ev) => {
       const btn = ev.target.closest('button[data-pos]');
       if (!btn) return;
