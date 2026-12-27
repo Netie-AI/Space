@@ -690,10 +690,14 @@ foreach ($item in $fixtures) {
         if ($r -and (Invoke-Element $r)) {
             $line = $null
             $until = (Get-Date).AddSeconds(15)
-            while ((Get-Date) -lt $until -and -not $line) { Start-Sleep -Milliseconds 300; $line = Get-TextLine $win "DropConvert is not running" }
+            while ((Get-Date) -lt $until -and -not $line) {
+                Start-Sleep -Milliseconds 300
+                $line = Get-TextLine $win "DropConvert is not installed"
+                if (-not $line) { $line = Get-TextLine $win "DropConvert is not running" }
+            }
             Save-Screen "peek-read-no-dropconvert.png" | Out-Null
             $script:reader += "Read said: $line"
-            Check "Read says that DropConvert is not running" ($null -ne $line) "line='$line'"
+            Check "Read says that DropConvert is not installed or not running" ($null -ne $line) "line='$line'"
         }
         if ($b) {
             $clicked = Invoke-Element $b
