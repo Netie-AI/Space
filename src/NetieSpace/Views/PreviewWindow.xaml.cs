@@ -8317,7 +8317,9 @@ public partial class PreviewWindow : Window
 
     private static bool IsAudioPath(string? path)
     {
-        return ContentParserService.KindForExtension(IoPath.GetExtension(path ?? "")) == PreviewKind.Audio;
+        var ext = IoPath.GetExtension(path ?? "").ToLowerInvariant();
+        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg"
+            or ".opus" or ".wma" or ".aiff" or ".aif";
     }
 
     private static (string filter, string defaultExt, int filterIndex, string defaultName) BuildExportAsDialog(
