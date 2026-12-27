@@ -1066,7 +1066,8 @@ public sealed class ExplorerFileService
         ".py", ".java", ".cpp", ".c", ".h", ".hpp", ".rs", ".go", ".rb", ".php",
         ".yaml", ".yml", ".toml", ".ini", ".cfg", ".sql", ".sh", ".ps1", ".bat",
         ".css", ".scss", ".vue", ".swift", ".kt", ".md", ".markdown", ".html", ".htm",
-        ".zip", ".7z", ".rar", ".lnk"
+        ".zip", ".7z", ".rar", ".lnk",
+        ".skill", ".jfif", ".avif", ".apng", ".opus", ".wma", ".aiff", ".aif"
     ];
 
     private static readonly HashSet<string> DesktopPreferVideoExt = new(StringComparer.OrdinalIgnoreCase)

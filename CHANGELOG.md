@@ -2,6 +2,15 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- every file shows something (#359, tickets 1-4)
+
+- `.zip` and `.skill` list their files; SKILL.md (or `*/SKILL.md`) is rendered. Nothing is extracted or run, at most 256 KB of SKILL.md and 8 MB of the archive are read, raw HTML is off, only `#heading` links work, and the view is read-only. A damaged or password-protected archive says so.
+- `.ts` opens as TypeScript text. It stays video only for MPEG transport stream (sync bytes, or binary content).
+- Files of an unknown type, or with no extension, that are UTF-8 or UTF-16 (BOM) text open as read-only text. Others still show their details.
+- A text file shown cut (over 400,000 characters) or with bytes that did not decode no longer offers Edit: autosave would have written the cut or damaged text over it.
+- `.jfif`, `.avif`, `.apng` and animated `.gif` show as pictures. `.opus`, `.wma`, `.aiff`, `.aif` are audio. Audio that the PC cannot play is converted to an AAC copy with ffmpeg; the original is unchanged.
+- The new types are found when Explorer hides extensions.
+
 ## 2026-12-27 -- four branches in one
 
 - Merged, newest first where they met: the reader (PR #355), the dependency fix (PR #357), the laptop UI work (PR #346) and the 2026-12-02 laptop commits. Entries below that describe something listed here were not taken.
