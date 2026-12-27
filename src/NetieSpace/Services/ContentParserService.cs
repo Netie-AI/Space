@@ -43,7 +43,7 @@ public sealed partial class ContentParserService
     {
         // DropConvert output (folder X holding X.md, or an .md beside X.assets): markdown with its pictures.
         if (Apps.Md.DropConvertOutput.FindMarkdown(filePath, IoFile.Exists, IoDirectory.Exists) is { } dropConvertMd)
-            return await ParseDropConvertAsync(dropConvertMd, ct);
+            return await ParseReaderAsync(dropConvertMd, ct);
         // A DropConvert folder (X holding X.md) is already handled above by DropConvertOutput.FindMarkdown.
         if (IoDirectory.Exists(filePath))
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
@@ -97,7 +97,7 @@ public sealed partial class ContentParserService
         if (extension == ".pdf")
             return await Task.Run(() => ParsePdf(filePath, fileName, fileInfo.Length), ct);
         if (extension is ".md" or ".markdown")
-            return await ParseMarkdownAsync(filePath, fileName, fileInfo.Length, ct);
+            return await ParseReaderAsync(filePath, ct);
         if (extension is ".html" or ".htm")
             return await ParseHtmlAsync(filePath, fileName, fileInfo.Length, ct);
         if (TextExtensions.Contains(extension))
@@ -148,31 +148,48 @@ public sealed partial class ContentParserService
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
         return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
     }
+    private static readonly MarkdownPipeline SlidePipeline = new MarkdownPipelineBuilder()
+        .UseAdvancedExtensions()
+        .UseSoftlineBreakAsHardlineBreak()
+        .Build();
+
+    /// <summary>Longest Markdown drawn in the reader. A longer file says so; Edit still opens all of it.</summary>
+    private const int MaxReaderChars = 6_000_000;
+
     /// <summary>
-    /// DropConvert output in the markdown viewer: tables by Markdig, pictures from the .md folder
-    /// embedded as data: URIs, and a page policy that fetches nothing. Local files only.
+    /// Every Markdown file, written by a person or by DropConvert, in one page: contents, pictures and files beside
+    /// the text (<see cref="Apps.Md.ReaderPage"/>). Local files only; the page fetches nothing.
     /// </summary>
-    private async Task<PreviewContent> ParseDropConvertAsync(string markdownPath, CancellationToken ct)
+    private async Task<PreviewContent> ParseReaderAsync(string markdownPath, CancellationToken ct)
     {
         var info = new System.IO.FileInfo(markdownPath);
         var folder = info.DirectoryName ?? "";
         var markdown = await File.ReadAllTextAsync(markdownPath, ct);
-        var (body, notes) = await Task.Run(() =>
+        var templatePath = FindMarkdownAsset("reader.html");
+        var cssPath = FindMarkdownAsset("viewer.css");
+        var (html, files) = await Task.Run(() =>
         {
-            var resolved = Apps.Md.DropConvertOutput.ResolvePictures(
-                Markdown.ToHtml(markdown, _markdownPipeline),
-                folder,
-                p => IoFile.Exists(p) && Apps.Md.MdPictures.HasNoLinkBelow(folder, p),
-                p => new System.IO.FileInfo(p).Length,
-                IoFile.ReadAllBytes,
-                out var pictureNotes);
-            return (resolved, pictureNotes);
+            var text = Apps.Md.ReaderPage.WithoutFrontMatter(markdown);
+            string? note = Apps.Md.ReaderPage.IsPending(markdown) ? "DropConvert is still working on this file. Open it again in a moment." : null;
+            if (text.Length > MaxReaderChars)
+            {
+                note = $"This file is very long. Shown are the first {MaxReaderChars:N0} of {text.Length:N0} characters. Edit opens all of it.";
+                text = text[..MaxReaderChars];
+            }
+            var body = Markdown.ToHtml(text, Apps.Md.ReaderPage.IsSlides(text) ? SlidePipeline : _markdownPipeline);
+            if (templatePath is null || cssPath is null)
+            {
+                AppLogger.Warn("reader assets missing beside the exe; showing the plain page");
+                return (Apps.Md.DropConvertOutput.WithLocalOnlyPolicy(WrapHtml($"<article class='markdown-body'>{body}</article>")), Apps.Md.ReaderFiles.None);
+            }
+            var list = Apps.Md.ReaderPage.ListFiles(markdownPath);
+            var page = Apps.Md.ReaderPage.Build(
+                new Apps.Md.ReaderInput(info.Name, body, folder, list,
+                    Apps.Md.ReaderPage.FindOriginal(markdownPath), Apps.Md.ReaderPage.ReadIssues(markdownPath), note),
+                IoFile.ReadAllText(templatePath), IoFile.ReadAllText(cssPath),
+                p => IoFile.Exists(p) && Apps.Md.MdPictures.HasNoLinkBelow(folder, p));
+            return (page, list);
         }, ct);
-        var unshown = notes.Count(n => n != Apps.Md.DropConvertPictureNote.Shown);
-        if (unshown > 0)
-            AppLogger.Info($"DropConvert peek {info.Name}: {unshown} of {notes.Count} pictures not shown");
-        var html = Apps.Md.DropConvertOutput.WithLocalOnlyPolicy(
-            WrapHtml($"<article class='markdown-body'>{body}</article>"));
         return new PreviewContent
         {
             FilePath = markdownPath,
@@ -180,8 +197,15 @@ public sealed partial class ContentParserService
             Kind = PreviewKind.Markdown,
             FileSizeBytes = info.Length,
             RawText = markdown,
-            RenderedHtml = html
+            RenderedHtml = html,
+            Files = files
         };
+    }
+
+    private static string? FindMarkdownAsset(string name)
+    {
+        var path = IoPath.Combine(AppContext.BaseDirectory, "Assets", "markdown", name);
+        return IoFile.Exists(path) ? path : null;
     }
     private async Task<PreviewContent> ParseDocxPreviewAsync(
         string filePath, string fileName, long size, DateTime lastWriteUtc, CancellationToken ct)
@@ -370,19 +394,20 @@ public sealed partial class ContentParserService
         var fileUri = new Uri(picturePath ?? filePath).AbsoluteUri;
         var html = $$"""
             <!DOCTYPE html>
-            <html>
+            <html class="{{NetieTheme.HtmlClass}}">
             <head>
               <meta charset="utf-8"/>
               <title>{{Escape(fileName)}}</title>
               <style>
+                {{NetieTheme.Css}}
                 html, body {
                   margin: 0; height: 100%; overflow: hidden;
-                  background-color: #1a2030;
+                  background-color: var(--n-canvas);
                   background-image:
-                    linear-gradient(45deg, #252b3a 25%, transparent 25%),
-                    linear-gradient(-45deg, #252b3a 25%, transparent 25%),
-                    linear-gradient(45deg, transparent 75%, #252b3a 75%),
-                    linear-gradient(-45deg, transparent 75%, #252b3a 75%);
+                    linear-gradient(45deg, var(--n-hover) 25%, transparent 25%),
+                    linear-gradient(-45deg, var(--n-hover) 25%, transparent 25%),
+                    linear-gradient(45deg, transparent 75%, var(--n-hover) 75%),
+                    linear-gradient(-45deg, transparent 75%, var(--n-hover) 75%);
                   background-size: 20px 20px;
                   background-position: 0 0, 0 10px, 10px -10px, -10px 0;
                 }
@@ -504,42 +529,6 @@ public sealed partial class ContentParserService
             RenderedHtml = null
         };
     }
-    /// <summary>Picture links in a converted markdown point at a sibling assets folder.</summary>
-    private static string RewriteLocalImages(string markdown, string mdPath)
-    {
-        var dir = IoPath.GetDirectoryName(mdPath) ?? "";
-        return System.Text.RegularExpressions.Regex.Replace(
-            markdown,
-            @"!\[([^\]]*)\]\(([^)]+)\)",
-            m =>
-            {
-                var rel = Uri.UnescapeDataString(m.Groups[2].Value);
-                if (rel.StartsWith("http", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
-                    || rel.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                    return m.Value;
-                var abs = IoPath.GetFullPath(IoPath.Combine(dir, rel.Replace('/', IoPath.DirectorySeparatorChar)));
-                if (!IoFile.Exists(abs))
-                    return m.Value;
-                return "![" + m.Groups[1].Value + "](" + new Uri(abs).AbsoluteUri + ")";
-            });
-    }
-
-    private async Task<PreviewContent> ParseMarkdownAsync(string filePath, string fileName, long size, CancellationToken ct)
-    {
-        var original = await File.ReadAllTextAsync(filePath, ct);
-        var body = Markdown.ToHtml(RewriteLocalImages(original, filePath), _markdownPipeline);
-        var html = WrapHtml($"<article class='markdown-body'>{body}</article>");
-        return new PreviewContent
-        {
-            FilePath = filePath,
-            FileName = fileName,
-            Kind = PreviewKind.Markdown,
-            FileSizeBytes = size,
-            RawText = original,
-            RenderedHtml = html
-        };
-    }
     private async Task<PreviewContent> ParseHtmlAsync(string filePath, string fileName, long size, CancellationToken ct)
     {
         var html = await File.ReadAllTextAsync(filePath, ct);
@@ -655,17 +644,17 @@ public sealed partial class ContentParserService
         if (templatePath is null)
             return WrapCodeHtml(text, "json", fileName, truncated);
 
-        var cssPath = FindCodeViewerAsset("github-dark.min.css");
         var jsPath = FindCodeViewerAsset("highlight.min.js");
-        var cssHref = cssPath is not null ? new Uri(cssPath).AbsoluteUri : "";
         var jsSrc = jsPath is not null ? new Uri(jsPath).AbsoluteUri : "";
         var trunc = truncated
             ? "<div class=\"result\">Showing first 400000 characters</div>"
             : "";
-        var hlCss = string.IsNullOrEmpty(cssHref) ? "" : $"<link rel=\"stylesheet\" href=\"{cssHref}\"/>";
+        // The shared theme (light or dark) and its syntax colours, in place of a fixed highlight.js theme.
+        var hlCss = "<style>" + NetieTheme.Css + NetieTheme.CodeCss + "</style>";
         var hlJs = string.IsNullOrEmpty(jsSrc) ? "" : $"<script src=\"{jsSrc}\"></script>";
 
         var html = IoFile.ReadAllText(templatePath)
+            .Replace("__NETIE_THEME__", NetieTheme.HtmlClass, StringComparison.Ordinal)
             .Replace("__NETIE_KIND__", kind, StringComparison.Ordinal)
             .Replace("__NETIE_TITLE__", Escape(fileName), StringComparison.Ordinal)
             .Replace("__NETIE_NAME__", Escape(fileName), StringComparison.Ordinal)
@@ -678,9 +667,8 @@ public sealed partial class ContentParserService
 
     private static string WrapCodeHtml(string text, string language, string fileName, bool truncated)
     {
-        var cssPath = FindCodeViewerAsset("github-dark.min.css");
+        // Syntax colours come from NetieTheme.CodeCss (light and dark), not a fixed highlight.js theme.
         var jsPath = FindCodeViewerAsset("highlight.min.js");
-        var cssHref = cssPath is not null ? new Uri(cssPath).AbsoluteUri : "";
         var jsSrc = jsPath is not null ? new Uri(jsPath).AbsoluteUri : "";
         var note = truncated
             ? "<div class='truncate-note'>Preview truncated — open the file in your editor for the full source.</div>"
@@ -688,45 +676,45 @@ public sealed partial class ContentParserService
 
         return $$"""
             <!DOCTYPE html>
-            <html>
+            <html class="{{NetieTheme.HtmlClass}}">
             <head>
               <meta charset="utf-8"/>
               <title>{{Escape(fileName)}}</title>
-              {{(string.IsNullOrEmpty(cssHref) ? "" : $"<link rel=\"stylesheet\" href=\"{cssHref}\"/>")}}
               <style>
+                {{NetieTheme.Css}}
+                {{NetieTheme.CodeCss}}
                 html, body {
                   margin: 0; padding: 0;
-                  background: #10141c; color: #f2f4f8;
-                  font: 13px/1.55 "Cascadia Code", "SF Mono", Consolas, monospace;
+                  background: var(--n-paper); color: var(--n-ink);
+                  font: 13px/1.55 var(--n-font-code);
                 }
                 .chrome {
                   position: sticky; top: 0; z-index: 2;
                   display: flex; align-items: center; gap: 10px;
-                  padding: 10px 16px;
-                  background: rgba(16,20,28,0.92);
-                  border-bottom: 1px solid rgba(255,255,255,0.08);
-                  backdrop-filter: blur(10px);
-                  font: 11px/1 "Segoe UI", system-ui, sans-serif;
+                  padding: 8px 16px;
+                  background: var(--n-sidebar);
+                  border-bottom: 1px solid var(--n-line);
+                  font: 11px/1 var(--n-font);
                   letter-spacing: 0.04em;
                   text-transform: uppercase;
-                  color: #99a3b8;
+                  color: var(--n-muted);
                 }
                 .chip {
-                  background: rgba(94,235,216,0.12);
-                  color: #5eebd8;
-                  border: 1px solid rgba(94,235,216,0.28);
-                  border-radius: 6px;
+                  background: var(--n-tint);
+                  color: var(--n-primary);
+                  border: 1px solid var(--n-tint-strong);
+                  border-radius: var(--n-radius);
                   padding: 3px 8px;
                   font-weight: 600;
                 }
-                .name { color: #f2f4f8; text-transform: none; letter-spacing: 0; font-size: 12px; }
+                .name { color: var(--n-ink); text-transform: none; letter-spacing: 0; font-size: 12px; }
                 .truncate-note {
                   margin: 12px 16px 0;
                   padding: 8px 12px;
-                  border-radius: 8px;
-                  background: rgba(139,157,255,0.12);
-                  color: #c5ceff;
-                  font: 12px/1.4 "Segoe UI", system-ui, sans-serif;
+                  border-radius: var(--n-radius-card);
+                  background: var(--n-tint);
+                  color: var(--n-ink);
+                  font: 12px/1.4 var(--n-font);
                 }
                 pre {
                   margin: 0; padding: 18px 16px 40px;
@@ -750,123 +738,54 @@ public sealed partial class ContentParserService
             </html>
             """;
     }
-    private static string WrapHtml(string body) => $$"""
+    /// <summary>
+    /// The peek page around rendered Markdown. A document may carry raw HTML, so the page allows only its
+    /// own script (one nonce per render): a script tag, an event handler or a javascript: link written in
+    /// the file never runs and cannot reach the host through chrome.webview.
+    /// </summary>
+    private static string WrapHtml(string body)
+    {
+        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        return WrapHtml(body, nonce);
+    }
+
+    private static string WrapHtml(string body, string nonce) => $$"""
         <!DOCTYPE html>
-        <html>
+        <html class="{{NetieTheme.HtmlClass}}">
         <head>
           <meta charset="utf-8"/>
+          <meta http-equiv="Content-Security-Policy" content="script-src 'nonce-{{nonce}}'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"/>
           <style>
-            :root {
-              color-scheme: dark;
-              --bg: #10141c;
-              --fg: #f2f4f8;
-              --muted: #99a3b8;
-              --accent: #8b9dff;
-              --accent2: #5eebd8;
-              --border: rgba(255,255,255,0.12);
-              --glass: rgba(255,255,255,0.06);
-            }
+            {{NetieTheme.Css}}
             * { box-sizing: border-box; }
             {{GlassScrollbarCss.StyleBlock}}
             html, body {
               margin: 0;
-              padding: 32px 36px 52px;
-              background: var(--bg);
-              color: var(--fg);
-              font: 15px/1.75 "Segoe UI Variable Text", "SF Pro Text", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+              background: var(--n-paper);
+              color: var(--n-ink);
+              font: 15px/1.65 var(--n-font);
               -webkit-font-smoothing: antialiased;
-              overflow-wrap: anywhere;
             }
-            ::selection { background: rgba(139, 157, 255, 0.38); }
-            h1,h2,h3 {
-              font-family: "Segoe UI Variable Display", "SF Pro Display", "Helvetica Neue", sans-serif;
-              color: #fff; margin-top: 1.5em; letter-spacing: -0.025em; font-weight: 600;
-            }
-            h1 { font-size: 1.9em; }
-            a { color: var(--accent); text-decoration: none; }
-            blockquote {
-              border-left: 2px solid var(--accent);
-              margin: 1.2em 0;
-              padding: 10px 18px;
-              background: var(--glass);
-              border-radius: 0 14px 14px 0;
-              color: var(--muted);
-              backdrop-filter: blur(12px);
-            }
-            pre, code {
-              font-family: "Cascadia Code", "SF Mono", Consolas, monospace;
-              font-size: 13px;
-            }
-            pre {
-              background: rgba(0,0,0,0.35);
-              border: 1px solid var(--border);
-              border-radius: 14px;
-              padding: 20px;
-              overflow-x: auto;
-              white-space: pre-wrap;
-            }
+            body { padding: 28px 36px 56px; }
+            ::selection { background: var(--n-selection); }
+            .markdown-body { max-width: 860px; margin: 0 auto; }
+            {{NetieTheme.ProseCss(".markdown-body")}}
             .convert-badge {
               display: inline-block;
-              background: linear-gradient(135deg, rgba(100,120,255,0.5), rgba(60,200,180,0.4));
-              border: 1px solid rgba(255,255,255,0.2);
-              color: #e8ecff;
+              background: var(--n-tint);
+              border: 1px solid var(--n-tint-strong);
+              color: var(--n-primary);
               font-size: 10.5px;
               font-weight: 600;
               letter-spacing: 0.06em;
               text-transform: uppercase;
-              padding: 6px 14px;
-              border-radius: 20px;
-              margin-bottom: 22px;
-              backdrop-filter: blur(8px);
+              padding: 5px 12px;
+              border-radius: 999px;
+              margin-bottom: 20px;
             }
-            .markdown-body img { max-width: 100%; border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
-            .markdown-body table {
-              border-collapse: collapse;
-              width: 100%;
-              margin: 1.2em 0;
-              background: var(--card);
-              border-radius: 10px;
-              overflow: hidden;
-            }
-            .markdown-body th, .markdown-body td {
-              border: 1px solid var(--border);
-              padding: 10px 14px;
-            }
-            .markdown-body th { background: #1a2030; color: var(--accent2); }
-            hr { border: none; border-top: 1px solid var(--border); margin: 2em 0; }
-            .md-toc {
-              position: sticky; top: 0; z-index: 5; margin: -8px 0 18px;
-              padding: 10px 12px; border-radius: 12px;
-              background: rgba(16,20,28,0.88); border: 1px solid rgba(255,255,255,0.1);
-              backdrop-filter: blur(12px); display: none; gap: 8px; flex-wrap: wrap;
-            }
-            .md-toc a {
-              color: var(--accent2); font-size: 12px; text-decoration: none;
-              padding: 4px 8px; border-radius: 8px; background: rgba(255,255,255,0.04);
-            }
-            .md-toc a:hover { background: rgba(94,196,184,0.18); }
           </style>
         </head>
         <body>{{body}}
-        <script>
-        (function(){
-          var article=document.querySelector('.markdown-body');
-          if(!article) return;
-          var heads=[].slice.call(article.querySelectorAll('h1,h2,h3')).slice(0,16);
-          if(heads.length<2) return;
-          var toc=document.createElement('nav');
-          toc.className='md-toc';
-          toc.style.display='flex';
-          heads.forEach(function(h,i){
-            if(!h.id) h.id='h'+i;
-            var a=document.createElement('a');
-            a.href='#'+h.id;
-            a.textContent=h.textContent||('§'+(i+1));
-            toc.appendChild(a);
-          });
-          article.insertBefore(toc, article.firstChild);
-        })();
-        </script>
         </body>
         </html>
         """;

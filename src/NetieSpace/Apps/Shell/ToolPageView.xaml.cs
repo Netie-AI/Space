@@ -19,6 +19,7 @@ namespace NetieSpace.Apps.Shell;
 public partial class ToolPageView : UserControl
 {
     private readonly Dictionary<string, Func<string>> _values = new(StringComparer.Ordinal);
+    private readonly List<(string When, FrameworkElement Block)> _conditional = new();
     private ToolPageModel? _model;
     private RecentFiles? _recent;
     private IReadOnlyList<string> _files = Array.Empty<string>();
@@ -102,12 +103,14 @@ public partial class ToolPageView : UserControl
     private void BuildOptions()
     {
         OptionsHost.Children.Clear();
+        _conditional.Clear();
         foreach (var d0 in _model!.Options)
         {
             // The last used value, when the store still holds a valid one, replaces the entry default.
             if (PanelHides(d0.Key)) continue;
             var d = _memory.Options.TryGetValue(d0.Key, out var remembered) ? d0 with { Default = remembered } : d0;
             var block = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            if (d.ShowWhen is not null) _conditional.Add((d.ShowWhen, block));
             FrameworkElement control;
             switch (d.Control)
             {
@@ -134,6 +137,7 @@ public partial class ToolPageView : UserControl
                     combo.SelectedValue = d.Choices.FirstOrDefault(c => string.Equals(c, d.Default, StringComparison.OrdinalIgnoreCase))
                                           ?? d.Choices.FirstOrDefault();
                     _values[d.Key] = () => combo.SelectedValue as string ?? "";
+                    combo.SelectionChanged += (_, _) => ApplyShowWhen();
                     control = combo;
                     break;
                 }
@@ -183,6 +187,15 @@ public partial class ToolPageView : UserControl
             block.Children.Add(control);
             OptionsHost.Children.Add(block);
         }
+        ApplyShowWhen();
+    }
+
+    /// <summary>Hides the fields the chosen mode does not use (watermark text vs picture, split mode, resize mode).</summary>
+    private void ApplyShowWhen()
+    {
+        var values = _values.ToDictionary(kv => kv.Key, kv => kv.Value(), StringComparer.Ordinal);
+        foreach (var (when, block) in _conditional)
+            block.Visibility = ToolPageModel.IsShown(when, values) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>A text box with grey text over it while it is empty.</summary>
@@ -445,7 +458,7 @@ public partial class ToolPageView : UserControl
         ResultText.Foreground = summary.Ok ? (Brush)FindResource("ShellMuted") : danger;
         ResultCard.BorderBrush = summary.Ok ? (Brush)FindResource("ShellAccent") : danger;
         ResultMark.Background = summary.Ok ? (Brush)FindResource("ShellAccent") : danger;
-        ResultMarkGlyph.Foreground = summary.Ok ? (Brush)FindResource("ShellAccentInk") : Brushes.White;
+        ResultMarkGlyph.Foreground = summary.Ok ? (Brush)FindResource("ShellAccentInk") : (Brush)FindResource("NetieOnPrimary");
         // Check mark / cross in the icon font; plain letters if no icon font exists.
         ResultMarkGlyph.Text = IconFont.Available ? (summary.Ok ? "\uE73E" : "\uE711") : (summary.Ok ? "+" : "x");
         ResultButtons.Visibility = _output is null ? Visibility.Collapsed : Visibility.Visible;

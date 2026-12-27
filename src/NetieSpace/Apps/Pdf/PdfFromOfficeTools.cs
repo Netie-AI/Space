@@ -92,8 +92,15 @@ internal static class PdfFromOfficeTools
             _ => "Could not convert " + ext + " to PDF"
         };
 
+    /// <summary>
+    /// Office COM. An Office app the person already had open is never closed, and a password-protected file
+    /// fails instead of raising a password prompt behind the app.
+    /// </summary>
     private static class OfficeComExport
     {
+        // Passed as the open password: a file without one ignores it, a protected file fails instead of prompting.
+        private const string NoPassword = "netie-no-password";
+
         private const int WdFormatPdf = 17;
         private const int PpSaveAsPdf = 32;
         private const int XlTypePdf = 0;
@@ -135,14 +142,14 @@ internal static class PdfFromOfficeTools
                 app = Activator.CreateInstance(t)!;
                 dynamic word = app;
                 word.Visible = false;
-                doc = word.Documents.Open(input, ReadOnly: true, Visible: false);
+                doc = word.Documents.Open(input, ReadOnly: true, Visible: false, PasswordDocument: NoPassword);
                 ((dynamic)doc).ExportAsFixedFormat(output, WdFormatPdf);
                 return IoFile.Exists(output) && new FileInfo(output).Length > 0;
             }
             finally
             {
                 if (doc is not null) { try { ((dynamic)doc).Close(false); } catch { } Marshal.FinalReleaseComObject(doc); }
-                if (app is not null) { try { ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
+                if (app is not null) { try { if ((int)((dynamic)app).Documents.Count == 0) ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
             }
         }
 
@@ -150,20 +157,22 @@ internal static class PdfFromOfficeTools
         {
             object? app = null;
             object? pres = null;
+            // PowerPoint is single-instance: CreateInstance hands back the copy the person already has open.
+            var wasRunning = System.Diagnostics.Process.GetProcessesByName("POWERPNT").Length > 0;
             try
             {
                 var t = Type.GetTypeFromProgID("PowerPoint.Application")!;
                 app = Activator.CreateInstance(t)!;
                 dynamic ppt = app;
-                ppt.Visible = 0;
-                pres = ppt.Presentations.Open(input, WithWindow: 0);
+                // WithWindow false keeps it off screen; hiding the application itself is refused by PowerPoint.
+                pres = ppt.Presentations.Open(input + "::" + NoPassword, WithWindow: 0);
                 ((dynamic)pres).SaveAs(output, PpSaveAsPdf);
                 return IoFile.Exists(output) && new FileInfo(output).Length > 0;
             }
             finally
             {
                 if (pres is not null) { try { ((dynamic)pres).Close(); } catch { } Marshal.FinalReleaseComObject(pres); }
-                if (app is not null) { try { ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
+                if (app is not null) { try { if (!wasRunning && (int)((dynamic)app).Presentations.Count == 0) ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
             }
         }
 
@@ -177,14 +186,14 @@ internal static class PdfFromOfficeTools
                 app = Activator.CreateInstance(t)!;
                 dynamic excel = app;
                 excel.Visible = false;
-                wb = excel.Workbooks.Open(input, ReadOnly: true);
+                wb = excel.Workbooks.Open(input, ReadOnly: true, Password: NoPassword);
                 ((dynamic)wb).ExportAsFixedFormat(XlTypePdf, output);
                 return IoFile.Exists(output) && new FileInfo(output).Length > 0;
             }
             finally
             {
                 if (wb is not null) { try { ((dynamic)wb).Close(false); } catch { } Marshal.FinalReleaseComObject(wb); }
-                if (app is not null) { try { ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
+                if (app is not null) { try { if ((int)((dynamic)app).Workbooks.Count == 0) ((dynamic)app).Quit(); } catch { } Marshal.FinalReleaseComObject(app); }
             }
         }
     }

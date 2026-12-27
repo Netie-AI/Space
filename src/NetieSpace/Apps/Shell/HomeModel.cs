@@ -56,8 +56,8 @@ public static class HomeModel
         Monogram(t.Entry.Name),
         t.Entry.Name,
         t.Entry.Verb,
-        t.Availability.Available,
-        t.Availability.Available ? null : t.Availability.Text,
+        ToolLaunchers.IsLive(t.Entry.Id, t.Availability),
+        ToolLaunchers.IsLive(t.Entry.Id, t.Availability) ? null : t.Availability.Text,
         t.Entry.Category,
         t.Entry.AcceptedTypes);
 

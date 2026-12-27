@@ -29,7 +29,8 @@ public static class PeekScripts
             marks = []; cur = -1;
           }
           function nodes() {
-            var out = [], w = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, null), n;
+            var root = document.getElementById('dc-doc') || document.body || document.documentElement;
+            var out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n;
             while ((n = w.nextNode())) {
               var t = n.parentNode && n.parentNode.nodeName;
               if (!t || t === 'SCRIPT' || t === 'STYLE' || t === 'NOSCRIPT' || t === 'TEXTAREA') continue;
@@ -80,6 +81,27 @@ public static class PeekScripts
           };
         })();
         """;
+
+    /// <summary>
+    /// The scroll keys while the peek window holds the keyboard. The reader page (#dc-doc) scrolls its own
+    /// column and its body does not move, so that column is scrolled when there is one.
+    /// </summary>
+    public static string ScrollByKey(string key)
+    {
+        var move = key switch
+        {
+            "Up" => "by(-70)",
+            "Down" => "by(70)",
+            "PageUp" => "by(-h*0.9)",
+            "PageDown" => "by(h*0.9)",
+            "Home" => "to(0)",
+            _ => "to((d||document.documentElement).scrollHeight)",
+        };
+        // The reader page and the sheet view scroll an inner box; their body does not move.
+        return "(function(){var d=document.getElementById('dc-doc')||document.querySelector('.xlsx-sheet.on .xlsx-wrap'),t=d||window,h=d?d.clientHeight:innerHeight;" +
+               "function by(y){t.scrollBy({top:y,behavior:'smooth'});}" +
+               "function to(y){t.scrollTo({top:y,behavior:'smooth'});}" + move + ";})()";
+    }
 
     /// <summary>
     /// Keys the WebView would swallow while it holds focus (browser accelerators are off, so Ctrl+F and

@@ -17,7 +17,10 @@ What exists in this repo and where. Update when structure changes, not when stat
 | `src/NetieSpace/Apps/Pdf/`, `Apps/Image/`, `Apps/Video/` | Tool providers found by reflection: 21 PDF, 11 image, 28 video runners. Code needing WPF / WIC / WinRT goes under a `Windows/` subfolder (PDF to JPG, OCR, PDF to PowerPoint, blur face, text to speech) |
 | `src/NetieSpace/Views/PreviewWindow.xaml` | Peek glass vs light Edit chips vs `_pdfSpaceMode` docked document chrome (header/nav/ribbon/rail) |
 | `src/NetieSpace/Assets/pdfjs/netie-viewer.html` | pdf.js page canvas + Fill overlays (HTML toolbar hidden in workbench) |
-| `src/NetieSpace/Apps/Md/DropConvertOutput.cs` | Peek of DropConvert output: finds `X/X.md` or `.md`+`.assets`, resolves pictures to data: URIs, local-only CSP (pure; fixture `tests/fixtures/dropconvert/`) |
+| `src/NetieSpace/Apps/Md/ReaderPage.cs` + `Assets/markdown/reader.html`, `viewer.css` | The peek page of every `.md` and DropConvert item. `viewer.css` is DropConvert's file, unchanged: update it by copying, Space's own rules (`sp-`) are in `reader.html` |
+| `src/NetieSpace/Views/PreviewWindow.Reader.cs` | Host side of the reader: page messages, original PDF pages, Read, ask/send to AirGPT, send to Netie, the news line |
+| `src/NetieSpace/Apps/Bridge/NetieDrop.cs`, `AirGptAsk.cs` | Send a file to Netie (Crew Files); ask the AirGPT on this PC when Space has no key |
+| `src/NetieSpace/Apps/Md/DropConvertOutput.cs` | Finds DropConvert output: `X/X.md` or `.md`+`.assets` (pure; fixture `tests/fixtures/dropconvert/`) |
 | `src/NetieSpace/Assets/markdown/md-editor.html` | Local markdown workbench (marked+KaTeX, outline, annotate). Edit click until auto-open (MD-1) |
 | `src/NetieSpace/Assets/code-viewer/json-viewer.html` | JSON / jsonl peek tree (row 51). Default peek from ContentParserService; Edit stays pre code |
 | `src/NetieSpace/Services/FillProfileStore.cs` | Local DPAPI Autofill profile (never uploaded) |

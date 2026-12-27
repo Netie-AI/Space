@@ -8,20 +8,20 @@
       4px corners, soft grey hover) with the product accent #5EC4B8 on the single action button.
     -->
 
-    <FontFamily x:Key="ShellBodyFont">Bahnschrift, Segoe UI Variable Text, Segoe UI Variable, Helvetica Neue, Segoe UI</FontFamily>
-    <FontFamily x:Key="ShellDisplayFont">Bahnschrift, Segoe UI Variable Display, Segoe UI Variable, Helvetica Neue, Segoe UI</FontFamily>
+    <FontFamily x:Key="ShellBodyFont">Segoe UI Variable Text, Segoe UI Variable, Helvetica Neue, Segoe UI</FontFamily>
+    <FontFamily x:Key="ShellDisplayFont">Segoe UI Variable Display, Segoe UI Variable, Helvetica Neue, Segoe UI</FontFamily>
 
     <!-- ShellPaper, ShellSidebar, ShellSurface, ShellInk, ShellMuted, ShellLine, ShellHover, ShellPress, ShellDanger, ShellThumb,
          ShellThumbHover and ShellFocus are not defined here either: ShellThemeInstaller puts the light or the dark set (ShellPalette)
          in Application.Resources, and everything reads them with DynamicResource, so the window repaints when Windows switches theme. -->
     <!-- ShellAccent, ShellAccentHover, ShellAccentPress, ShellAccentTint, ShellAccentStrong and ShellAccentInk are
-         not defined here: each app process installs its own (PDF red, Image teal, Video violet, MD slate) in
+         not defined here: each app process installs its own (one teal family for all four apps) in
          Application.Resources through AppAccents, and everything below reads them with DynamicResource. -->
 
-    <!-- One visual system: spacing steps 4 / 8 / 12 / 16 / 24 / 32, radii 6 (controls) and 10 (cards, tiles),
+    <!-- One visual system: spacing steps 4 / 8 / 12 / 16 / 24 / 32, radii 8 (controls) and 12 (cards, tiles); flat, hairline borders, no accent outlines,
          type 24 title / 15 section / 13 body / 12 label / 11.5 caption. -->
-    <CornerRadius x:Key="ShellRadiusControl">6</CornerRadius>
-    <CornerRadius x:Key="ShellRadiusCard">10</CornerRadius>
+    <CornerRadius x:Key="ShellRadiusControl">8</CornerRadius>
+    <CornerRadius x:Key="ShellRadiusCard">12</CornerRadius>
 
     <!-- The keyboard focus ring: 2 px, 3 px outside the control, the same on every control that takes focus. -->
     <Style x:Key="ShellFocusVisual">
@@ -168,8 +168,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource ShellAccent}"/>
-                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource ShellSidebar}"/>
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource ShellHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="bd" Property="Background" Value="{DynamicResource ShellPress}"/>
@@ -306,7 +305,7 @@
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ShellSidebar}"/>
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource ShellHover}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>

@@ -16,7 +16,9 @@ public sealed class ConversionResult
 
 public sealed class ConversionService
 {
-    private readonly string _pythonPath;
+    // Null in an installed build without its python\ folder: conversions then report a missing engine
+    // instead of starting PATH python (the Microsoft Store alias on a stock PC).
+    private readonly string? _pythonPath;
     private readonly string _enginePath;
     private readonly string _projectRoot;
 
@@ -28,11 +30,17 @@ public sealed class ConversionService
         if (!IoFile.Exists(_enginePath))
             _enginePath = IoPath.Combine(EnvLoader.FindProjectRoot(), "tools", "convert_engine.py");
 
-        AppLogger.Info($"Conversion python={_pythonPath}");
+        AppLogger.Info($"Conversion python={_pythonPath ?? "(none: no bundled python folder and not a source checkout)"}");
         AppLogger.Info($"Conversion engine={_enginePath} root={_projectRoot}");
     }
 
-    public bool IsAvailable => IoFile.Exists(_enginePath);
+    public bool IsAvailable => UnavailableReason is null;
+
+    /// <summary>Why conversions cannot run, worded for the user; null when they can.</summary>
+    public string? UnavailableReason =>
+        _pythonPath is null ? MissingPythonMessage
+        : !IoFile.Exists(_enginePath) ? "Conversion engine not found. Ensure tools/convert_engine.py exists."
+        : null;
 
     public Task<ConversionResult> ConvertToMarkdownAsync(string filePath, CancellationToken ct = default) =>
         RunAsync("to-md", filePath, ct);
@@ -98,7 +106,7 @@ public sealed class ConversionService
             return new ConversionResult
             {
                 Success = false,
-                Error = "Conversion engine not found. Ensure tools/convert_engine.py exists."
+                Error = UnavailableReason
             };
         }
 
@@ -216,21 +224,10 @@ public sealed class ConversionService
         psi.Environment["PATH"] = tesseractDir + IoPath.PathSeparator + existing;
     }
 
-    private static string ResolvePython(string projectRoot)
-    {
-        var candidates = new[]
-        {
-            IoPath.Combine(projectRoot, ".venv", "Scripts", "python.exe"),
-            IoPath.Combine(projectRoot, ".venv312", "Scripts", "python.exe"),
-            IoPath.Combine(AppContext.BaseDirectory, ".venv", "Scripts", "python.exe"),
-        };
+    /// <summary>Shown when an installed build has no python\ folder (damaged install or a -NoPython build).</summary>
+    public const string MissingPythonMessage =
+        "The conversion engine is missing from this install (no python folder next to NetieSpace.exe). Reinstall Netie Space.";
 
-        foreach (var c in candidates)
-        {
-            if (IoFile.Exists(c))
-                return c;
-        }
-
-        return "python";
-    }
+    // Bundled python\ first, then a usable repo venv, then PATH python from a source checkout only.
+    private static string? ResolvePython(string projectRoot) => PythonLocator.Find(projectRoot);
 }

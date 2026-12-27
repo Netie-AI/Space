@@ -35,10 +35,10 @@ public sealed class EmbeddingConsentWindow : Window
             BorderBrush = borderBrush,
             Margin = new Thickness(8),
             Padding = new Thickness(22, 18, 22, 18),
-            Background = new LinearGradientBrush(
+            Background = TryBrush("NetiePopup", new LinearGradientBrush(
                 Color.FromArgb(0xC0, 0x18, 0x1C, 0x28),
                 Color.FromArgb(0xA0, 0x10, 0x14, 0x20),
-                45)
+                45))
         };
 
         var stack = new StackPanel();
@@ -72,7 +72,7 @@ public sealed class EmbeddingConsentWindow : Window
             Content = "Not now",
             Margin = new Thickness(0, 0, 10, 0),
             Padding = new Thickness(14, 8, 14, 8),
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Background = TryBrush("NetieChip", new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF))),
             Foreground = textBrush,
             BorderThickness = new Thickness(0)
         };
@@ -88,8 +88,8 @@ public sealed class EmbeddingConsentWindow : Window
         {
             Content = "Allow local memory",
             Padding = new Thickness(16, 8, 16, 8),
-            Background = new SolidColorBrush(Color.FromRgb(0x5E, 0xC4, 0xB8)),
-            Foreground = new SolidColorBrush(Color.FromRgb(0x0E, 0x12, 0x18)),
+            Background = TryBrush("NetiePrimary", new SolidColorBrush(Color.FromRgb(0x5E, 0xC4, 0xB8))),
+            Foreground = TryBrush("NetieOnPrimary", new SolidColorBrush(Color.FromRgb(0x0E, 0x12, 0x18))),
             BorderThickness = new Thickness(0),
             FontWeight = FontWeights.SemiBold
         };

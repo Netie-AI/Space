@@ -87,3 +87,16 @@ MIT text:        https://opensource.org/license/mit
 The self-contained build includes the .NET 8 runtime and the Windows Desktop runtime
 (MIT, Microsoft). Tesseract OCR, when used, is a separate system installation (Apache-2.0)
 and is not part of the package.
+
+
+5. Python runtime - PSF-2.0 and the package licences listed below
+------------------------------------------------------------------
+Files: python\ (built by scripts/build-python-runtime.ps1, DR-0003).
+Conversion, Share / Export and the PDF tools run tools\convert_engine.py on a private copy of
+Python: the python.org embeddable package for Windows (PSF License Version 2, text in
+python\LICENSE.txt) with the packages pinned in requirements-ship.lock, installed unmodified into
+python\Lib\site-packages. It is not registered with Windows and neither uses nor changes any other
+Python on the PC. Each package keeps its own licence files in its *.dist-info folder.
+svglib is LGPL-3.0-or-later: it is unmodified pure Python and may be replaced in that folder.
+pikepdf is MPL-2.0: source at https://github.com/pikepdf/pikepdf .
+In a package, the build appends every Python package with its version and declared licence below.

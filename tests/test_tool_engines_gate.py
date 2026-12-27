@@ -71,11 +71,13 @@ def test_gate_enforces_the_ffmpeg_notice_rule():
     assert "'ffmpeg.exe'" in text and "FFmpeg" in text and "GPL" in text
 
 
-def test_publish_runs_the_gate_after_venv_and_before_the_launcher():
+def test_publish_runs_the_gate_after_the_python_runtime_and_before_the_launcher():
+    # The gate must see the installed wheels (DR-0003), so the runtime step comes first.
     text = PUBLISH.read_text(encoding="utf-8")
     call = "check-tool-engines.ps1') -Dist $dist"
     assert call in text
-    assert text.index("Copying .venv") < text.index(call) < text.index("# Launcher")
+    assert "IncludeVenv" not in text and "Copying .venv" not in text
+    assert text.index("build-python-runtime.ps1') @runtimeArgs") < text.index(call) < text.index("# Launcher")
     after = text[text.index(call):]
     assert 'if ($LASTEXITCODE -ne 0) { throw "Shipping gate failed' in after.split("# Launcher")[0]
     # The notice is copied before the gate looks for it.

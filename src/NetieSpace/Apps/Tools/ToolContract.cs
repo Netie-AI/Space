@@ -43,7 +43,9 @@ public sealed record ToolOption(
     string? Default = null,
     IReadOnlyList<string>? Choices = null,
     int? Min = null,
-    int? Max = null);
+    int? Max = null,
+    /// <summary>Shown only when another option equals one of these values: <c>mode=text</c> or <c>split_mode=ranges|remove_pages</c>.</summary>
+    string? ShowWhen = null);
 
 /// <summary>
 /// A confirm-to-install offer. Data only: nothing in this folder downloads or pip-installs.

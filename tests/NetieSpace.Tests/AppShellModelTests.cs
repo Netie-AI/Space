@@ -327,6 +327,42 @@ public class ToolPageModelTests
         Assert.Equal("/select,\"C:\\o\\a b.txt\"", ToolPageModel.ExplorerSelectArguments(@"C:\o\a b.txt"));
     }
 
+    [Theory]
+    [InlineData(null, "text", true)]
+    [InlineData("mode=text", "text", true)]
+    [InlineData("mode=text", "image", false)]
+    [InlineData("mode=image", "image", true)]
+    [InlineData("split_mode=ranges|remove_pages", "remove_pages", true)]
+    [InlineData("split_mode=ranges|remove_pages", "filesize", false)]
+    public void ShowWhen_matches_the_current_value(string? when, string current, bool shown)
+    {
+        var values = new Dictionary<string, string> { ["mode"] = current, ["split_mode"] = current };
+        Assert.Equal(shown, ToolPageModel.IsShown(when, values));
+    }
+
+    [Fact]
+    public void Watermark_hides_the_fields_the_other_mode_does_not_use()
+    {
+        var entry = ToolRegistry.BuildCatalog().Single(e => e.Id == "pdf-watermark");
+        var m = new ToolPageModel(new RegisteredTool(entry, null, ToolAvailability.Yes));
+        string? When(string key) => m.Options.Single(o => o.Key == key).ShowWhen;
+        var text = new Dictionary<string, string> { ["mode"] = "text" };
+        var image = new Dictionary<string, string> { ["mode"] = "image" };
+
+        Assert.True(ToolPageModel.IsShown(When("text"), text));
+        Assert.True(ToolPageModel.IsShown(When("color"), text));
+        Assert.True(ToolPageModel.IsShown(When("size"), text));
+        Assert.False(ToolPageModel.IsShown(When("image"), text));
+        Assert.False(ToolPageModel.IsShown(When("scale"), text));
+        Assert.True(ToolPageModel.IsShown(When("opacity"), text));
+        Assert.True(ToolPageModel.IsShown(When("position"), text));
+
+        Assert.True(ToolPageModel.IsShown(When("image"), image));
+        Assert.True(ToolPageModel.IsShown(When("scale"), image));
+        Assert.False(ToolPageModel.IsShown(When("text"), image));
+        Assert.False(ToolPageModel.IsShown(When("size"), image));
+    }
+
     [Fact]
     public void Default_out_dir_is_beside_the_first_input()
     {

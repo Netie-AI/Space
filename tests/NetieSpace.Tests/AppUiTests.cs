@@ -156,9 +156,12 @@ public class AppUiTests
     }
 
     [Fact]
-    public void Each_app_has_its_own_accent_family_and_text_on_it_is_readable()
+    public void Every_app_shares_one_palette_and_text_on_it_is_readable()
     {
-        Assert.Equal(4, AppPalette.All.Select(p => p.Accent).Distinct().Count());
+        // One design across the four apps: the same teal fill, the same neutral tint and icon colour.
+        Assert.Single(AppPalette.All.Select(p => p with { Key = "" }).Distinct());
+        Assert.Equal(4, AppPalette.All.Select(p => p.Key).Distinct().Count());
+        Assert.Equal(NetieSpace.Helpers.NetieTheme.Light.Primary, AppPalette.Pdf.Accent);
         foreach (var p in AppPalette.All)
         {
             foreach (var hex in new[] { p.Accent, p.Hover, p.Press, p.Tint, p.Strong, p.Ink })
@@ -170,17 +173,40 @@ public class AppUiTests
             Assert.True(Contrast(p.Strong, "#FFFFFF") >= 4.5, $"{p.Key}: icon on white");
         }
 
-        var (pr, pg, pb) = Rgb(AppPalette.Pdf.Accent);
-        Assert.True(pr > pg + 60 && pr > pb + 60, "PDF is red");
-        var (ir, ig, ib) = Rgb(AppPalette.Image.Accent);
-        Assert.True(ig > ir + 60 && ib > ir + 60, "Image is teal");
-        var (vr, vg, vb) = Rgb(AppPalette.Video.Accent);
-        Assert.True(vb > vg + 60 && vr > vg, "Video is violet");
-        var (mr, mg, mb) = Rgb(AppPalette.Md.Accent);
-        Assert.True(Math.Abs(mr - mb) < 60 && mb >= mr && mg >= mr, "MD is slate");
         Assert.Equal(AppPalette.Pdf, AppPalette.For("PDF"));
         Assert.Equal(AppPalette.Md, AppPalette.For(AppIdentity.Md.Key));
         Assert.Equal(AppPalette.Image, AppPalette.For("nope"));
+    }
+
+    [Fact]
+    public void Dark_app_palettes_keep_the_fills_and_read_on_the_dark_paper()
+    {
+        var paper = NetieSpace.Helpers.NetieTheme.Dark.Paper;
+        foreach (var (light, dark) in AppPalette.All.Zip(AppPalette.DarkAll))
+        {
+            Assert.Equal(light.Key, dark.Key);
+            Assert.Equal(light.Accent, dark.Accent);
+            Assert.Equal(light.Ink, dark.Ink);
+            Assert.Matches("^#[0-9A-F]{6}$", dark.Tint);
+            Assert.True(Contrast(dark.Strong, dark.Tint) >= 4.5, $"{dark.Key}: icon on dark tint {Contrast(dark.Strong, dark.Tint):0.0}");
+            Assert.True(Contrast(dark.Strong, paper) >= 4.5, $"{dark.Key}: icon on dark paper {Contrast(dark.Strong, paper):0.0}");
+        }
+        Assert.Equal(AppPalette.PdfDark, AppPalette.For("pdf", dark: true));
+        Assert.Equal(AppPalette.ImageDark, AppPalette.For("nope", dark: true));
+    }
+
+    [Fact]
+    public void Video_editor_card_is_live_and_opens_the_file_in_the_space_editor()
+    {
+        var notBuilt = new ToolAvailability(false, UnavailableReason.NotBuilt, ToolAvailabilityRules.TextNotBuilt);
+        var noEngine = new ToolAvailability(false, UnavailableReason.EngineMissing, "engine missing: ffmpeg");
+        Assert.True(ToolLaunchers.IsLive("vid-editor", notBuilt));
+        Assert.False(ToolLaunchers.IsLive("vid-editor", noEngine));
+        Assert.False(ToolLaunchers.IsLive("vid-trim", notBuilt));
+        Assert.True(ToolLaunchers.IsLive("vid-trim", ToolAvailability.Yes));
+        Assert.Equal(new[] { "--edit", @"C:\clips\my clip's.mp4" }, ToolLaunchers.Arguments(@"C:\clips\my clip's.mp4"));
+        Assert.Equal("Supported files|*.mp4;*.mov|All files|*.*", ToolLaunchers.Filter(new[] { ".mp4", ".mov" }));
+        Assert.Contains("vid-editor", ToolRegistry.Default.All().Select(t => t.Entry.Id));
     }
 
     private static (int R, int G, int B) Rgb(string hex) => (

@@ -36,10 +36,10 @@ public sealed class CloudPathDisclosureWindow : Window
             BorderBrush = borderBrush,
             Margin = new Thickness(8),
             Padding = new Thickness(22, 18, 22, 18),
-            Background = new LinearGradientBrush(
+            Background = TryBrush("NetiePopup", new LinearGradientBrush(
                 Color.FromArgb(0xC0, 0x18, 0x1C, 0x28),
                 Color.FromArgb(0xA0, 0x10, 0x14, 0x20),
-                45)
+                45))
         };
 
         var stack = new StackPanel();
@@ -73,7 +73,7 @@ public sealed class CloudPathDisclosureWindow : Window
             Content = "Keep local only",
             Margin = new Thickness(0, 0, 10, 0),
             Padding = new Thickness(14, 8, 14, 8),
-            Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
+            Background = TryBrush("NetieChip", new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF))),
             Foreground = textBrush,
             BorderThickness = new Thickness(0)
         };
@@ -89,8 +89,8 @@ public sealed class CloudPathDisclosureWindow : Window
         {
             Content = "Allow cloud AI",
             Padding = new Thickness(14, 8, 14, 8),
-            Background = new SolidColorBrush(Color.FromRgb(0x2B, 0x6C, 0xB0)),
-            Foreground = Brushes.White,
+            Background = TryBrush("NetiePrimary", new SolidColorBrush(Color.FromRgb(0x2B, 0x6C, 0xB0))),
+            Foreground = TryBrush("NetieOnPrimary", Brushes.White),
             BorderThickness = new Thickness(0)
         };
         allow.Click += (_, _) =>

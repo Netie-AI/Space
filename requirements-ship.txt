@@ -1,0 +1,16 @@
+# What the packaged app ships inside its own Python (DR-0003, Lean tier).
+# requirements.txt is the developer set and may hold more; this file is only what goes to customers.
+# Pins match the versions the test suite ran on. After changing a line, regenerate the lock:
+#   uv pip compile requirements-ship.txt --python-version 3.14 --python-platform windows --generate-hashes -o requirements-ship.lock
+# Licences read from the installed package metadata. Nothing here may be AGPL or GPL (DR-0002);
+# scripts/check-tool-engines.ps1 enforces that on the published folder.
+mammoth==1.13.0          # BSD-2-Clause; DOCX -> HTML
+markdownify==1.2.4       # MIT; HTML -> Markdown (DOCX and HTML to Markdown)
+pdfminer.six==20260107   # MIT; PDF text in reading order
+pdfplumber==0.11.11      # MIT; PDF tables -> Markdown pipe tables
+pypdfium2==5.15.2        # BSD-3-Clause or Apache-2.0 (PDFium); render pages, page sizes, text layer
+pikepdf==10.18.3         # MPL-2.0; encrypt, decrypt, watermark overlay, page structure
+reportlab==5.1.2         # BSD-3-Clause; draw overlays, build PDFs from pictures / HTML / text
+svglib==2.5.0            # LGPL-3.0-or-later; SVG -> reportlab drawing (pure Python, replaceable)
+Pillow==13.0.0           # MIT-CMU (HPND); picture decode and re-encode
+Markdown==3.11.4         # BSD-3-Clause; Markdown -> HTML for export

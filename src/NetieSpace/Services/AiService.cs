@@ -91,7 +91,7 @@ public sealed class AiService
     internal static string OpenVaultRouteBase() =>
         (Environment.GetEnvironmentVariable("OPENVAULT_URL") ?? "http://127.0.0.1:5000").TrimEnd('/');
 
-    public async Task<string> SummarizeAsync(PreviewContent content, CancellationToken ct = default)
+    public async Task<string> SummarizeAsync(PreviewContent content, CancellationToken ct = default, bool userAsked = false)
     {
         var local = LocalSummaryService.Build(content);
 
@@ -99,14 +99,15 @@ public sealed class AiService
             return local;
 
         // Rung 1: reuse cached AI summary for the same content fingerprint
-        if (_cache.TryGet(content, out var cached) && !string.IsNullOrWhiteSpace(cached))
+        if (_cache.TryGet(content, out var cached) && !string.IsNullOrWhiteSpace(cached) && !(userAsked && cached == local))
         {
             AppLogger.Info("AI summary cache hit — skipped provider call");
             return cached!;
         }
 
-        // Rung 2: small / metadata docs — local extractive summary is enough (0 tokens)
-        if (LocalSummaryService.IsSufficientWithoutAi(content, local))
+        // Rung 2: small / metadata docs — local extractive summary is enough (0 tokens).
+        // A click on Summarize is the person asking, so their own key is used.
+        if (!userAsked && LocalSummaryService.IsSufficientWithoutAi(content, local))
         {
             AppLogger.Info("AI summary skipped — local summary sufficient for small file");
             _cache.Set(content, local);

@@ -7,7 +7,8 @@ namespace NetieSpace.Apps.Shell;
 /// <summary>
 /// Puts the light or dark neutral tokens (<see cref="ShellPalette"/>) in Application.Resources. The theme reads them with
 /// DynamicResource, so a window that is already open repaints when this PC switches between light and dark.
-/// The choice is, in order: <see cref="Force"/> (the --theme flag of a snapshot), the NETIE_THEME variable, then Windows.
+/// The choice is, in order: <see cref="Force"/> (the --theme flag of a snapshot), the NETIE_THEME variable, the saved
+/// NETIE_THEME preference (prefs.env, which the peek also reads), then Windows.
 /// </summary>
 public static class ShellTheme
 {
@@ -26,7 +27,14 @@ public static class ShellTheme
     public static ShellPalette Resolve() =>
         _forced
         ?? ShellPalette.Forced(Environment.GetEnvironmentVariable("NETIE_THEME"))
+        ?? ShellPalette.Forced(SavedChoice())
         ?? FromWindows();
+
+    private static string? SavedChoice()
+    {
+        try { return Helpers.UserPrefs.Read(Helpers.NetieTheme.ChoiceKey); }
+        catch { return null; }
+    }
 
     /// <summary>Installs the palette the PC asks for now. Safe to call again.</summary>
     public static void Install()

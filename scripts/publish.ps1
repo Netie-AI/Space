@@ -6,7 +6,10 @@
 param(
     [switch]$NoSingleFile,
     [switch]$RegisterStartup,
-    [switch]$IncludeVenv,
+    # Quick dev builds only: skip the bundled Python (DR-0003). Conversions then report a missing engine.
+    [switch]$NoPython,
+    # python.exe with pip, used by build-python-runtime.ps1 to install the locked wheels.
+    [string]$HostPython,
     [switch]$IncludeEnv,
     # CI / installer builds: do not write the build machine's HKCU Open-with keys.
     [switch]$NoRegister,
@@ -117,6 +120,9 @@ if (Test-Path $toolsSrc) {
     Invoke-WithRetry -Description 'Copying tools' -Operation {
         Copy-Item $toolsSrc (Join-Path $dist 'tools') -Recurse -Force
     }
+    # The repo's bytecode was compiled by whichever Python ran last; the runtime step compiles afresh.
+    Get-ChildItem (Join-Path $dist 'tools') -Recurse -Directory -Filter '__pycache__' -Force |
+        Remove-Item -Recurse -Force
     Write-Host "[OK] Copied tools/" -ForegroundColor Green
 }
 
@@ -185,14 +191,16 @@ if ($IncludeEnv -and (Test-Path $envSrc)) {
     Write-Host "[WARN] No .env found" -ForegroundColor Yellow
 }
 
-# Copy python venv if requested (large, enables MD/PDF conversion offline)
-$venvSrc = Join-Path $root '.venv'
-if ($IncludeVenv -and (Test-Path $venvSrc)) {
-    Write-Host "Copying .venv (may take a minute)..." -ForegroundColor Gray
-    Invoke-WithRetry -Description 'Copying .venv' -Operation {
-        Copy-Item $venvSrc (Join-Path $dist '.venv') -Recurse -Force
-    }
-    Write-Host "[OK] Copied .venv" -ForegroundColor Green
+# Python runtime (DR-0003): the python.org embeddable package plus requirements-ship.lock in
+# <dist>\python. Conversion, Share / Export and the PDF tools run on it and on nothing else on the PC.
+# It runs before the gate below, so the gate scans the installed wheels too.
+if ($NoPython) {
+    Write-Host "[SKIP] Python runtime (-NoPython): conversions will report their engine as missing" -ForegroundColor Yellow
+} else {
+    $runtimeArgs = @{ Dist = $dist }
+    if ($HostPython) { $runtimeArgs['HostPython'] = $HostPython }
+    & (Join-Path $PSScriptRoot 'build-python-runtime.ps1') @runtimeArgs
+    if ($LASTEXITCODE -ne 0) { throw "Python runtime failed - see build-python-runtime output" }
 }
 
 # Shipping gate: no AGPL engine (PyMuPDF, pymupdf4llm, Ghostscript, OnlyOffice) in the package.

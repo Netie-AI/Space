@@ -36,23 +36,23 @@
    Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336).
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
-12. **Peek chrome (S50 wave 5)** -- header is one row, secondary actions in a More sheet, Fit never
-   enlarges, tooltips guarded, summary hidden for pictures/clips, configurable caret-safe hotkey.
-13. **Wave 6 visual flows** -- PDF panels (`Apps/Shell/Panels/Pdf/`), Image live before/after + crop +
-   watermark pad (`Apps/Shell/Panels/Image/`), Video filmstrip + presets (`vid-flow`).
-14. **GIF + audio peek (#338)** -- `vid-to-gif` stacks stills (loop, boomerang, caption). GIF studio
-   reverses, boomerangs, loops, captions. Peek kind Audio plays and trims to a new audio file.
-15. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
-   Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
-16. **AI summary (SP-SUM)** -- Off by default (`Preview:AutoSummary` in prefs.env, tray toggle).
-    Summarize asks on demand. Prompt = concrete facts + detected document language; user override wins.
+   **Bundled Python (DR-0003):** `publish.ps1` ships python.org 3.14 + `requirements-ship.lock` in `python\`;
+   installed builds never use PATH python. CI `package.yml` smoke and clean machine unrun.
+12. **Peek chrome + one theme (#346)** -- one title row holds zoom; second row only for find and PDF page. Peek,
+   dialogs and web pages follow `NetieTheme`; one teal family for the four apps. Windows look unverified.
+13. **Peek speed (#346)** -- keyboard hook on its own thread; Explorer selection off the UI thread (4 s limit).
+14. **Wave 6 visual flows** -- PDF panels, Image before/after + crop + watermark, Video filmstrip (`vid-flow`).
+    GIF + audio peek (#338): `vid-to-gif` studio; peek kind Audio plays and trims to a new file.
+15. **Preview hotkey (SP-HK #347)** -- tray: Space / Ctrl+Space / Alt+Space / Shift+Space / Off (`Preview:Hotkey`).
+16. **Reader + summary** -- every `.md` and DropConvert item opens in `reader.html` (DropConvert's `viewer.css`,
+    `Apps/Md/ReaderPage.cs`): Contents / Pictures / Files left, original PDF page right. Summary strip and rail are gone;
+    Summarize (or `Preview:AutoSummary`) answers in the chat panel. `Read` converts; `Send to Netie` = `Netie:Url`.
 17. **Peek always-on-top setting (SP-TOP #353)** -- `Preview:AlwaysOnTop` (prefs.env, default on), tray
    "Keep preview on top". Off = normal z-order, no guard, raised without focus. Windows z-order check still human.
 18. **Wave 6 shell, peek, MD flows** -- drop anywhere -> "Suggested for <file>", Ctrl+K/P/O, F1, recents; peek Left/Right ("3 of 12"), Ctrl+F, zoom, "?" sheet; MD history/color/settings. Judged by CI snapshots + `check-desktop.ps1`; real drag and theme switch unverified.
 
 ## Next
 
-- SP-PEEK #348: DropConvert folder / `.md`+`.assets` peek renders md with local pictures (`DropConvertOutput.cs`). Linux xunit only; Windows look is a human check. :8790 chip via `DropConvertClient` (#352).
 - EP FORM in pdf.js: widgets are on **page 2** (page 1 empty). 37 widgets glued Fit/scroll/zoom 2 (wrap-rel x~0.05865). Copy gitignored. Still open: other pages, WPF host, PPTX (no soffice), Rotate90 not process-tested. P7 PARK.
 - Space#3 OPEN: disclose-first shipped (tray Cloud AI notice + Cloud: chip). Do not silent-ungate; do not close by deleting the four paths. ChatPanel widget API still waits #3. FILL_ONLY this wave.
 - Space stays PDF-local. Markdown PRD-001: outline/annotate/system-theme/`mdAsk` live in `md-editor.html`. Click Edit on a `.md` (auto-open waits row 45). Host is AirGPT. JSON peek tree (row 51) is `Assets/code-viewer/json-viewer.html` via `ContentParserService` - PreviewWindow frozen. Self-checks: `scripts/check-pdf-bbox-glue.ps1`, `check-widget-align.ps1`, `check-multieditor-assets.ps1`, `check-acrobat-chrome.ps1`, `check-json-viewer.ps1`.

@@ -16,8 +16,8 @@ internal static class CatalogBuilder
 
     public static ToolOption O(
         string key, ToolOptionKind kind, string label, string? def,
-        string[]? choices = null, int? min = null, int? max = null) =>
-        new(key, kind, label, def, choices, min, max);
+        string[]? choices = null, int? min = null, int? max = null, string? when = null) =>
+        new(key, kind, label, def, choices, min, max, when);
 
     public static string[] C(params string[] choices) => choices;
 }

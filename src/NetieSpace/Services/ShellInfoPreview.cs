@@ -120,34 +120,35 @@ public static class ShellInfoPreview
 
         var html = $$"""
             <!DOCTYPE html>
-            <html><head><meta charset="utf-8"/>
+            <html class="{{NetieTheme.HtmlClass}}"><head><meta charset="utf-8"/>
             <style>
-              body{margin:0;padding:48px 40px;background:#10141c;color:#f2f4f8;
-                font:15px/1.6 "Segoe UI Variable Text","SF Pro Text",sans-serif}
+              {{NetieTheme.Css}}
+              body{margin:0;padding:48px 40px;background:var(--n-paper);color:var(--n-ink);
+                font:15px/1.6 var(--n-font)}
               {{GlassScrollbarCss.StyleBlock}}
               .shell-info{max-width:640px;margin:0 auto;text-align:center}
               .shell-icon{width:96px;height:96px;object-fit:contain;margin-bottom:20px}
               .shell-icon-fallback{width:96px;height:96px;margin:0 auto 20px;border-radius:18px;
-                background:linear-gradient(145deg,#3a4560,#1a2030);border:1px solid rgba(255,255,255,.12)}
-              h1{font-size:22px;font-weight:600;margin:0 0 6px;word-break:break-word}
-              .muted{color:#8a93a6;margin:0 0 28px}
-              dl{text-align:left;margin:0;padding:18px 20px;border-radius:14px;
-                background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
-              dt{color:#8a93a6;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:12px}
+                background:var(--n-tint);border:1px solid var(--n-tint-strong)}
+              h1{font-family:var(--n-font-display);font-size:22px;font-weight:600;margin:0 0 6px;word-break:break-word}
+              .muted{color:var(--n-muted);margin:0 0 28px}
+              dl{text-align:left;margin:0;padding:18px 20px;border-radius:var(--n-radius-card);
+                background:var(--n-sidebar);border:1px solid var(--n-line-soft)}
+              dt{color:var(--n-muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-top:12px}
               dt:first-child{margin-top:0}
               dd{margin:4px 0 0;word-break:break-all}
-              .extra{margin-top:20px;text-align:left;color:#c5cad6;font-size:13px;
-                padding:14px 18px;border-radius:12px;background:rgba(255,255,255,.03)}
+              .extra{margin-top:20px;text-align:left;color:var(--n-ink);font-size:13px;
+                padding:14px 18px;border-radius:var(--n-radius-card);background:var(--n-sidebar)}
               .folder-list{margin-top:16px;max-height:42vh;overflow:auto;text-align:left;
-                border-radius:12px;border:1px solid rgba(255,255,255,.1);padding:6px}
-              .folder-hint{font-size:11px;color:#8a93a6;padding:6px 8px 10px}
+                border-radius:var(--n-radius-card);border:1px solid var(--n-line);padding:6px}
+              .folder-hint{font-size:11px;color:var(--n-muted);padding:6px 8px 10px}
               .folder-item{display:flex;align-items:center;gap:10px;width:100%;
-                background:transparent;border:0;border-radius:8px;color:#f2f4f8;
-                padding:8px 10px;cursor:pointer;font:13px/1.3 "Segoe UI Variable Text",sans-serif;text-align:left}
-              .folder-item:hover,.folder-item:focus{background:rgba(94,196,184,.16);outline:none}
+                background:transparent;border:0;border-radius:var(--n-radius);color:var(--n-ink);
+                padding:8px 10px;cursor:pointer;font:13px/1.3 var(--n-font);text-align:left}
+              .folder-item:hover,.folder-item:focus{background:var(--n-hover);outline:none}
               .folder-ico{width:22px;flex:0 0 auto}
               .folder-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-              .folder-meta{color:#8a93a6;font-size:11px;flex:0 0 auto}
+              .folder-meta{color:var(--n-muted);font-size:11px;flex:0 0 auto}
             </style></head><body>{{body}}
             <script>
             (function(){

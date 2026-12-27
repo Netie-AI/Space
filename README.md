@@ -71,6 +71,8 @@ Keys load from `.env` and from **tray → API Keys…** (`%LOCALAPPDATA%\NetieSp
 | Next / prev file | While preview is open → **↓ / ↑** (or **→ / ←**) — Mac Quick Look style |
 | Video | Preview · **Mark In/Out** · **Trim** · **Cut Mid** · **+ Clip** onto V1 |
 | PDF tools | While viewing a PDF → **PDF ▾** merge / split / extract / rotate / reverse / sign stamp |
+| Read | **Read** on a PDF, Word, Excel, PowerPoint or picture: clean text with contents, pictures and tables (needs DropConvert) |
+| Send to Netie | More, or the left panel of a Markdown file |
 | Convert to MD | **↓ MD** — saves next to original |
 | Convert to PDF | **↓ PDF** — saves next to original |
 | AI Chat | **Continue Chat** (needs API key) |
@@ -98,7 +100,7 @@ Upload `dist\NetieSpace-Setup.zip`. Recipients:
 
 No separate .NET install needed (self-contained). WebView2 Runtime is usually already on Windows 10/11.
 
-↓ MD / ↓ PDF need Python + `requirements.txt` (or build with `-IncludeVenv` for a larger bundle).
+↓ MD / ↓ PDF run on the Python that `publish.ps1` bundles in `python\` (DR-0003, `requirements-ship.lock`). From source they use the repo venv and `requirements.txt`.
 
 Video crop / merge / cut-middle need FFmpeg:
 
