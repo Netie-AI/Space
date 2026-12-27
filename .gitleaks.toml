@@ -1,0 +1,17 @@
+title = "gitleaks"
+
+[extend]
+useDefault = true
+
+# Only test fixtures and the empty provider example.
+# Do not add production paths here.
+[allowlist]
+description = "Test fixtures and empty example env values"
+paths = [
+  '''^docs/PROVIDERS\.env\.example$''',
+  '''^license-api/test/''',
+  '''^license-api/vitest\.config\.ts$''',
+  '''^tests/fixtures/''',
+  '''^tests/NetieSpace\.Tests/EnvLoaderTests\.cs$''',
+  '''^tests/test_stripe_checkout\.py$''',
+]

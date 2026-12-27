@@ -32,5 +32,7 @@ What exists in this repo and where. Update when structure changes, not when stat
 | `native/netie-pdf-form/` | Go AcroForm list/fill sidecar (`go build`) |
 | `tools/convert_engine.py` | Share dest + watermark/protect/OCR |
 | `license-api/` | Cloudflare Worker license + Stripe |
+| `.github/workflows/security.yml` | OSV on lockfiles (new critical/high) and gitleaks --redact |
+| `.gitleaks.toml` | Fixture-only allowlist for documented fake credentials |
 | `scripts/register-open-with.ps1` | Additive HKCU Open with + Start Menu (no UserChoice steal) |
 | `scripts/register-startup.ps1` | HKCU Run auto-start |
