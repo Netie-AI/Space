@@ -173,7 +173,8 @@ Heavy / research-only trees live under `optional/` (e.g. `optional/benchmark`, `
 ## Python Setup
 
 ```powershell
-.\.venv\Scripts\pip install -r requirements.txt
+# Installs requirements.txt constrained to requirements-ship.lock.
+.\scripts\setup.ps1 -SkipBuild
 ```
 
 ## Benchmark Reference

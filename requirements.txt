@@ -1,14 +1,17 @@
+# Developer set. Overlapping packages are constrained to requirements-ship.lock
+# (scripts/setup.ps1 and the python CI job). Floors for Pillow and pdfminer.six
+# must not sit below that lock.
 mammoth>=1.8.0
 markdownify>=0.13       # MIT; DOCX -> Markdown (mammoth HTML -> Markdown). Was only present through markitdown.
 markitdown[pdf]>=0.1.0  # MIT; [pdf] adds pdfminer.six + pdfplumber (both MIT) for PDF text
 # PDF engines below replace PyMuPDF / pymupdf4llm (AGPL, must never ship).
 # Licences read from the installed package metadata (pip show / importlib.metadata).
-pdfminer.six>=20231228   # MIT; text extraction markitdown uses for PDF
+pdfminer.six>=20260107   # MIT; text extraction markitdown uses for PDF; floor matches requirements-ship.lock
 pypdfium2>=4.30          # BSD-3-Clause or Apache-2.0 (PDFium); render pages, page sizes, text layer
 pikepdf>=9.0             # MPL-2.0; encrypt, decrypt, watermark overlay, page structure
 reportlab>=4.2           # BSD-3-Clause; draw overlays, build PDFs from pictures / HTML / text
 svglib>=1.5              # LGPL-3.0-or-later; SVG -> reportlab drawing (pure python, imported at runtime)
-Pillow>=10.0             # MIT-CMU (HPND); picture decode and re-encode
+Pillow>=13.0.0           # MIT-CMU (HPND); picture decode and re-encode; floor matches requirements-ship.lock
 # ocrmypdf>=16  # optional — pdf-ocr; requires system Tesseract
 pptx2md>=2.0.6
 openai>=2.0.0
