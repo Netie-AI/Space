@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
   Proves the built setup exe: silent install, installed exe works, shortcuts correct,
-  no UserChoice change, silent uninstall leaves nothing.
+  "Open with" registration (HKCU) present and pointing at the installed exe, no UserChoice change,
+  silent uninstall leaves nothing.
 .PARAMETER Setup
   Path to NetieSpace-Setup.exe. Default dist\installer\NetieSpace-Setup.exe.
 .PARAMETER OutDir
@@ -50,11 +51,35 @@ $exe = Join-Path $installDir 'NetieSpace.exe'
 $programs = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'
 $lnkNames = @('Netie PDF.lnk', 'Netie Image.lnk', 'Netie Video.lnk', 'Netie MD.lnk')
 
+# The types the installer must offer: the $exts list of register-open-with.ps1.
+$regScript = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'register-open-with.ps1') -Raw
+$extBlock = [regex]::Match($regScript, '(?s)\$exts = @\((.*?)\r?\n\)').Groups[1].Value
+$exts = @([regex]::Matches($extBlock, "'(\.[a-z0-9]+)'") | ForEach-Object { $_.Groups[1].Value })
+$appKey = 'HKCU:\Software\Classes\Applications\NetieSpace.exe'
+
+# One line per type that has a UserChoice (the user's default app); none of them may ever change.
 function Get-UserChoice {
-    $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice'
-    if (-not (Test-Path -LiteralPath $k)) { return 'absent' }
-    $p = Get-ItemProperty -LiteralPath $k
-    return ('ProgId={0};Hash={1}' -f $p.ProgId, $p.Hash)
+    $all = foreach ($ext in $exts) {
+        $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\$ext\UserChoice"
+        if (Test-Path -LiteralPath $k) {
+            $p = Get-ItemProperty -LiteralPath $k
+            '{0}:ProgId={1};Hash={2}' -f $ext, $p.ProgId, $p.Hash
+        }
+    }
+    if (-not $all) { return 'absent' }
+    return ($all -join '|')
+}
+
+function Get-RegValueNames([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return @() }
+    $k = Get-Item -LiteralPath $path
+    try { return @($k.GetValueNames()) } finally { $k.Close() }
+}
+
+function Get-RegDefault([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    $k = Get-Item -LiteralPath $path
+    try { return [string]$k.GetValue('') } finally { $k.Close() }
 }
 
 function Run-Exe([string]$file, [string[]]$argList, [int]$timeoutSec = 180) {
@@ -68,7 +93,8 @@ function Run-Exe([string]$file, [string[]]$argList, [int]$timeoutSec = 180) {
 }
 
 $ucBefore = Get-UserChoice
-Write-Host "UserChoice .pdf before: $ucBefore"
+Write-Host "UserChoice before: $ucBefore"
+Check ($exts.Count -gt 50) "type list read from register-open-with.ps1: $($exts.Count) types"
 
 # 1. silent install
 $installLog = Join-Path $OutDir 'install.log'
@@ -77,6 +103,20 @@ Check ($code -eq 0) "silent install exit code $code (want 0)"
 Check (Test-Path -LiteralPath $exe) "installed exe exists: $exe"
 Check (Test-Path -LiteralPath (Join-Path $installDir 'THIRD-PARTY-NOTICES.txt')) 'THIRD-PARTY-NOTICES.txt installed'
 Check (Test-Path -LiteralPath (Join-Path $installDir 'Assets\apps\netie-pdf.ico')) 'app icons installed'
+
+# "Open with": HKCU keys exist and the command runs the exe this setup just installed (a fresh temp
+# folder, so a leftover registration from register-open-with.ps1 cannot satisfy it).
+Check (Test-Path -LiteralPath $appKey) "Open with key exists: $appKey"
+$command = Get-RegDefault "$appKey\shell\open\command"
+$m = [regex]::Match($command, '^"([^"]+)" --preview "%1"$')
+Check ($m.Success -and ([NetieLongPath]::Get($m.Groups[1].Value) -eq [NetieLongPath]::Get($exe))) "Open with command runs the installed exe: $command"
+$registered = @(Get-RegValueNames "$appKey\SupportedTypes")
+$missing = @($exts | Where-Object { $registered -notcontains $_ })
+$extra = @($registered | Where-Object { $exts -notcontains $_ })
+Check ($missing.Count -eq 0) "SupportedTypes missing: $($missing -join ' ')"
+Check ($extra.Count -eq 0) "SupportedTypes not in register-open-with.ps1: $($extra -join ' ')"
+Check (-not (Test-Path -LiteralPath 'HKLM:\Software\Classes\Applications\NetieSpace.exe')) 'nothing registered under HKLM'
+Check ($ucBefore -ceq (Get-UserChoice)) 'UserChoice unchanged by install'
 
 if (Test-Path -LiteralPath $exe) {
     # 2. --list-tools
@@ -139,10 +179,11 @@ foreach ($n in $lnkNames) {
 }
 Check (-not (Test-Path -LiteralPath (Join-Path $programs 'Netie Space.lnk'))) 'shortcut removed: Netie Space.lnk'
 Check (-not (Test-Path -LiteralPath $installDir)) "install folder removed: $installDir"
+Check (-not (Test-Path -LiteralPath $appKey)) "Open with key removed: $appKey"
 
 $ucAfter = Get-UserChoice
-Write-Host "UserChoice .pdf after:  $ucAfter"
-Check ($ucBefore -ceq $ucAfter) 'UserChoice for .pdf identical before install and after uninstall'
+Write-Host "UserChoice after:  $ucAfter"
+Check ($ucBefore -ceq $ucAfter) 'UserChoice identical before install and after uninstall'
 
 if ($script:failed -gt 0) { Write-Host "$($script:failed) check(s) FAILED"; exit 1 }
 Write-Host 'ALL CHECKS OK'
