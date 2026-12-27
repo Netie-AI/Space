@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- desktop Read check accepts not-installed DropConvert
+
+- `check-desktop.ps1` now accepts Read saying DropConvert is not installed (runner has no exe), not only not running.
+
 ## 2026-12-27 -- peek-kind CLI plus honest DropConvert/AirGPT states (#359, tickets 6-7)
 
 - Windows `check-app-shell` (`scripts/checks.d/peek-file-matrix.ps1`, `NetieSpace.exe --peek-kind`) classifies every claimed type plus corrupt, large and non-ASCII names; a blank pane fails the job. xunit `PeekFileMatrixTests` covers the same cases without WPF.
