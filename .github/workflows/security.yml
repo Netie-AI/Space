@@ -1,0 +1,91 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  merge_group:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  osv:
+    name: osv (lockfiles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OSV_VERSION: "2.8.1"
+      OSV_SHA256: "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: head
+      - uses: actions/checkout@v5
+        if: env.BASE_SHA != '' && env.BASE_SHA != '0000000000000000000000000000000000000000'
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: base
+      - name: install osv-scanner
+        run: |
+          curl -fsSL -o /tmp/osv-scanner \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  /tmp/osv-scanner" | sha256sum -c -
+          chmod +x /tmp/osv-scanner
+          sudo mv /tmp/osv-scanner /usr/local/bin/osv-scanner
+          osv-scanner --version
+      - name: scan lockfiles
+        run: |
+          scan() {
+            local root="$1"
+            local out="$2"
+            set +e
+            osv-scanner scan source \
+              --lockfile="$root/license-api/package-lock.json" \
+              --lockfile="requirements.txt:$root/requirements-ship.lock" \
+              --lockfile="$root/tests/ui/package-lock.json" \
+              --lockfile="$root/native/netie-pdf-detect/Cargo.lock" \
+              --format json --output-file "$out"
+            local code=$?
+            set -e
+            if [ "$code" -ge 127 ]; then
+              echo "osv-scanner failed with $code"
+              exit "$code"
+            fi
+          }
+          scan head "${RUNNER_TEMP}/osv-head.json"
+          if [ -d base ]; then
+            scan base "${RUNNER_TEMP}/osv-base.json"
+            python3 head/scripts/osv-fail-high.py \
+              "${RUNNER_TEMP}/osv-head.json" \
+              "${RUNNER_TEMP}/osv-base.json"
+          else
+            python3 head/scripts/osv-fail-high.py \
+              "${RUNNER_TEMP}/osv-head.json"
+          fi
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          gitleaks version
+          gitleaks detect --redact --verbose --source . --config .gitleaks.toml --exit-code 1

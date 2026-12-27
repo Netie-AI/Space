@@ -21,10 +21,17 @@ if (-not $dotnetOk) {
 & "$PSScriptRoot\install-sfpro.ps1"
 # exit 1 from sfpro is OK — Segoe UI Variable fallback exists
 
-# 3. Python venv deps
+# 3. Python venv deps. Overlapping packages stay on requirements-ship.lock.
 if (Test-Path ".\.venv\Scripts\pip.exe") {
     Write-Host "`nInstalling Python deps..." -ForegroundColor Cyan
-    .\.venv\Scripts\pip.exe install -q -r requirements.txt
+    $lock = Join-Path $root "requirements-ship.lock"
+    $constraints = Join-Path $env:TEMP "netie-ship-constraints.txt"
+    Get-Content -LiteralPath $lock |
+        ForEach-Object {
+            if ($_ -match '^([A-Za-z0-9_.-]+)==([^\s\\]+)') { $matches[0] }
+        } |
+        Set-Content -LiteralPath $constraints -Encoding ascii
+    .\.venv\Scripts\pip.exe install -q -r requirements.txt -c $constraints
 }
 
 # 4. Build

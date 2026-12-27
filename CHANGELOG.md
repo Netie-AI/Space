@@ -2,6 +2,12 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- lockfile floors and Security workflow
+
+- license-api pins sharp 0.35.6, zod 4.6.7, undici 7.30.5, and ws 8.23.4 via npm overrides.
+- `requirements.txt` floors Pillow and pdfminer.six to the ship lock. `scripts/setup.ps1` and the python CI job install the developer set constrained to `requirements-ship.lock`.
+- New workflow `.github/workflows/security.yml`: OSV on lock files fails on new critical/high advisories; gitleaks `--redact` with a fixture allowlist.
+
 ## 2026-12-27 -- desktop Read check accepts not-installed DropConvert
 
 - `check-desktop.ps1` now accepts Read saying DropConvert is not installed (runner has no exe), not only not running.

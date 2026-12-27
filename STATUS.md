@@ -18,7 +18,7 @@
    (`tools/netie-pdf-form/` when built). P7 whole-app rewrite stays parked.
 4. **Stripe pay-first** -- Product `netie_space` / Price `price_1U8ckCFV5wcFod2faXiUCsaV`.
    Register `pending` until pay. Worker miss is `worker_unreachable`. You still
-   put secrets. license-api route tests: `npm test` (91 vitest, local D1) in CI job `license-api`.
+   put secrets. license-api: `npm test` (91). CI Security: OSV lockfiles + gitleaks.
 5. **Cert sign** -- xunit `PdfClassicXref`. UI `LoadPfx` EphemeralKeySet then
    PersistKeySet. Adobe Reader check still human.
 6. **S50 + Wave 6 consolidated (`feat/s50-wave6-complete-suite`)** -- Windows xunit **1663
