@@ -56,7 +56,7 @@ $exts = @(
     '.mp4', '.webm', '.mkv', '.avi', '.mov', '.wmv', '.m4v', '.mpeg', '.mpg', '.hevc',
     '.h265', '.h264', '.3gp', '.flv', '.m2ts', '.mts', '.ogv', '.vob',
     # Audio
-    '.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma', '.aiff',
+    '.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma', '.aiff', '.aif',
     # Packages
     '.skill', '.zip'
 )
