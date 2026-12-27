@@ -799,6 +799,38 @@ public sealed class FfmpegService
         return result.Success ? output : null;
     }
 
+    /// <summary>
+    /// An AAC copy of a sound file MediaElement cannot play. No video stream is asked for, so it works
+    /// where <see cref="EnsurePlayablePreviewAsync"/> cannot. The original is only read.
+    /// </summary>
+    public async Task<string?> EnsurePlayableAudioAsync(string input, string? cacheDir = null, CancellationToken ct = default)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(input) || !IoFile.Exists(input))
+            return null;
+
+        cacheDir ??= IoPath.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "NetieSpace", "cache", "audio-preview");
+        IoDirectory.CreateDirectory(cacheDir);
+        var info = new System.IO.FileInfo(input);
+        var stem = $"{IoPath.GetFileNameWithoutExtension(input)}_{info.LastWriteTimeUtc.Ticks}_{info.Length}";
+        var output = IoPath.Combine(cacheDir, stem + ".m4a");
+        if (IoFile.Exists(output))
+            return output;
+
+        // Written aside and renamed, so a run that stopped half way is never played as the whole file.
+        var part = IoPath.Combine(cacheDir, $"{stem}_{Guid.NewGuid():N}.part.m4a");
+        var result = await RunAsync(
+            $"-y -i \"{input}\" -vn -sn -dn -map 0:a:0 -c:a aac -b:a 192k -ac 2 \"{part}\"", part, ct);
+        if (result.Success && OutputLooksWritten(part))
+        {
+            IoFile.Move(part, output, overwrite: true);
+            return output;
+        }
+        TryDelete(part);
+        return null;
+    }
+
     /// <summary>Read media duration for packing a second/third clip onto V1.</summary>
     public async Task<TimeSpan?> ProbeDurationAsync(string input, CancellationToken ct = default)
     {
@@ -982,7 +1014,7 @@ public sealed class FfmpegService
     private static bool IsAudioExtension(string? ext)
     {
         ext = (ext ?? "").ToLowerInvariant();
-        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg";
+        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg" or ".opus" or ".wma" or ".aiff" or ".aif";
     }
 
     private static string AudioEncodeArgs(string path) => IoPath.GetExtension(path).ToLowerInvariant() switch
@@ -993,6 +1025,9 @@ public sealed class FfmpegService
         ".aac" => "-vn -c:a aac -b:a 192k",
         ".flac" => "-vn -c:a flac",
         ".ogg" => "-vn -c:a libvorbis -q:a 5",
+        ".opus" => "-vn -c:a libopus",
+        ".wma" => "-vn -c:a wmav2",
+        ".aiff" or ".aif" => "-vn -c:a pcm_s16be",
         _ => "-vn -c:a aac -b:a 192k"
     };
 

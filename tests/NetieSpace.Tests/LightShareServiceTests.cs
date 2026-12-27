@@ -5,6 +5,8 @@ using NetieSpace.Services;
 
 namespace NetieSpace.Tests;
 
+// Probes a loopback listener with a 1.2 s timeout; under parallel load it can read "down" (same as DropConvertClientTests).
+[Collection(IsolatedMeasurementCollection.Name)]
 public class LightShareServiceTests
 {
     [Fact]

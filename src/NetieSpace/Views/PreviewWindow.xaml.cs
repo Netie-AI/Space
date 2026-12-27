@@ -790,7 +790,8 @@ public partial class PreviewWindow : Window
         // Share is always useful (copy / mail / reveal); only the format rows depend on the kind.
         // Video gets Share Export as (GIF / MP4 / …). Markdown / PDF rows stay off
         // (those used to be tied to convertOk, which hid the GIF click after #149).
-        var convertOk = (kind is not PreviewKind.ShellInfo and not PreviewKind.Binary)
+        var convertOk = (kind is not PreviewKind.ShellInfo and not PreviewKind.Binary
+                && !ArchivePreview.IsArchive(_currentFilePath))
             || IsAudioPath(_currentFilePath);
         _convertTargetsAvailable = convertOk;
 
@@ -1595,7 +1596,7 @@ public partial class PreviewWindow : Window
         LogVideoProbe("MediaFailed", $"error='{e.ErrorException?.GetType().Name}: {e.ErrorException?.Message}'");
         if (_content?.Kind == PreviewKind.Audio)
         {
-            ConvertStatusText.Text = "Could not play this audio file.";
+            await PlayTranscodedAudioAsync();
             return;
         }
         if (string.IsNullOrWhiteSpace(_currentFilePath) || !_ffmpeg.IsAvailable)
@@ -6592,7 +6593,8 @@ public partial class PreviewWindow : Window
                     ".aac" => 4,
                     ".flac" => 5,
                     ".ogg" => 6,
-                    _ => 1
+                    ".mp3" => 1,
+                    _ => 7
                 },
                 AddExtension = true,
                 FileName = nameA,
@@ -8316,7 +8318,8 @@ public partial class PreviewWindow : Window
     private static bool IsAudioPath(string? path)
     {
         var ext = IoPath.GetExtension(path ?? "").ToLowerInvariant();
-        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg";
+        return ext is ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg"
+            or ".opus" or ".wma" or ".aiff" or ".aif";
     }
 
     private static (string filter, string defaultExt, int filterIndex, string defaultName) BuildExportAsDialog(

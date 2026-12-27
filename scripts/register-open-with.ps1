@@ -38,14 +38,27 @@ Set-ItemProperty -Path $openCmd -Name '(default)' -Value $command
 
 $supported = Join-Path $appKey 'SupportedTypes'
 New-Item -Path $supported -Force | Out-Null
+# Same list as installer\NetieSpace.iss [Registry] SupportedTypes; scripts\check-installer.ps1 reads it.
 $exts = @(
-    '.pdf', '.txt', '.text', '.log', '.json', '.xml', '.csv', '.md',
-    '.docx', '.doc', '.odt', '.rtf', '.xlsx', '.xlsm', '.xls', '.ods',
-    '.pptx', '.ppsx', '.ppt', '.pps', '.odp',
-    '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tif', '.tiff', '.ico', '.svg', '.heic', '.heif',
-    '.mp4', '.webm', '.mkv', '.avi', '.mov', '.wmv', '.m4v',
-    '.html', '.htm', '.css', '.js', '.ts', '.cs', '.py', '.go', '.rs', '.java',
-    '.exe', '.dll', '.msi', '.zip', '.7z'
+    # Documents
+    '.pdf', '.docx', '.doc', '.odt', '.rtf', '.pptx', '.ppsx', '.ppt', '.pps', '.odp',
+    '.xlsx', '.xlsm', '.xls', '.ods',
+    # Markdown, text and code
+    '.md', '.markdown', '.txt', '.text', '.log', '.json', '.jsonl', '.ndjson', '.xml', '.csv',
+    '.cs', '.js', '.ts', '.tsx', '.jsx', '.py', '.java', '.cpp', '.c', '.h',
+    '.hpp', '.rs', '.go', '.rb', '.php', '.yaml', '.yml', '.toml', '.ini', '.cfg',
+    '.sql', '.sh', '.ps1', '.bat', '.html', '.htm', '.css', '.scss', '.vue', '.swift',
+    '.kt',
+    # Images
+    '.png', '.jpg', '.jpeg', '.jfif', '.gif', '.bmp', '.webp', '.avif', '.apng', '.tif',
+    '.tiff', '.ico', '.heic', '.heif', '.svg',
+    # Video
+    '.mp4', '.webm', '.mkv', '.avi', '.mov', '.wmv', '.m4v', '.mpeg', '.mpg', '.hevc',
+    '.h265', '.h264', '.3gp', '.flv', '.m2ts', '.mts', '.ogv', '.vob',
+    # Audio
+    '.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma', '.aiff', '.aif',
+    # Packages
+    '.skill', '.zip'
 )
 foreach ($ext in $exts) {
     New-ItemProperty -Path $supported -Name $ext -Value '' -PropertyType String -Force | Out-Null

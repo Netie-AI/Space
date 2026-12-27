@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -8728,6 +8729,11 @@ def test_export_as_preview_audio() -> None:
     assert 'AUDIO_EXTS = {".mp3"' in engine or '".mp3"' in engine
     assert "IsAudioPath" in preview
     assert '".mp3" or ".wav"' in preview
+    # Every extension the parser calls audio must be one IsAudioPath knows.
+    kinds = (ROOT / "src/NetieSpace/Services/ContentParserService.Kind.cs").read_text(encoding="utf-8")
+    parser_audio = set(re.findall(r'"(\.\w+)"', kinds.split("return ext switch", 1)[1].split("=> PreviewKind.Audio", 1)[0]))
+    is_audio = set(re.findall(r'"(\.\w+)"', preview.split("static bool IsAudioPath", 1)[1].split("}", 1)[0]))
+    assert parser_audio and parser_audio <= is_audio, sorted(parser_audio - is_audio)
     convert_ok = preview.split("var convertOk", 1)[1].split(";", 1)[0]
     assert "IsAudioPath" in convert_ok
     dlg = preview.split("var imageDefaultExt", 1)[1]
