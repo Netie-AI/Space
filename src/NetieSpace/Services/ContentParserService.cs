@@ -18,7 +18,7 @@ public sealed partial class ContentParserService
     ];
     private static readonly HashSet<string> ImageExtensions =
     [
-        ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic", ".heif"
+        ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic", ".heif", ".jfif"
     ];
 
     private const int MaxCodePreviewChars = 400_000;
@@ -67,9 +67,19 @@ public sealed partial class ContentParserService
         if (extension is ".heic" or ".heif")
             return await ParseHeicPreviewAsync(filePath, fileName, fileInfo.Length, maxImageDimension, ct);
 
+        // Moving pictures and formats WPF has no decoder for: Chromium draws them.
+        if (extension == ".avif")
+            return await Task.Run(() => ParseHtmlPicture(filePath, fileName, fileInfo.Length, "image/avif", "AVIF"), ct);
+        if (extension == ".apng")
+            return await Task.Run(() => ParseHtmlPicture(filePath, fileName, fileInfo.Length, "image/apng", "APNG"), ct);
+        if (extension == ".gif" && FileSniffer.IsAnimatedGif(filePath))
+            return await Task.Run(() => ParseHtmlPicture(filePath, fileName, fileInfo.Length, "image/gif", "GIF"), ct);
+        if (ArchivePreview.IsArchive(filePath))
+            return await Task.Run(() => ArchivePreview.Build(filePath), ct);
+
         if (ImageExtensions.Contains(extension))
             return await Task.Run(() => ParseImage(filePath, fileName, fileInfo.Length, maxImageDimension), ct);
-        if (VideoExtensions.Contains(extension))
+        if (VideoExtensions.Contains(extension) && !FileSniffer.IsTypeScriptSource(filePath))
         {
             return new PreviewContent
             {
@@ -146,7 +156,10 @@ public sealed partial class ContentParserService
             return await ParsePptxPreviewAsync(filePath, fileName, fileInfo.Length, fileInfo.LastWriteTimeUtc, ct);
         if (OfficeExtensions.Contains(extension))
             return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
-        return await Task.Run(() => ShellInfoPreview.Build(filePath), ct);
+        // Unknown or no extension: text is shown (read-only), anything else gets its details.
+        return await Task.Run(() => FileSniffer.TextPreview(filePath,
+                                        (text, cut) => WrapCodeHtml(text, "plaintext", fileName, cut))
+                                    ?? ShellInfoPreview.Build(filePath), ct);
     }
     private static readonly MarkdownPipeline SlidePipeline = new MarkdownPipelineBuilder()
         .UseAdvancedExtensions()
@@ -552,6 +565,9 @@ public sealed partial class ContentParserService
             truncated = true;
         }
 
+        // Html is the read-only kind: the editor saves what is shown, so a cut or mis-decoded file stays unwritable.
+        var kind = FileSniffer.SafeToEdit(text, truncated) ? PreviewKind.Text : PreviewKind.Html;
+
         var ext = System.IO.Path.GetExtension(filePath).ToLowerInvariant();
         if (ext is ".json" or ".jsonl" or ".ndjson")
         {
@@ -560,7 +576,7 @@ public sealed partial class ContentParserService
             {
                 FilePath = filePath,
                 FileName = fileName,
-                Kind = PreviewKind.Text,
+                Kind = kind,
                 FileSizeBytes = size,
                 RawText = truncated ? text + "\n\n/* … truncated for preview … */" : text,
                 RenderedHtml = jsonHtml
@@ -573,7 +589,7 @@ public sealed partial class ContentParserService
         {
             FilePath = filePath,
             FileName = fileName,
-            Kind = PreviewKind.Text,
+            Kind = kind,
             FileSizeBytes = size,
             RawText = truncated ? text + "\n\n/* … truncated for preview … */" : text,
             RenderedHtml = html

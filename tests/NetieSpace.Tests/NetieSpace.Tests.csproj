@@ -71,6 +71,8 @@
     <Compile Include="..\..\src\NetieSpace\Services\FfmpegService.cs" Link="Linked\FfmpegService.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ContentParserService.Kind.cs" Link="Linked\ContentParserService.Kind.cs" />
     <Compile Include="..\..\src\NetieSpace\Helpers\AppLogger.cs" Link="Linked\AppLogger.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\FileSniffer.cs" Link="Linked\FileSniffer.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\ArchivePreview.cs" Link="Linked\ArchivePreview.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\DropConvertClient.cs" Link="Linked\DropConvertClient.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\AiService.cs" Link="Linked\AiService.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\SummaryCache.cs" Link="Linked\SummaryCache.cs" />

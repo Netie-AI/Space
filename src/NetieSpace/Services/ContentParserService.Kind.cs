@@ -15,7 +15,8 @@ public sealed partial class ContentParserService
             ext = "." + ext;
         return ext switch
         {
-            ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg" => PreviewKind.Audio,
+            ".mp3" or ".wav" or ".m4a" or ".aac" or ".flac" or ".ogg"
+                or ".opus" or ".wma" or ".aiff" or ".aif" => PreviewKind.Audio,
             _ => PreviewKind.Unknown
         };
     }
@@ -26,7 +27,9 @@ public sealed partial class ContentParserService
         ".m4a" => "audio/mp4",
         ".aac" => "audio/aac",
         ".flac" => "audio/flac",
-        ".ogg" => "audio/ogg",
+        ".ogg" or ".opus" => "audio/ogg",
+        ".wma" => "audio/x-ms-wma",
+        ".aiff" or ".aif" => "audio/aiff",
         _ => "audio/mpeg"
     };
 }
