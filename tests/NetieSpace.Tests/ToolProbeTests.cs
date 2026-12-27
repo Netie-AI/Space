@@ -163,6 +163,13 @@ public class ToolProbeTests
     public void The_default_budget_is_two_seconds() => Assert.Equal(2000, EngineProbes.ProbeTimeoutMs);
 
     [Fact]
+    public void The_ffmpeg_filter_list_budget_covers_a_cold_windows_filters_dump()
+    {
+        Assert.Equal(10000, EngineProbes.FilterListTimeoutMs);
+        Assert.True(EngineProbes.FilterListTimeoutMs > EngineProbes.ProbeTimeoutMs);
+    }
+
+    [Fact]
     public void A_registry_probe_that_throws_makes_the_tool_unavailable_with_the_engine_name()
     {
         var reg = ToolRegistry.Load(probe: new FuncProbe(e => e.Name == "rembg" ? throw new Exception("x") : (true, "")));

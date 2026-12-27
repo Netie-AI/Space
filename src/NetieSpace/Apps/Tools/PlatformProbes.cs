@@ -145,7 +145,7 @@ public sealed class FfmpegInfo : IFfmpegInfo
 
     private static IReadOnlySet<string>? Read(string exe)
     {
-        var text = EngineProbes.RunCapture(exe, "-hide_banner -filters", EngineProbes.ProbeTimeoutMs);
+        var text = EngineProbes.RunCapture(exe, "-hide_banner -filters", EngineProbes.FilterListTimeoutMs);
         return text is null ? null : ParseFilters(text);
     }
 

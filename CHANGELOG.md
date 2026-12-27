@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-25
+
+- CI: `ffmpeg -filters` probe budget is 10s (`FilterListTimeoutMs`). GHA `build (windows)` on `e8dd27d` failed `ToolProbeWindowsTests` for vidstab/deshake: three 2s joins reported "probe timed out" at 6038ms while `-version` and later drawtext/subtitles passed. Missing vs present stays a definite answer.
+
 ## 2026-12-02
 
 - Complete Wave 6 + S50 release suite (`feat/s50-wave6-complete-suite`):

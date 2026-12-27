@@ -22,6 +22,14 @@ public sealed class EngineProbes : IEngineProbe
     /// <summary>A probe that runs longer than this counts as missing.</summary>
     public const int ProbeTimeoutMs = 2000;
 
+    /// <summary>
+    /// <c>ffmpeg -filters</c> dumps the full list. On a cold Windows runner that launch
+    /// can exceed <see cref="ProbeTimeoutMs"/> even after the binary has already answered
+    /// <c>-version</c>. GHA <c>build (windows)</c> then reported "probe timed out" for
+    /// vidstab/deshake (three 2s joins, 6038ms) while drawtext/subtitles later passed.
+    /// </summary>
+    public const int FilterListTimeoutMs = 10000;
+
     private readonly IPlatformProbes _platform;
     private readonly IFfmpegInfo _ffmpeg;
     private readonly int _budgetMs;
@@ -44,12 +52,15 @@ public sealed class EngineProbes : IEngineProbe
         // Engines that start a process get two more attempts: the first start of a big exe on a cold Windows
         // machine (virus scan, cold disk) can exceed the budget while the second, warm start takes milliseconds.
         var attempts = StartsProcess(key) ? 3 : 1;
+        var joinMs = key.StartsWith("ffmpeg-filters:", StringComparison.Ordinal)
+            ? Math.Max(_budgetMs, FilterListTimeoutMs)
+            : _budgetMs;
         for (var i = 0; i < attempts; i++)
         {
             (bool Ok, string Detail) result = (false, engine.Name);
             var worker = new System.Threading.Thread(() => result = ProbeCore(engine)) { IsBackground = true, Name = "engine-probe" };
             worker.Start();
-            if (worker.Join(_budgetMs)) return result;
+            if (worker.Join(joinMs)) return result;
         }
         return (false, engine.Name + " (probe timed out)");
     }
