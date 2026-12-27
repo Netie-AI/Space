@@ -9,6 +9,54 @@ public sealed class ExplorerFileService
     // ShellWindows coclass (NOT IWebBrowserApp)
     private static readonly Guid ShellWindowsClsid = new("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
 
+    /// <summary>
+    /// Runs Explorer COM / UI Automation work on its own STA thread. Every lookup here calls into explorer.exe, and a
+    /// busy Explorer stalls each call for seconds; on the UI thread that froze the whole app (13 s seen on a cold
+    /// window). Gives up after <paramref name="timeout"/>: <c>Answered</c> is then false and the thread finishes alone.
+    /// </summary>
+    public static Task<(bool Answered, T? Value)> OffUiAsync<T>(Func<T?> work, TimeSpan timeout)
+    {
+        var done = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try { done.TrySetResult(work()); }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Explorer lookup failed: {ex.Message}");
+                done.TrySetResult(default);
+            }
+        }) { IsBackground = true, Name = "Netie Explorer lookup" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return Within(done.Task, timeout);
+    }
+
+    /// <summary>
+    /// Read-only Shell COM call at start-up, so the first Space press does not pay the cold cost: COM activation and
+    /// the C# dynamic binder loading took 9.2 s on the first lookup in a fresh process, 0.06 s on the next one.
+    /// </summary>
+    public static void WarmUp() => _ = Task.Run(async () =>
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (answered, windows) = await OffUiAsync<object>(() =>
+        {
+            var shellType = Type.GetTypeFromProgID("Shell.Application");
+            if (shellType is null)
+                return null;
+            dynamic shell = Activator.CreateInstance(shellType)!;
+            return (int)shell.Windows().Count;
+        }, TimeSpan.FromSeconds(30));
+        AppLogger.Info($"Explorer lookup warmed in {clock.ElapsedMilliseconds} ms ({(answered ? $"{windows} shell windows" : "no answer")})");
+    });
+
+    private static async Task<(bool, T?)> Within<T>(Task<T?> work, TimeSpan timeout)
+    {
+        if (await Task.WhenAny(work, Task.Delay(timeout)) == work)
+            return (true, await work);
+        AppLogger.Warn($"Explorer did not answer within {timeout.TotalSeconds:0.#} s");
+        return (false, default);
+    }
+
     public string? GetSelectedFilePath() => GetSelectedFilePath(Win32Api.GetForegroundWindow(), IntPtr.Zero);
 
     public string? GetSelectedFilePath(IntPtr foreground) => GetSelectedFilePath(foreground, IntPtr.Zero);

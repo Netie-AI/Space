@@ -20,17 +20,17 @@
         <Border CornerRadius="18" BorderThickness="1"
                 BorderBrush="{StaticResource GlassBorder}" ClipToBounds="True">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1" Opacity="0.90">
-                    <GradientStop Color="#E6181C28" Offset="0"/>
-                    <GradientStop Color="#D0101420" Offset="1"/>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="0"/>
+                    <GradientStop Color="{StaticResource NetiePopupColor}" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
             <Grid>
                 <Border CornerRadius="18" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,0.4">
-                            <GradientStop Color="#28FFFFFF" Offset="0"/>
-                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                            <GradientStop Color="{StaticResource NetieVeil28Color}" Offset="0"/>
+                            <GradientStop Color="{StaticResource NetieVeil00Color}" Offset="1"/>
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
@@ -59,8 +59,8 @@
                                Text="4 pages per row · teal slot shows insert · long-press to peek. Apply writes a new PDF."
                                Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
 
-                    <Border Grid.Row="2" Margin="14,0,14,6" CornerRadius="14" Background="#18FFFFFF"
-                            BorderBrush="#33FFFFFF" BorderThickness="1" ClipToBounds="True">
+                    <Border Grid.Row="2" Margin="14,0,14,6" CornerRadius="14" Background="{StaticResource NetieVeil18}"
+                            BorderBrush="{StaticResource NetieVeil33}" BorderThickness="1" ClipToBounds="True">
                         <Grid>
                         <ListBox x:Name="PageList"
                                  Background="Transparent" BorderThickness="0"
@@ -93,7 +93,7 @@
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
                                                 <Border x:Name="bd" CornerRadius="12" Padding="8"
-                                                        Background="#18FFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1">
+                                                        Background="{StaticResource NetieVeil18}" BorderBrush="{StaticResource NetieVeil33}" BorderThickness="1">
                                                     <ContentPresenter/>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
@@ -102,7 +102,7 @@
                                                         <Setter TargetName="bd" Property="BorderBrush" Value="#AA5EC4B8"/>
                                                     </Trigger>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="bd" Property="Background" Value="#28FFFFFF"/>
+                                                        <Setter TargetName="bd" Property="Background" Value="{StaticResource NetieVeil28}"/>
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -114,7 +114,7 @@
                                 <DataTemplate>
                                     <StackPanel Width="144">
                                         <Border Width="128" Height="160" CornerRadius="8" Background="#0E1218"
-                                                BorderBrush="#48FFFFFF" BorderThickness="1"
+                                                BorderBrush="{StaticResource NetieVeil48}" BorderThickness="1"
                                                 HorizontalAlignment="Center">
                                             <Grid>
                                                 <Image Source="{Binding Thumb}" Stretch="Uniform" Margin="3"/>
@@ -123,10 +123,10 @@
                                                            Foreground="{StaticResource Accent2Brush}"
                                                            FontSize="18" FontWeight="SemiBold"
                                                            Visibility="{Binding ThumbLabelVisibility}"/>
-                                                <Border VerticalAlignment="Bottom" Background="#CC0E1218"
+                                                <Border VerticalAlignment="Bottom" Background="{StaticResource NetiePopup}"
                                                         CornerRadius="0,0,7,7" Padding="4,2">
                                                     <TextBlock Text="{Binding SlotBadge}" FontSize="11"
-                                                               Foreground="#F2F4F8" HorizontalAlignment="Center"/>
+                                                               Foreground="{StaticResource NetieInk}" HorizontalAlignment="Center"/>
                                                 </Border>
                                             </Grid>
                                         </Border>
@@ -149,7 +149,7 @@
                     </Border>
 
                     <Popup x:Name="PeekPopup" Placement="Mouse" AllowsTransparency="True" StaysOpen="False">
-                        <Border CornerRadius="14" Background="#F2141820" BorderBrush="#AA5EC4B8" BorderThickness="1"
+                        <Border CornerRadius="14" Background="{StaticResource NetiePopup}" BorderBrush="#AA5EC4B8" BorderThickness="1"
                                 Padding="8" MaxWidth="360" MaxHeight="440">
                             <Image x:Name="PeekImage" Stretch="Uniform" MaxWidth="340" MaxHeight="420"/>
                         </Border>

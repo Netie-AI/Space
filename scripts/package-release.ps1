@@ -4,7 +4,7 @@
   Build a shareable Netie Space zip (no personal API keys).
 #>
 param(
-    [switch]$IncludeVenv,
+    [switch]$NoPython,
     [switch]$NoSingleFile
 )
 
@@ -17,7 +17,7 @@ $stage = Join-Path $root 'dist\NetieSpace-Release'
 Write-Host "`n=== Packaging Netie Space release ===" -ForegroundColor Cyan
 
 $publishArgs = @{}
-if ($IncludeVenv) { $publishArgs['IncludeVenv'] = $true }
+if ($NoPython) { $publishArgs['NoPython'] = $true }
 if ($NoSingleFile) { $publishArgs['NoSingleFile'] = $true }
 
 & (Join-Path $PSScriptRoot 'publish.ps1') @publishArgs
@@ -93,8 +93,8 @@ Tray icon (blue dot) → API Keys…
   - Paste a Groq and/or OpenRouter key
   - "Buy API" is currently unavailable
 
-Without a key you can still preview files and use ↓ MD / ↓ PDF
-(conversion needs Python + packages; see README).
+Without a key you can still preview files and use ↓ MD / ↓ PDF.
+Conversion runs on the Python bundled in the python folder; nothing to install.
 
 Requirements
 ------------

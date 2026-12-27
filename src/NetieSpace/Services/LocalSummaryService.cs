@@ -32,10 +32,19 @@ public static partial class LocalSummaryService
             .Where(l => !l.StartsWith("http", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        // A converted document opens with its own title (and the file name) as headings: not a summary.
+        var title = Fold(System.IO.Path.GetFileNameWithoutExtension(content.FileName) ?? "");
+        bool EchoesTitle(string s)
+        {
+            var f = Fold(s);
+            return f.Length == 0 || (title.Length > 0 && (title.Contains(f) || f.Contains(title)));
+        }
+
         var headings = lines
             .Where(l => l.StartsWith('#') || IsLikelyHeading(l))
             .Select(Clean)
             .Where(l => l.Length is > 8 and < 120)
+            .Where(l => !EchoesTitle(l))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(maxBullets)
             .ToList();
@@ -43,11 +52,11 @@ public static partial class LocalSummaryService
         if (headings.Count >= 2)
             return string.Join("\n", headings.Select(h => $"• {h}"));
 
-        // First substantial sentences
-        var blob = string.Join(" ", lines.Take(40));
-        var sentences = Regex.Split(blob, @"(?<=[\.!\?])\s+")
+        // First substantial sentences; CJK text ends sentences with 。！？； and no space.
+        var blob = string.Join(" ", lines.Where(l => !EchoesTitle(Clean(l))).Take(40));
+        var sentences = Regex.Split(blob, @"(?<=[\.!\?])\s+|(?<=[。！？；])\s*")
             .Select(Clean)
-            .Where(s => s.Length is > 40 and < 220)
+            .Where(s => s.Length < 220 && (s.Length > 40 || (s.Length > 12 && Cjk().IsMatch(s))))
             .Take(maxBullets)
             .ToList();
 
@@ -172,6 +181,13 @@ public static partial class LocalSummaryService
 
     private static string Clean(string s) =>
         Regex.Replace(s, @"\s+", " ").Trim().TrimStart('#', '-', '*', ' ');
+
+    /// <summary>Letters and digits only, lower case: "型号 2280）" and "(型号2280)" compare equal.</summary>
+    private static string Fold(string s) =>
+        new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+
+    [GeneratedRegex(@"[\u3400-\u9FFF\uF900-\uFAFF]")]
+    private static partial Regex Cjk();
 
     private static string FormatSize(long bytes)
     {

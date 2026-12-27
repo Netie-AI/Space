@@ -6,6 +6,11 @@ on:
     paths:
       - 'installer/**'
       - 'scripts/publish.ps1'
+      - 'scripts/build-python-runtime.ps1'
+      - 'scripts/smoke-python-runtime.py'
+      - 'requirements-ship.*'
+      - 'tools/convert_engine.py'
+      - 'tools/pdf_backend.py'
       - 'scripts/build-installer.ps1'
       - 'scripts/check-installer.ps1'
       - '.github/workflows/package.yml'
@@ -22,6 +27,11 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
+      # Host Python for pip only: build-python-runtime.ps1 installs the locked wheels into the
+      # bundled python.org embeddable Python (DR-0003). The package never runs this one.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - name: Publish (Release, self-contained)
         shell: powershell
         run: .\scripts\publish.ps1 -NoRegister
@@ -29,6 +39,11 @@ jobs:
         shell: powershell
         run: |
           .\scripts\check-tool-engines.ps1 -Dist dist\NetieSpace
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Bundled Python smoke test (PATH cut, junk PYTHONHOME / PYTHONPATH)
+        shell: powershell
+        run: |
+          .\dist\NetieSpace\python\python.exe scripts\smoke-python-runtime.py dist\NetieSpace
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Ensure Inno Setup 6
         shell: powershell

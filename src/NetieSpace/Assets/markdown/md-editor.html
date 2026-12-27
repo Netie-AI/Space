@@ -9,82 +9,117 @@
   <script src="katex/katex.min.js"></script>
   <script src="katex/auto-render.min.js"></script>
   <style>
-    :root { color-scheme: dark; --fs: 14.5px; --lh: 1.55; --ff: "Cascadia Code", Consolas, monospace; --imgmax: 100%; --accent: #5ec4b8; }
-    html, body { margin: 0; height: 100%; background: #10141c; color: #f2f4f8;
-      font: 14px/1.55 "Segoe UI Variable", "Segoe UI", sans-serif; overflow: hidden; }
-    html.light { color-scheme: light; }
-    html.light body { background: #f3f0e8; color: #1a1c1e; }
+    /* Colours, fonts and radii come from the shared Netie theme (--n-*), which the host injects into
+       every page; html.light / html.dark force one theme, otherwise it follows the app. */
+    :root { --fs: 15px; --lh: 1.65; --ff: var(--n-font); --imgmax: 100%; --accent: var(--n-accent); }
+    html, body { margin: 0; height: 100%; background: var(--n-paper); color: var(--n-ink);
+      font: 13px/1.5 var(--n-font); overflow: hidden; }
+    /* Toolbar on top, editor takes exactly the rest: a wrapped (two-row) toolbar never pushes the last
+       lines of the document out of the window, and nothing floats over the text. */
+    body { display: flex; flex-direction: column; }
+    ::selection { background: var(--n-selection); }
     #bar {
-      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
-      padding: 8px 12px; background: rgba(22,28,38,0.85);
-      border-bottom: 1px solid rgba(255,255,255,0.12);
-      transition: transform 0.18s ease, opacity 0.18s ease;
+      flex: none; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+      padding: 7px 12px; background: var(--n-sidebar);
+      border-bottom: 1px solid var(--n-line);
     }
-    html.light #bar { background: rgba(255,255,255,0.92); border-bottom-color: rgba(0,0,0,0.08); }
-    body.bar-off #bar { transform: translateY(-110%); opacity: 0; pointer-events: none; }
-    body.bar-off #main { height: 100%; }
     #bar button, #bar input {
-      background: rgba(42,49,64,0.85); color: #f2f4f8; border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 10px; padding: 6px 10px; font-weight: 600; font: inherit;
+      background: var(--n-paper); color: var(--n-ink); border: 1px solid var(--n-line);
+      border-radius: var(--n-radius); padding: 5px 10px; font: inherit; font-weight: 600;
     }
     #bar button { cursor: pointer; }
-    #bar button.on { outline: 1px solid var(--accent); }
-    html.light #bar button, html.light #bar input { background: #fff; color: #1a1c1e; border-color: rgba(0,0,0,0.12); }
+    #bar button:hover { background: var(--n-hover); }
+    #bar button:active { background: var(--n-press); }
+    #bar button.on { background: var(--n-tint); border-color: var(--n-accent); }
     #bar input { width: 140px; font-weight: 500; }
-    #bar .hint { color: #a8b0c0; font-size: 12px; margin-left: auto; }
-    #main { display: flex; height: calc(100% - 44px); min-height: 0; }
+    #bar .hint { color: var(--n-muted); font-size: 12px; margin-left: auto; }
+    #main { display: flex; flex: 1 1 auto; min-height: 0; }
     #side {
       display: none; flex: 0 0 188px; width: 188px; overflow: auto;
-      border-right: 1px solid rgba(255,255,255,0.1); background: #0c1016; padding: 10px 8px 24px;
+      border-right: 1px solid var(--n-line); background: var(--n-sidebar); padding: 10px 8px 24px;
     }
-    html.light #side { background: #efebe3; border-right-color: rgba(0,0,0,0.08); }
     #main.side-on #side { display: block; }
-    #side h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #a8b0c0; }
-    #side .empty { color: #7a8494; font-size: 12px; }
+    #side h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--n-muted); }
+    #side .empty { color: var(--n-muted); font-size: 12px; }
     #outline button, #notes button {
       display: block; width: 100%; text-align: left; background: transparent; color: inherit;
-      border: 0; padding: 4px 6px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px;
+      border: 0; padding: 4px 6px; border-radius: var(--n-radius); cursor: pointer; font: inherit; font-size: 12px;
     }
-    #outline button:hover, #notes button:hover { background: rgba(94,196,184,0.16); }
+    #outline button:hover, #notes button:hover { background: var(--n-hover); }
     #outline .l2 { padding-left: 12px; }
     #outline .l3 { padding-left: 20px; }
     #outline .l4 { padding-left: 28px; }
-    #split { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-width: 0; height: 100%; }
-    #split.source-only { grid-template-columns: 1fr; }
+    /* minmax(0, 1fr): a wide code block in the preview must scroll, not squeeze the source pane. */
+    #split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1; min-width: 0; height: 100%; }
+    #srcWrap, #prevWrap { min-width: 0; min-height: 0; }
+    #split.source-only { grid-template-columns: minmax(0, 1fr); }
     #split.preview-only #srcWrap { display: none; }
-    #split.preview-only { grid-template-columns: 1fr; }
+    #split.preview-only { grid-template-columns: minmax(0, 1fr); }
     #split.source-only #prevWrap { display: none; }
     #src, #prev {
       height: 100%; margin: 0; overflow: auto; box-sizing: border-box;
     }
     #src {
       width: 100%; border: 0; resize: none; padding: 16px 18px 40px;
-      background: #121820; color: #f2f4f8;
-      font: var(--fs)/var(--lh) var(--ff); outline: none;
+      background: var(--n-paper); color: var(--n-ink);
+      font: calc(var(--fs) - 1.5px)/1.6 var(--n-font-code); outline: none;
     }
-    html.light #src { background: #fff; color: #1a1c1e; }
     #prev {
-      padding: 16px 22px 40px; border-left: 1px solid rgba(255,255,255,0.1);
-      background: #0e1218; font: var(--fs)/var(--lh) var(--ff);
+      padding: 16px 28px 48px; border-left: 1px solid var(--n-line);
+      background: var(--n-paper); color: var(--n-ink); font: var(--fs)/var(--lh) var(--ff);
+      overflow-wrap: anywhere;
     }
-    html.light #prev { background: #faf8f2; border-left-color: rgba(0,0,0,0.08); color: #1a1c1e; }
-    #prev.narrow { max-width: 720px; margin: 0 auto; }
-    #prev h1, #prev h2, #prev h3 { color: #fff; font-weight: 700; }
-    html.light #prev h1, html.light #prev h2, html.light #prev h3 { color: #1a1c1e; }
-    #prev a { color: var(--accent); }
-    #prev code { background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
-    #prev pre { background: rgba(0,0,0,0.35); padding: 12px; border-radius: 8px; overflow: auto; }
-    #prev blockquote { border-left: 3px solid var(--accent); margin-left: 0; padding-left: 12px; color: #c8d0dc; }
-    #prev table { border-collapse: collapse; width: 100%; margin: 12px 0; }
-    #prev th, #prev td { border: 1px solid rgba(255,255,255,0.14); padding: 6px 10px; }
-    #prev th { background: #1c2430; }
-    #prev input[type="checkbox"] { margin-right: 8px; accent-color: var(--accent); }
-    #prev del, #prev s { text-decoration: line-through; opacity: 0.85; }
-    #prev img { max-width: var(--imgmax); height: auto; }
-    #prev h4 { color: inherit; font-weight: 700; }
+    #prev.narrow { max-width: 860px; margin: 0 auto; }
+    #prev h1, #prev h2, #prev h3, #prev h4, #prev h5, #prev h6 {
+      font-family: var(--n-font-display); color: var(--n-ink); line-height: 1.25; margin: 1.6em 0 .6em;
+    }
+    #prev h1 { font-size: 2em; border-bottom: 1px solid var(--n-line); padding-bottom: .3em; margin-top: .2em; }
+    #prev h2 { font-size: 1.5em; border-bottom: 1px solid var(--n-line-soft); padding-bottom: .25em; }
+    #prev h3 { font-size: 1.25em; }
+    #prev h4 { font-size: 1.05em; }
+    #prev h5, #prev h6 { font-size: .95em; color: var(--n-muted); }
+    #prev p, #prev ul, #prev ol, #prev blockquote, #prev pre, #prev table { margin: 0 0 1em; }
+    #prev a { color: var(--n-primary); text-decoration: underline; text-underline-offset: 2px; }
+    #prev code { font: .9em var(--n-font-code); background: var(--n-code); border: 1px solid var(--n-line-soft);
+      padding: .1em .35em; border-radius: 4px; }
+    #prev pre { background: var(--n-code); border: 1px solid var(--n-line); padding: 12px 14px;
+      border-radius: var(--n-radius); overflow: auto; }
+    #prev pre code { background: none; border: 0; padding: 0; font-size: .88em; }
+    #prev blockquote { border-left: 3px solid var(--n-accent); margin-left: 0; padding: .2em 1em;
+      background: var(--n-sidebar); color: var(--n-ink); }
+    #prev table { border-collapse: collapse; width: 100%; }
+    #prev th, #prev td { border: 1px solid var(--n-line); padding: 6px 12px; text-align: left; }
+    #prev th { background: var(--n-sidebar); font-weight: 600; }
+    #prev hr { border: 0; border-top: 1px solid var(--n-line); margin: 1.8em 0; }
+    #prev input[type="checkbox"] { margin-right: 8px; accent-color: var(--n-accent); }
+    #prev del, #prev s { text-decoration: line-through; opacity: 0.8; }
+    #prev img { max-width: var(--imgmax); height: auto; border-radius: 4px; }
     #prev mark, #prev .md-mark {
-      background: rgba(94,196,184,0.38); color: inherit; padding: 0 3px; border-radius: 3px;
+      background: var(--n-selection); color: inherit; padding: 0 3px; border-radius: 3px;
     }
+    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: var(--n-thumb); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+    *::-webkit-scrollbar-thumb:hover { background: var(--n-thumb-hover); background-clip: content-box; }
+  </style>
+  <style id="netie-slim-bar">
+    /* Slim bar, shared by the Markdown, CSV and JSON viewers (same block in each file, keep them equal).
+       26px quiet buttons, no borders until hover, one tight row: the old 31px bordered pills wrapped to two rows. */
+    #bar { padding: 4px 8px; gap: 2px; min-height: 34px; box-sizing: border-box; }
+    #bar button {
+      height: 26px; padding: 0 9px; font-size: 12.5px; font-weight: 500; line-height: 24px;
+      background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--n-ink);
+    }
+    #bar button:hover { background: var(--n-hover); }
+    #bar button:active { background: var(--n-press, var(--n-hover)); }
+    #bar button.on { background: var(--n-tint); border-color: transparent; color: var(--n-ink); }
+    #bar input {
+      height: 26px; padding: 0 8px; font-size: 12.5px; font-weight: 400; box-sizing: border-box;
+      background: var(--n-paper); border: 1px solid var(--n-line); border-radius: 6px;
+    }
+    /* The hint shrinks to an ellipsis on narrow windows instead of wrapping the bar to a second row. */
+    #bar .hint { font-size: 11.5px; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+    #bar .sep { width: 1px; height: 16px; background: var(--n-line); margin: 0 4px; flex: none; }
   </style>
 </head>
 <body>
@@ -94,11 +129,11 @@
     <button type="button" id="btnPreview">Preview</button>
     <button type="button" id="btnSide" class="on">Side</button>
     <button type="button" id="btnWidth">Narrow</button>
-    <button type="button" id="btnTheme">Dark</button>
+    <button type="button" id="btnTheme">System</button>
     <button type="button" id="btnSmaller" title="Smaller type">A-</button>
     <button type="button" id="btnLarger" title="Larger type">A+</button>
     <button type="button" id="btnLh" title="Line spacing">Space</button>
-    <button type="button" id="btnFont" title="Typeface">Mono</button>
+    <button type="button" id="btnFont" title="Typeface">Sans</button>
     <button type="button" id="btnImg" title="Image width">Img</button>
     <button type="button" id="btnAnnot" title="Wrap selection as a highlight that saves in the file">Annotate</button>
     <input id="noteIn" type="text" maxlength="160" placeholder="optional note" title="Annotate uses this as the mark title"/>
@@ -129,8 +164,8 @@
     let syncing = false;
     let narrow = true;
     let hideTimer = 0;
-    let typePx = 14.5;
-    let theme = 'dark';
+    let typePx = 15;
+    let theme = 'system';
 
     function post(obj) {
       try { chrome.webview.postMessage(JSON.stringify(obj)); } catch (_) {}
@@ -227,22 +262,10 @@
     function applyTheme() {
       const light = theme === 'light' || (theme === 'system' && mqLight.matches);
       document.documentElement.classList.toggle('light', light);
+      document.documentElement.classList.toggle('dark', !light);
       const btn = document.getElementById('btnTheme');
       btn.textContent = theme === 'system' ? 'System' : (light ? 'Light' : 'Dark');
-      btn.classList.toggle('on', theme !== 'dark');
-    }
-
-    let assetBase = '';
-    function takeBase(msg) {
-      if (msg && typeof msg.base === 'string' && msg.base) assetBase = msg.base;
-    }
-    function bindAssets() {
-      if (!assetBase) return;
-      prev.querySelectorAll('img').forEach((img) => {
-        const src = img.getAttribute('src') || '';
-        if (!src || /^(https?:|data:|file:|blob:)/i.test(src)) return;
-        try { img.src = new URL(src, assetBase).href; } catch (_) {}
-      });
+      btn.classList.toggle('on', theme !== 'system');
     }
 
     function render() {
@@ -250,12 +273,12 @@
         if (typeof marked !== 'undefined') {
           marked.setOptions({ gfm: true, breaks: false });
           prev.innerHTML = marked.parse(eqToMark(src.value || ''));
-          bindAssets();
           prev.querySelectorAll('input[type="checkbox"]').forEach((box, i) => {
             box.disabled = false;
             box.dataset.task = String(i);
           });
           prev.querySelectorAll('h1,h2,h3,h4').forEach((h, i) => { h.id = 'h-' + i; });
+          pointPictures();
           if (typeof renderMathInElement === 'function') {
             renderMathInElement(prev, {
               delimiters: [
@@ -277,6 +300,33 @@
       paintCount();
       paintOutline();
       paintNotes();
+    }
+
+    // Folder of the open .md, served by the host (relative pictures such as memo.assets/image1.png
+    // resolved against this page's own host and showed broken). Empty when the host gives none.
+    let docBase = '';
+    function pointPictures() {
+      if (!docBase) return;
+      prev.querySelectorAll('img').forEach((img) => {
+        const s = (img.getAttribute('src') || '').trim();
+        if (!s || /^[a-z][a-z0-9+.-]*:/i.test(s) || s.startsWith('/') || s.startsWith('#')) return;
+        const segs = s.replace(/^\.\//, '').split(/[\/\\]/).map((seg) => {
+          try { return decodeURIComponent(seg); } catch (_) { return seg; }
+        });
+        if (segs.includes('..')) return;
+        img.src = docBase + segs.filter(Boolean).map(encodeURIComponent).join('/');
+      });
+    }
+
+    function onHostMessage(data) {
+      try {
+        const msg = typeof data === 'string' ? JSON.parse(data) : data;
+        if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
+          if (typeof msg.base === 'string') docBase = msg.base;
+          src.value = msg.text;
+          render();
+        }
+      } catch (_) {}
     }
 
     function toggleTask(index) {
@@ -315,20 +365,17 @@
       const t = src.value || '';
       const words = t.trim() ? t.trim().split(/\s+/).length : 0;
       const hint = document.getElementById('hint');
-      if (hint) hint.textContent = words + ' words · ' + t.length + ' chars · Split=syntax · Ctrl+B/I/M · chrome hides idle';
+      if (hint) hint.textContent = words + ' words · ' + t.length + ' chars · Split=syntax · Ctrl+B/I/M';
     }
 
     function applyTypeSize() {
       document.documentElement.style.setProperty('--fs', typePx + 'px');
     }
 
+    // The toolbar stays put. It used to slide away when idle, which left a blank band on top,
+    // cut off the last lines below, and made the text jump when it came back.
     function showBar() {
       document.body.classList.remove('bar-off');
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        if (document.getElementById('bar').matches(':hover')) return;
-        document.body.classList.add('bar-off');
-      }, 2800);
     }
 
     function scheduleSave() {
@@ -367,27 +414,45 @@
     prev.classList.add('narrow');
     document.getElementById('btnWidth').classList.add('on');
     document.getElementById('btnTheme').onclick = () => {
-      theme = theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark';
+      theme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
       applyTheme();
     };
     mqLight.addEventListener('change', () => { if (theme === 'system') applyTheme(); });
-    document.getElementById('btnSmaller').onclick = () => {
-      typePx = Math.max(12, typePx - 1);
+    // Ctrl+wheel and trackpad pinch size the text, not the whole page: the WebView's own zoom shrank
+    // the toolbar and everything with it ("the whole window gets smaller").
+    const TYPE_MIN = 11, TYPE_MAX = 28, TYPE_DEFAULT = 15;
+    function setTypeSize(px) {
+      typePx = Math.min(TYPE_MAX, Math.max(TYPE_MIN, px));
       applyTypeSize();
-    };
-    document.getElementById('btnLarger').onclick = () => {
-      typePx = Math.min(22, typePx + 1);
-      applyTypeSize();
-    };
+    }
+    let wheelAcc = 0;
+    document.addEventListener('wheel', (ev) => {
+      if (!ev.ctrlKey && !ev.metaKey) return;
+      ev.preventDefault();
+      wheelAcc += ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaY;
+      const step = Math.trunc(wheelAcc / 40);
+      if (!step) return;
+      wheelAcc -= step * 40;
+      setTypeSize(typePx - step);
+    }, { passive: false });
+    // Ctrl +, Ctrl -, Ctrl 0 do the same as the wheel instead of the browser zoom that shrank the toolbar too.
+    window.addEventListener('keydown', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+      if (ev.key === '=' || ev.key === '+') { ev.preventDefault(); setTypeSize(typePx + 1); }
+      else if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); setTypeSize(typePx - 1); }
+      else if (ev.key === '0') { ev.preventDefault(); setTypeSize(TYPE_DEFAULT); }
+    }, true);
+    document.getElementById('btnSmaller').onclick = () => setTypeSize(typePx - 1);
+    document.getElementById('btnLarger').onclick = () => setTypeSize(typePx + 1);
     document.getElementById('btnLh').onclick = () => {
       const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lh')) || 1.55;
       const next = cur < 1.5 ? 1.55 : cur < 1.7 ? 1.8 : 1.4;
       document.documentElement.style.setProperty('--lh', String(next));
     };
     const fonts = [
-      { n: 'Mono', v: '"Cascadia Code", Consolas, monospace' },
-      { n: 'Sans', v: '"Segoe UI Variable", "Segoe UI", sans-serif' },
-      { n: 'Serif', v: 'Georgia, "Times New Roman", serif' }
+      { n: 'Sans', v: 'var(--n-font)' },
+      { n: 'Serif', v: 'Georgia, "Times New Roman", serif' },
+      { n: 'Mono', v: 'var(--n-font-code)' }
     ];
     let fontI = 0;
     document.getElementById('btnFont').onclick = () => {
@@ -448,29 +513,8 @@
     window.__eqToMark = eqToMark;
     window.__annotateSel = annotateSel;
 
-    window.addEventListener('message', (ev) => {
-      try {
-        const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-        if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
-          takeBase(msg);
-          src.value = msg.text;
-          render();
-        }
-      } catch (_) {}
-    });
-
-    try {
-      chrome.webview.addEventListener('message', (ev) => {
-        try {
-          const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-          if (msg?.type === 'setMarkdown' && typeof msg.text === 'string') {
-            takeBase(msg);
-            src.value = msg.text;
-            render();
-          }
-        } catch (_) {}
-      });
-    } catch (_) {}
+    window.addEventListener('message', (ev) => onHostMessage(ev.data));
+    try { chrome.webview.addEventListener('message', (ev) => onHostMessage(ev.data)); } catch (_) {}
 
     if (params.get('boot') === '1') {
       src.placeholder = 'Loading…';

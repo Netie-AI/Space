@@ -452,46 +452,47 @@ public sealed class OfficePreviewService
 
     private static string WrapHtml(string body) => $$"""
         <!DOCTYPE html>
-        <html><head><meta charset="utf-8"/>
+        <html class="{{NetieTheme.HtmlClass}}"><head><meta charset="utf-8"/>
         <meta name="viewport" content="width=device-width, initial-scale=1"/>
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css"/>
         <style>
+          {{NetieTheme.Css}}
           {{GlassScrollbarCss.StyleBlock}}
-          html,body{margin:0;height:100%;background:#10141c;color:#f2f4f8;
-            font:15px/1.7 "Segoe UI Variable Text","SF Pro Text",sans-serif}
+          html,body{margin:0;height:100%;background:var(--n-paper);color:var(--n-ink);
+            font:15px/1.65 var(--n-font)}
           body{overflow:auto;padding:0}
           article.office-body{padding:28px 32px;max-width:920px;margin:0 auto;
             box-sizing:border-box}
-          h1,h2,h3{color:#fff;letter-spacing:-.02em}
+          h1,h2,h3{color:var(--n-ink);font-family:var(--n-font-display)}
           img{max-width:100%;height:auto;margin:12px 0;border-radius:4px}
           .katex-display{margin:1em 0;overflow-x:auto}
           #deck,body:has(> .slide){height:100%;overflow-y:auto;scroll-snap-type:y mandatory;
             scroll-behavior:smooth;padding:12px 16px 24px;box-sizing:border-box}
           .slide{scroll-snap-align:start;min-height:calc(100% - 12px);margin:0 0 20px;
             padding:22px 24px;border-radius:16px;box-sizing:border-box;
-            background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);
+            background:var(--n-sidebar);border:1px solid var(--n-line);
             display:flex;flex-direction:column}
           .slide h2{margin:0 0 12px}
           .slide-body{flex:1}
           .slide-body img{max-width:100%;max-height:70vh;object-fit:contain;display:block;
-            margin:8px auto;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+            margin:8px auto;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
           table{border-collapse:collapse;width:100%;margin:1em 0}
-          th,td{border:1px solid rgba(255,255,255,.12);padding:8px 10px}
-          th{background:#1a2030}
-          .xlsx-wrap{overflow:auto;max-height:calc(100vh - 120px);border:1px solid rgba(255,255,255,.1);
-            border-radius:10px;margin:12px 0}
+          th,td{border:1px solid var(--n-line);padding:8px 10px}
+          th{background:var(--n-sidebar)}
+          .xlsx-wrap{overflow:auto;max-height:calc(100vh - 120px);border:1px solid var(--n-line);
+            border-radius:var(--n-radius-card);margin:12px 0}
           table.xlsx-grid{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;margin:0;
-            font:12.5px/1.35 "Cascadia Code","Consolas",monospace}
-          .xlsx-grid th,.xlsx-grid td{border-bottom:1px solid rgba(255,255,255,.1);
-            border-right:1px solid rgba(255,255,255,.08);padding:6px 10px;white-space:nowrap;max-width:280px;
+            font:12.5px/1.35 var(--n-font-code)}
+          .xlsx-grid th,.xlsx-grid td{border-bottom:1px solid var(--n-line-soft);
+            border-right:1px solid var(--n-line-soft);padding:6px 10px;white-space:nowrap;max-width:280px;
             overflow:hidden;text-overflow:ellipsis}
-          .xlsx-grid thead th{position:sticky;top:0;z-index:2;background:#1a2030;color:#9fd4c8;
-            box-shadow:0 1px 0 rgba(255,255,255,.12)}
-          .xlsx-grid tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
-          .xlsx-note{color:#8a93a6;font-size:12px;margin-top:8px}
-          details.xlsx-sheet{margin:16px 0;padding:10px 12px;border-radius:10px;
-            background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}
-          details.xlsx-sheet summary{cursor:pointer;color:#9fd4c8;font-weight:600;margin-bottom:8px}
+          .xlsx-grid thead th{position:sticky;top:0;z-index:2;background:var(--n-sidebar);color:var(--n-ink);
+            box-shadow:0 1px 0 var(--n-line)}
+          .xlsx-grid tbody tr:nth-child(even){background:var(--n-sidebar)}
+          .xlsx-note{color:var(--n-muted);font-size:12px;margin-top:8px}
+          details.xlsx-sheet{margin:16px 0;padding:10px 12px;border-radius:var(--n-radius-card);
+            background:var(--n-sidebar);border:1px solid var(--n-line-soft)}
+          details.xlsx-sheet summary{cursor:pointer;color:var(--n-primary);font-weight:600;margin-bottom:8px}
           @media (max-width:700px){
             article.office-body{padding:16px}
             body{font-size:14px}

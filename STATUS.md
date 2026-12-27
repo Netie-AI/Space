@@ -36,14 +36,14 @@
    Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336).
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
-12. **Peek chrome (S50 wave 5)** -- header is one row, secondary actions in a More sheet, Fit never
-   enlarges, tooltips guarded, summary hidden for pictures/clips, configurable caret-safe hotkey.
-13. **Wave 6 visual flows** -- PDF panels (`Apps/Shell/Panels/Pdf/`), Image live before/after + crop +
-   watermark pad (`Apps/Shell/Panels/Image/`), Video filmstrip + presets (`vid-flow`).
-14. **GIF + audio peek (#338)** -- `vid-to-gif` stacks stills (loop, boomerang, caption). GIF studio
-   reverses, boomerangs, loops, captions. Peek kind Audio plays and trims to a new audio file.
-15. **Preview hotkey (SP-HK #347)** -- tray "Preview hotkey": Space / Ctrl+Space / Alt+Space /
-   Shift+Space / Off, per-user `Preview:Hotkey` in prefs.env. Logic under xunit; feel is a human check.
+   **Bundled Python (DR-0003):** `publish.ps1` ships python.org 3.14 + `requirements-ship.lock` in `python\`;
+   installed builds never use PATH python. CI `package.yml` smoke and clean machine unrun.
+12. **Peek chrome + one theme (#346)** -- one title row holds zoom; second row only for find and PDF page. Peek,
+   dialogs and web pages follow `NetieTheme`; one teal family for the four apps. Windows look unverified.
+13. **Peek speed (#346)** -- keyboard hook on its own thread; Explorer selection off the UI thread (4 s limit).
+14. **Wave 6 visual flows** -- PDF panels, Image before/after + crop + watermark, Video filmstrip (`vid-flow`).
+    GIF + audio peek (#338): `vid-to-gif` studio; peek kind Audio plays and trims to a new file.
+15. **Preview hotkey (SP-HK #347)** -- tray: Space / Ctrl+Space / Alt+Space / Shift+Space / Off (`Preview:Hotkey`).
 16. **Reader + summary** -- every `.md` and DropConvert item opens in `reader.html` (DropConvert's `viewer.css`,
     `Apps/Md/ReaderPage.cs`): Contents / Pictures / Files left, original PDF page right. Summary strip and rail are gone;
     Summarize (or `Preview:AutoSummary`) answers in the chat panel. `Read` converts; `Send to Netie` = `Netie:Url`.

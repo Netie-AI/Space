@@ -13,7 +13,7 @@
         Loaded="Window_Loaded">
 
     <Border Margin="0" Background="Transparent">
-        <Border x:Name="RootBorder" CornerRadius="18" Background="#E8141820"
+        <Border x:Name="RootBorder" CornerRadius="18" Background="{StaticResource NetiePopup}"
                 BorderBrush="{StaticResource GlassBorder}" BorderThickness="1" ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions>
@@ -22,11 +22,11 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" Background="#1A1E28" BorderBrush="#22FFFFFF" BorderThickness="0,0,0,1"
+                <Border Grid.Row="0" Background="{StaticResource NetieSidebar}" BorderBrush="{StaticResource NetieVeil22}" BorderThickness="0,0,0,1"
                         MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                     <Grid Margin="20,0">
                         <TextBlock Text="Create signature" FontFamily="{StaticResource DisplayFont}"
-                                   Foreground="#F2F4F8" FontSize="17" FontWeight="SemiBold"
+                                   Foreground="{StaticResource NetieInk}" FontSize="17" FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
                         <Button Content="✕" Style="{StaticResource IconCloseButton}"
                                 HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -35,19 +35,19 @@
                 </Border>
 
                 <StackPanel Grid.Row="1" Margin="24,18,24,12">
-                    <TextBlock Text="Type your name" Foreground="#A0A8B8" FontSize="12" Margin="0,0,0,8"/>
+                    <TextBlock Text="Type your name" Foreground="{StaticResource NetieMuted}" FontSize="12" Margin="0,0,0,8"/>
                     <TextBox x:Name="NameBox" Height="40" FontSize="18" Padding="10,8"
                              TextChanged="NameBox_TextChanged"/>
-                    <TextBlock Text="Font" Foreground="#A0A8B8" FontSize="12" Margin="0,16,0,8"/>
+                    <TextBlock Text="Font" Foreground="{StaticResource NetieMuted}" FontSize="12" Margin="0,16,0,8"/>
                     <ComboBox x:Name="FontList" Height="36" SelectionChanged="FontList_SelectionChanged"/>
                     <Border CornerRadius="14" Background="#FFFFFF" Margin="0,20,0,0" Padding="16,24"
-                            BorderBrush="#33FFFFFF" BorderThickness="1" MinHeight="140">
+                            BorderBrush="{StaticResource NetieVeil33}" BorderThickness="1" MinHeight="140">
                         <TextBlock x:Name="PreviewText" Text="Your name" FontSize="42"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="#10141C" Opacity="0.35"/>
                     </Border>
                     <TextBlock Text="After place: drag the stamp anywhere. Hold Shift near a form field to snap. Stamps stay temporary until Save."
-                               Foreground="#80A0A8B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                               Foreground="{StaticResource NetieMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,14,0,0"/>
                 </StackPanel>
 
                 <DockPanel Grid.Row="2" Margin="20,0,20,18" LastChildFill="False">

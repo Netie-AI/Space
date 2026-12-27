@@ -18,7 +18,7 @@ public sealed class BackgroundRemovalResult
 /// </summary>
 public sealed class BackgroundRemovalService
 {
-    private readonly string _pythonPath;
+    private readonly string? _pythonPath;
     private readonly string _scriptPath;
     private readonly string _projectRoot;
     private bool? _rembgCached;
@@ -41,7 +41,7 @@ public sealed class BackgroundRemovalService
         if (_rembgCached is bool cached)
             return cached;
 
-        if (!IsScriptPresent)
+        if (!IsScriptPresent || _pythonPath is null)
         {
             _rembgCached = false;
             return false;
@@ -57,9 +57,9 @@ public sealed class BackgroundRemovalService
         if (await IsRembgAvailableAsync(ct))
             return (true, "rembg ready");
 
-        var pip = IoPath.Combine(IoPath.GetDirectoryName(_pythonPath) ?? "", "pip.exe");
-        if (!IoFile.Exists(pip))
-            pip = _pythonPath;
+        // The bundled Python has no pip and does not ship rembg (DR-0003); only a dev venv can add it.
+        if (_pythonPath is null || PythonLocator.IsBundled(IoPath.GetDirectoryName(_pythonPath) ?? ""))
+            return (false, RembgNotIncludedMessage);
 
         var req = IoPath.Combine(_projectRoot, "optional", "requirements-rembg.txt");
         var args = IoFile.Exists(req)
@@ -148,7 +148,10 @@ public sealed class BackgroundRemovalService
             };
         }
 
-        if (!IoFile.Exists(_pythonPath) && _pythonPath == "python")
+        if (_pythonPath is null)
+            return new BackgroundRemovalResult { Success = false, Available = false, Error = RembgNotIncludedMessage };
+
+        if (_pythonPath == "python")
         {
             return new BackgroundRemovalResult
             {
@@ -156,8 +159,7 @@ public sealed class BackgroundRemovalService
                 Available = false,
                 Error =
                     "No project .venv Python found. From repo root: python -m venv .venv && " +
-                    ".\\.venv\\Scripts\\pip install -r optional\\requirements-rembg.txt " +
-                    "— or republish with scripts\\publish.ps1 -IncludeVenv."
+                    ".\\.venv\\Scripts\\pip install -r optional\\requirements-rembg.txt"
             };
         }
 
@@ -187,6 +189,9 @@ public sealed class BackgroundRemovalService
         string? outputPath,
         CancellationToken ct)
     {
+        if (_pythonPath is null)
+            return new BackgroundRemovalResult { Success = false, Available = false, Error = RembgNotIncludedMessage };
+
         var args = action == "check"
             ? $"\"{_scriptPath}\" check"
             : $"\"{_scriptPath}\" remove \"{inputPath}\" \"{outputPath}\"";
@@ -274,21 +279,10 @@ public sealed class BackgroundRemovalService
         return root;
     }
 
-    private static string ResolvePython(string projectRoot)
-    {
-        var candidates = new[]
-        {
-            IoPath.Combine(projectRoot, ".venv", "Scripts", "python.exe"),
-            IoPath.Combine(projectRoot, ".venv312", "Scripts", "python.exe"),
-            IoPath.Combine(AppContext.BaseDirectory, ".venv", "Scripts", "python.exe"),
-        };
+    // Skips a venv whose base Python is missing on this PC (copied venv / portable drive).
+    private static string? ResolvePython(string projectRoot) => PythonLocator.Find(projectRoot);
 
-        foreach (var c in candidates)
-        {
-            if (IoFile.Exists(c))
-                return c;
-        }
-
-        return "python";
-    }
+    /// <summary>rembg and its model are not in the package (DR-0003 leaves them to their own decision).</summary>
+    public const string RembgNotIncludedMessage =
+        "Remove background needs the rembg engine, which this version of Netie Space does not include.";
 }
