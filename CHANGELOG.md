@@ -2,6 +2,10 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- peek status messages are visible
+
+- Messages written to the peek's status text (progress, errors, "still frame") sat in a strip that is always collapsed. They now show on the line under the title.
+
 ## 2026-12-27 -- file-type matrix checked on Windows (#359, ticket 6)
 
 - New workflow `File types` (`.github/workflows/filetypes.yml`, `scripts/check-filetypes.ps1`): makes one file of each type on the runner (no binary fixtures in the repo), peeks it in the built app and records what is on screen: text, picture, media with a duration, details card, or a failure. It fails on a blank pane, a crash, the wrong content or a missing fixture.

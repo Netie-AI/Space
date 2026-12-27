@@ -42,6 +42,20 @@ public partial class PreviewWindow
         _sayTimer.Start();
     }
 
+    private string _statusShown = "";
+
+    /// <summary>A status message on the visible line. Clearing it hides only a line that status put there.</summary>
+    private void ShowStatusLine(string text)
+    {
+        if (text.Length > 0)
+        {
+            _statusShown = text;
+            Say(text);
+        }
+        else if (PeekSayText.Text == _statusShown && _statusShown.Length > 0)
+            Say("");
+    }
+
     private DispatcherTimer NewSayTimer()
     {
         var t = new DispatcherTimer();
