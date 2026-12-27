@@ -27,7 +27,8 @@ public sealed record MdDocument(
         try
         {
             var probe = fileExists ?? (p => IoFile.Exists(p) && MdPictures.HasNoLinkBelow(folder, p));
-            var render = Task.Run(() => engine.ToHtml(read.Text));
+            // Its own thread: the limit must measure the document, not the wait for a free pool thread on a busy PC.
+            var render = Task.Factory.StartNew(() => engine.ToHtml(read.Text), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             if (!render.Wait(RenderLimit))
             {
                 const string slow = "Document too complex to show";

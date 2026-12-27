@@ -173,6 +173,16 @@ public class PeekFlowTests
     // ---- 6. injected page scripts ----
 
     [Fact]
+    public void Scroll_keys_and_find_work_on_the_reader_column()
+    {
+        foreach (var key in new[] { "Up", "Down", "PageUp", "PageDown", "Home", "End" })
+            Assert.Contains("getElementById('dc-doc')", PeekScripts.ScrollByKey(key));
+        Assert.Contains("by(h*0.9)", PeekScripts.ScrollByKey("PageDown"));
+        Assert.Contains("to(0)", PeekScripts.ScrollByKey("Home"));
+        Assert.Contains("getElementById('dc-doc')", PeekScripts.Find);
+    }
+
+    [Fact]
     public void Find_script_exposes_run_step_clear_and_skips_script_text()
     {
         var js = PeekScripts.Find;

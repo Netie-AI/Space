@@ -38,7 +38,6 @@ public partial class PreviewWindow : Window
     private PreviewContent? _content;
     private string? _currentFilePath;
     private bool _chatOpen;
-    private bool _peekAirGptConfirmAnswered;
     /// <summary>Chat column mid-slide — skip the per-frame corner-mask rebuild until it settles.</summary>
     private bool _chatAnimating;
     private bool _busy;
@@ -107,9 +106,8 @@ public partial class PreviewWindow : Window
     private double _zoom = 1.0;
     private double _fitZoom = 1.0;
     private bool _zoomAtFit = true;
-    private bool _summaryBarEnabled = true;
-    /// <summary>The user asked for a summary of a picture or clip (they have none by default). Per file.</summary>
-    private bool _summaryAsked;
+    /// <summary>Last summary of the open file. Look Up uses it as context; it is shown in the chat panel only.</summary>
+    private string _summary = "";
     /// <summary>SP-SUM: Preview:AutoSummary from prefs.env, re-read per file so the tray toggle needs no restart.</summary>
     private AutoSummaryMode _autoSummary = AutoSummaryMode.Off;
     private bool _textEditMode;
@@ -139,17 +137,10 @@ public partial class PreviewWindow : Window
     private int _findGen;
     private DispatcherTimer? _findDebounce;
     private DispatcherTimer? _seekResumeTimer;
-    /// <summary>Summary strip hidden by the user (distinct from _summaryBarEnabled, which also stops AI calls).</summary>
-    private bool _summaryCollapsed;
-    /// <summary>Summary lives in the left rail instead of the top strip.</summary>
-    private bool _summaryDocked;
-    /// <summary>Height the strip had before collapsing, so expand lands where it started.</summary>
-    private double _summaryExpandedHeight;
     private bool _convertTargetsAvailable = true;
     /// <summary>Marquee ("Select area") armed in the PDF viewer.</summary>
     private bool _regionMode;
     private string? _activeSheetName;
-    private const double SummaryRailWidth = 268;
     private const double ChatPanelWidth = 380;
 
     private enum TimelineDragMode { None, Seek, MarkIn, MarkOut }
@@ -242,11 +233,6 @@ public partial class PreviewWindow : Window
             DocThumbsList.ItemsSource = _pdfThumbs;
 
         PaintCloudPathChip();
-        _summaryBarEnabled = UserPrefs.SummaryBarEnabled;
-        _summaryCollapsed = UserPrefs.SummaryCollapsed;
-        _summaryDocked = UserPrefs.SummaryDocked;
-        ApplySummaryBarVisibility();
-        RefreshSummaryToggleLabel();
 
         // Opaque #10141C — FromArgb(0x10,0x14,0x1C) was alpha=16 (nearly transparent) and
         // crashed/composited badly with AllowsTransparency + WebView2 HWND.
@@ -386,43 +372,6 @@ public partial class PreviewWindow : Window
         return IntPtr.Zero;
     }
 
-    /// <summary>DropConvert folders carry a figures file. Show version and the live library.</summary>
-    private void NoteDropConvert(string filePath)
-    {
-        try
-        {
-            var dir = IoDirectory.Exists(filePath) ? filePath : (IoPath.GetDirectoryName(filePath) ?? "");
-            var name = IoPath.GetFileName(dir.TrimEnd('\\', '/'));
-            if (string.IsNullOrEmpty(name) || !IoFile.Exists(IoPath.Combine(dir, name + ".figures.json")))
-                return;
-            ConvertStatusText.Text = "DropConvert output. Library http://127.0.0.1:8790/";
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-                    var body = await http.GetStringAsync("http://127.0.0.1:8790/api/health");
-                    var ver = "running";
-                    var m = System.Text.RegularExpressions.Regex.Match(body, "\"version\"\\s*:\\s*\"([^\"]+)\"");
-                    if (m.Success)
-                        ver = "v" + m.Groups[1].Value;
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        ConvertStatusText.Text = "DropConvert " + ver + ". Library http://127.0.0.1:8790/";
-                    });
-                }
-                catch
-                {
-                    /* the line above already names the library */
-                }
-            });
-        }
-        catch
-        {
-            /* peek still shows the file */
-        }
-    }
-
     public async Task LoadFileAsync(string filePath)
     {
         StopVideo();
@@ -433,7 +382,9 @@ public partial class PreviewWindow : Window
             ClearStampSession();
         _currentFilePath = filePath;
         _activeSheetName = null;
-        _summaryAsked = false;
+        _summary = "";
+        ForgetReader();
+        Say("");
         _autoSummary = SummaryPolicy.ParseAutoSummary(UserPrefs.Read(SummaryPolicy.AutoSummaryKey));
         ResetTooltipGuard();
         // Binding does a synchronous JSON read + full bubble rebuild. Only pay it when the panel is
@@ -457,11 +408,6 @@ public partial class PreviewWindow : Window
         if (_regionMode) { _regionMode = false; RegionSelectButton.Content = "Select area"; }
         _captionCues.Clear();
         StatusText.Text = "Loading preview...";
-        SummaryText.Text = !_summaryBarEnabled
-            ? "Summary hidden — turn Summary on to generate."
-            : _ai.IsConfigured
-                ? "Generating summary..."
-                : "Preview ready — add an API key for AI summary (tray → API Keys…).";
         ConvertStatusText.Text = "";
         OpenExternallyButton.Visibility = Visibility.Collapsed;
         // Open-to-content clock + skeleton: the frame shows structure the moment a file is asked for.
@@ -492,7 +438,6 @@ public partial class PreviewWindow : Window
             await RenderContentAsync(_content);
             HideSkeleton();
             UpdateActionButtons(_content.Kind);
-            ApplySummaryBarVisibility();
             // Pictures, clips and shell handlers have no page to wait for; web content reports from the page.
             // A clip is ready when MediaElement opens it (or the still frame shows), not when Play() was called.
             if (PreviewWebView.Visibility != Visibility.Visible && _content.Kind != PreviewKind.Video)
@@ -516,23 +461,22 @@ public partial class PreviewWindow : Window
 
             var aiLabel = _ai.IsConfigured ? _ai.ActiveProvider : "no AI key";
             StatusText.Text = $"{_content.Kind} · {FormatSize(_content.FileSizeBytes)} · {aiLabel}";
-            NoteDropConvert(filePath);
             PaintCloudPathChip();
-            if (_summaryBarEnabled && SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary))
+            if (SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary))
             {
                 // First-run consent is modal — showing it inside the load path pinned the loading
                 // overlay behind the dialog. Defer it so the preview paints first, then prompt.
                 if (!UserPrefs.EmbeddingConsentPrompted)
                     _ = Dispatcher.BeginInvoke(DispatcherPriority.Background,
                         new Action(() => { try { EmbeddingConsentWindow.EnsurePrompted(); } catch { } }));
-                _ = LoadSummaryAsync(_content, ct);
+                _ = LoadSummaryAsync(_content, asked: false, ct);
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             StatusText.Text = $"Error: {ex.Message}";
-            SummaryText.Text = "Could not load file.";
+            Say("This file could not be opened. " + ex.Message);
         }
         finally
         {
@@ -661,7 +605,6 @@ public partial class PreviewWindow : Window
     private void UpdateActionButtons(PreviewKind kind)
     {
         ResetTooltipGuard();
-        RefreshSummaryToggleLabel();
         var isVideo = kind == PreviewKind.Video;
         var isAudio = kind == PreviewKind.Audio;
         var isPdf = kind == PreviewKind.Pdf;
@@ -732,8 +675,6 @@ public partial class PreviewWindow : Window
                         : "NETIE SPACE";
         }
 
-        // ApplySummaryLayout already yields the row to the editor ribbons while editing.
-        ApplySummaryBarVisibility();
         if (PdfEditorRibbon is not null)
             PdfEditorRibbon.Visibility = isPdf && _editMode ? Visibility.Visible : Visibility.Collapsed;
         ApplyPdfSpaceRail();
@@ -781,9 +722,11 @@ public partial class PreviewWindow : Window
         var showEcosystem = !_pdfSpaceMode && !string.IsNullOrEmpty(_currentFilePath);
         if (PeekSendAirGptButton is not null)
             PeekSendAirGptButton.Visibility = showEcosystem ? Visibility.Visible : Visibility.Collapsed;
+        if (PeekSendNetieButton is not null)
+            PeekSendNetieButton.Visibility = showEcosystem ? Visibility.Visible : Visibility.Collapsed;
         if (PeekToMarkdownButton is not null)
         {
-            PeekToMarkdownButton.Visibility = showEcosystem &&
+            PeekToMarkdownButton.Visibility = showEcosystem && !_editMode && !_textEditMode &&
                 LightShareService.CanConvertToMarkdown(_currentFilePath)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
@@ -812,7 +755,7 @@ public partial class PreviewWindow : Window
             CloseFind();
         UpdatePageIndicator();
         if (PeekToolbar is not null)
-            PeekToolbar.Visibility = zoomable || _findOpen || PeekPageText.Visibility == Visibility.Visible
+            PeekToolbar.Visibility = WantsZoomRow(kind, zoomable) || _findOpen || PeekPageText.Visibility == Visibility.Visible
                 ? Visibility.Visible : Visibility.Collapsed;
         PlacePeekActions();
 
@@ -885,8 +828,6 @@ public partial class PreviewWindow : Window
             {
                 _pdfSpaceMode = false;
                 ConvertStatusText.Text = "Light preview";
-                // Morph the ribbon back out and the summary back in, wherever the user parked it.
-                ApplySummaryLayout(animate: true);
                 if (BrandModeText is not null)
                     AnimationHelper.AnimateOpen(BrandModeText, _animationMs - 40);
             }
@@ -968,7 +909,6 @@ public partial class PreviewWindow : Window
                 MinWidth = _restMinW > 0 ? _restMinW : 640;
                 MinHeight = _restMinH > 0 ? _restMinH : 420;
                 ConvertStatusText.Text = "Light preview";
-                ApplySummaryLayout(animate: true);
                 MarkPeekShown();
             }
 
@@ -1029,8 +969,6 @@ public partial class PreviewWindow : Window
             DocCloseModeBtn.Visibility = Visibility.Collapsed;
         if (PeekActionStrip is not null)
             PeekActionStrip.Visibility = Visibility.Collapsed;
-        if (SummaryFloatChip is not null)
-            SummaryFloatChip.Visibility = Visibility.Collapsed;
         if (CornerMaskLayer is not null)
             CornerMaskLayer.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         if (SpecularWash is not null)
@@ -1373,9 +1311,6 @@ public partial class PreviewWindow : Window
                 PreviewWebView.Visibility = Visibility.Visible;
                 await EnsureWebViewAsync();
                 await NavigateHtmlContentAsync(content);
-                SummaryText.Text = ext == ".svg"
-                    ? "SVG vector preview — zoom with scroll / Ctrl+wheel."
-                    : SummaryText.Text;
                 UpdateActionButtons(PreviewKind.Image);
                 return;
             }
@@ -1419,7 +1354,6 @@ public partial class PreviewWindow : Window
                 PreviewVideo.Play();
                 PlayPauseButton.Content = "Pause";
                 _videoTimer.Start();
-                SummaryText.Text = "Playing";
                 UpdateActionButtons(PreviewKind.Video);
                 UpdateMarkRangeTint();
                 _videoOpened = false;
@@ -1452,7 +1386,6 @@ public partial class PreviewWindow : Window
             if (VideoPoster is not null)
                 VideoPoster.Visibility = Visibility.Collapsed;
             ConvertStatusText.Text = "";
-            SummaryText.Text = "";
             try
             {
                 PreviewVideo.Source = new Uri(content.FilePath);
@@ -1496,7 +1429,6 @@ public partial class PreviewWindow : Window
             try
             {
                 await NavigatePdfJsAsync(content.FilePath);
-                SummaryText.Text = "PDF preview — press Edit for full Netie PDF tools (merge, sign, organize).";
                 UpdateActionButtons(PreviewKind.Pdf);
                 ApplyZoom();
             }
@@ -1505,7 +1437,6 @@ public partial class PreviewWindow : Window
                 try
                 {
                     PreviewWebView.Source = new Uri(new Uri(content.FilePath).AbsoluteUri);
-                    SummaryText.Text = "PDF preview — press Edit for tools.";
                     UpdateActionButtons(PreviewKind.Pdf);
                 }
                 catch
@@ -1548,21 +1479,12 @@ public partial class PreviewWindow : Window
         if (content.Kind == PreviewKind.Markdown && PreviewWebView.CoreWebView2 is { } core
             && !string.IsNullOrEmpty(content.FilePath))
         {
+            // The page names its pictures by this host, so nothing outside the document's folder can be asked for.
             var dir = IoPath.GetDirectoryName(content.FilePath) ?? "";
-            if (IoDirectory.Exists(dir) && !string.IsNullOrEmpty(html))
-            {
-                try { core.ClearVirtualHostNameToFolderMapping("dropconvert.local"); }
-                catch { /* not mapped yet */ }
-                try
-                {
-                    core.SetVirtualHostNameToFolderMapping(
-                        "dropconvert.local", dir, CoreWebView2HostResourceAccessKind.Allow);
-                }
-                catch { /* keep the file:// links */ }
-                var folder = dir.EndsWith("\\") || dir.EndsWith("/") ? dir : dir + "\\";
-                var prefix = new Uri(folder).AbsoluteUri;
-                html = html.Replace(prefix, "https://dropconvert.local/");
-            }
+            try { core.ClearVirtualHostNameToFolderMapping(Apps.Md.MdPictures.Host); }
+            catch { /* not mapped yet */ }
+            if (IoDirectory.Exists(dir))
+                core.SetVirtualHostNameToFolderMapping(Apps.Md.MdPictures.Host, dir, CoreWebView2HostResourceAccessKind.DenyCors);
         }
 
         string? path = content.HtmlFilePath;
@@ -1590,7 +1512,7 @@ public partial class PreviewWindow : Window
                 catch (Exception navEx)
                 {
                     StatusText.Text = $"Error: {navEx.Message}";
-                    SummaryText.Text = "Could not load file.";
+                    Say("This file could not be shown.");
                 }
                 return;
             }
@@ -1609,13 +1531,13 @@ public partial class PreviewWindow : Window
                 catch (Exception navEx)
                 {
                     StatusText.Text = $"Error: {navEx.Message}";
-                    SummaryText.Text = "Could not load file.";
+                    Say("This file could not be shown.");
                 }
             }
             else
             {
                 StatusText.Text = $"Error: {ex.Message}";
-                SummaryText.Text = "Could not load file.";
+                Say("This file could not be shown.");
             }
         }
     }
@@ -2259,14 +2181,8 @@ public partial class PreviewWindow : Window
         if (!string.IsNullOrWhiteSpace(location))
             sb.Append("Location: ").Append(location.Trim()).Append('\n');
 
-        var summary = SummaryText.Text?.Trim();
-        if (!string.IsNullOrWhiteSpace(summary) &&
-            summary.Length > 12 &&
-            !summary.StartsWith("Generating", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Could not", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Summary hidden", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("Playing", StringComparison.OrdinalIgnoreCase) &&
-            !summary.StartsWith("PDF preview", StringComparison.OrdinalIgnoreCase))
+        var summary = _summary.Trim();
+        if (summary.Length > 12)
         {
             var clip = summary.Length > 420 ? summary[..420] + "…" : summary;
             sb.Append("Summary: ").Append(clip).Append('\n');
@@ -2873,8 +2789,7 @@ public partial class PreviewWindow : Window
         ConvertStatusText.Text = string.IsNullOrWhiteSpace(detail) ? "" : detail;
         OpenExternallyButton.Content = "Open in Netie Space";
         OpenExternallyButton.Visibility = Visibility.Visible;
-        SummaryText.Text =
-            "Could not display this PDF in the light preview. Open in Netie Space (PDFSpace) to edit, or use the OS default from File Explorer.";
+        Say("This PDF could not be shown here.", "Open the workbench", () => OpenExternallyButton_Click(this, new RoutedEventArgs()));
     }
 
     private void OpenInAppButton_Click(object sender, RoutedEventArgs e)
@@ -3147,6 +3062,12 @@ public partial class PreviewWindow : Window
             if (type == "activeSheet")
             {
                 _activeSheetName = root.TryGetProperty("name", out var nm) ? nm.GetString() : null;
+                return;
+            }
+
+            if (type is not null && type.StartsWith("reader", StringComparison.Ordinal))
+            {
+                OnReaderMessage(type, root);
                 return;
             }
 
@@ -5997,69 +5918,6 @@ public partial class PreviewWindow : Window
         }
     }
 
-    private async void PeekToMarkdownButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequireFile(out var path))
-            return;
-        try
-        {
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = "Converting…";
-            var client = new DropConvertClient();
-            var msg = await client.ConvertFileAsync(path);
-            if (msg.StartsWith("Saved ", StringComparison.Ordinal))
-            {
-                var dest = msg["Saved ".Length..].Trim();
-                if (IoFile.Exists(dest))
-                {
-                    if (ConvertStatusText is not null)
-                        ConvertStatusText.Text = "Opened " + IoPath.GetFileName(dest);
-                    await LoadFileAsync(dest);
-                    return;
-                }
-            }
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = msg;
-        }
-        catch (Exception ex)
-        {
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = ex.Message;
-        }
-    }
-
-    private async void PeekSendAirGptButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (!TryRequireFile(out var path))
-            return;
-        try
-        {
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = "Sending…";
-            var msg = await LightShareService.SendToAirGptWithConfirmAsync(
-                path,
-                prompt =>
-                {
-                    if (_peekAirGptConfirmAnswered)
-                        return true;
-                    var result = MessageBox.Show(
-                        prompt,
-                        "Send to AirGPT",
-                        MessageBoxButton.YesNo,
-                        MessageBoxImage.Question);
-                    _peekAirGptConfirmAnswered = result == MessageBoxResult.Yes;
-                    return _peekAirGptConfirmAnswered;
-                }).ConfigureAwait(true);
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = msg;
-        }
-        catch (Exception ex)
-        {
-            if (ConvertStatusText is not null)
-                ConvertStatusText.Text = ex.Message;
-        }
-    }
-
     private async void CopyImageButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryRequireFile(out var path))
@@ -6402,187 +6260,13 @@ public partial class PreviewWindow : Window
         }
     }
 
-    private bool SummaryIsOptIn => _content is not null && !SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary);
-
-    private void RefreshSummaryToggleLabel()
+    private async void SummaryToggleButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SummaryToggleButton is null)
+        if (_content is null)
             return;
-        SummaryToggleButton.Content = SummaryIsOptIn
-            ? (_summaryAsked && _summaryBarEnabled ? "Hide summary" : "Summarize")
-            : (_summaryBarEnabled ? "Summary" : "Summary off");
-    }
-
-    private void SummaryToggleButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (SummaryIsOptIn)
-        {
-            // Pictures and clips have no summary until asked. Asking also switches a paused bar back on.
-            if (!_summaryBarEnabled)
-            {
-                _summaryBarEnabled = true;
-                UserPrefs.SummaryBarEnabled = true;
-                _summaryAsked = true;
-            }
-            else
-            {
-                _summaryAsked = !_summaryAsked;
-            }
-            RefreshSummaryToggleLabel();
-            ApplySummaryBarVisibility();
-            if (_summaryAsked && _content is not null)
-            {
-                SummaryText.Text = "Generating summary...";
-                _ = LoadSummaryAsync(_content, _cts?.Token ?? CancellationToken.None);
-            }
-            return;
-        }
-
-        _summaryBarEnabled = !_summaryBarEnabled;
-        UserPrefs.SummaryBarEnabled = _summaryBarEnabled;
-        RefreshSummaryToggleLabel();
-        ApplySummaryBarVisibility();
-
-        if (_summaryBarEnabled && _content is not null)
-        {
-            SummaryText.Text = "Generating summary...";
-            _ = LoadSummaryAsync(_content, _cts?.Token ?? CancellationToken.None);
-        }
-        else if (!_summaryBarEnabled)
-        {
-            SummaryText.Text = "Summary hidden — AI calls paused.";
-        }
-    }
-
-    // ── Summary chrome: collapse, dock-left, floating handle ───────────────────
-
-    /// <summary>True when the summary should occupy chrome at all (editor ribbons win the row).</summary>
-    private bool SummaryChromeAllowed =>
-        _summaryBarEnabled && !(_editMode && _content?.Kind is PreviewKind.Video or PreviewKind.Pdf)
-        && (_content is null || SummaryPolicy.SummarizeOnOpen(_content.Kind, _autoSummary) || _summaryAsked);
-
-    private void ApplySummaryBarVisibility() => ApplySummaryLayout(animate: false);
-
-    /// <summary>Single place that decides where the summary lives and whether it is showing.</summary>
-    private void ApplySummaryLayout(bool animate)
-    {
-        if (PreviewSummaryHost is null || SummaryRail is null)
-            return;
-
-        var allowed = SummaryChromeAllowed;
-        var showTop = allowed && !_summaryCollapsed && !_summaryDocked;
-        var showRail = allowed && !_summaryCollapsed && _summaryDocked;
-
-        // Top strip
-        if (showTop)
-        {
-            if (PreviewSummaryHost.Visibility != Visibility.Visible)
-            {
-                if (animate)
-                    AnimationHelper.ExpandHeight(PreviewSummaryHost, _summaryExpandedHeight, _animationMs);
-                else
-                {
-                    PreviewSummaryHost.Visibility = Visibility.Visible;
-                    PreviewSummaryHost.Height = double.NaN;
-                    PreviewSummaryHost.Opacity = 1;
-                }
-            }
-        }
-        else if (PreviewSummaryHost.Visibility == Visibility.Visible)
-        {
-            if (animate)
-            {
-                _ = CollapseSummaryStripAsync();
-            }
-            else
-            {
-                PreviewSummaryHost.Visibility = Visibility.Collapsed;
-                PreviewSummaryHost.Height = 0;
-            }
-        }
-
-        // Left rail
-        var railTarget = showRail ? SummaryRailWidth : 0;
-        if (showRail)
-            SummaryRail.Visibility = Visibility.Visible;
-
-        if (animate)
-        {
-            AnimationHelper.AnimateColumn(SummaryRailColumn, SummaryRailColumn.Width.Value, railTarget,
-                _animationMs, completed: () =>
-                {
-                    if (!showRail) SummaryRail.Visibility = Visibility.Collapsed;
-                });
-            if (showRail)
-                AnimationHelper.AnimateOpenFadeOnly(SummaryRail, _animationMs);
-        }
-        else
-        {
-            SummaryRailColumn.Width = new GridLength(railTarget);
-            SummaryRail.Visibility = showRail ? Visibility.Visible : Visibility.Collapsed;
-            SummaryRail.Opacity = 1;
-        }
-
-        UpdateSummaryHandles(allowed);
-    }
-
-    private async Task CollapseSummaryStripAsync()
-    {
-        var was = await AnimationHelper.CollapseHeightAsync(PreviewSummaryHost, _animationMs - 40);
-        if (was > 1)
-            _summaryExpandedHeight = was;
-    }
-
-    private void UpdateSummaryHandles(bool allowed)
-    {
-        if (SummaryFloatChip is not null)
-            SummaryFloatChip.Visibility = Visibility.Collapsed;
-        if (SummaryDockButton is not null)
-            SummaryDockButton.Visibility = Visibility.Collapsed;
-    }
-
-    private void SummaryCollapseButton_Click(object sender, RoutedEventArgs e) => ToggleSummaryCollapsed();
-
-    private void SummaryFloatChip_Click(object sender, RoutedEventArgs e) => ToggleSummaryCollapsed();
-
-    private void ToggleSummaryCollapsed()
-    {
-        if (!SummaryChromeAllowed)
-        {
-            // Collapsed because the summary is switched off entirely — turn it back on instead.
-            SummaryToggleButton_Click(SummaryToggleButton, new RoutedEventArgs());
-            return;
-        }
-
-        if (!_summaryCollapsed && PreviewSummaryHost.Visibility == Visibility.Visible)
-            _summaryExpandedHeight = PreviewSummaryHost.ActualHeight;
-
-        _summaryCollapsed = !_summaryCollapsed;
-        UserPrefs.SummaryCollapsed = _summaryCollapsed;
-        ApplySummaryLayout(animate: true);
-    }
-
-    private void SummaryDockButton_Click(object sender, RoutedEventArgs e) => SetSummaryDocked(!_summaryDocked);
-
-    private void SummaryUndockButton_Click(object sender, RoutedEventArgs e) => SetSummaryDocked(false);
-
-    private void SetSummaryDocked(bool docked)
-    {
-        if (_summaryDocked == docked)
-            return;
-
-        if (!_summaryDocked && PreviewSummaryHost.Visibility == Visibility.Visible)
-            _summaryExpandedHeight = PreviewSummaryHost.ActualHeight;
-
-        _summaryDocked = docked;
-        _summaryCollapsed = false; // docking is a move, never a hide
-        UserPrefs.SummaryDocked = docked;
-        UserPrefs.SummaryCollapsed = false;
-        ApplySummaryLayout(animate: true);
-
-        ConvertStatusText.Text = docked
-            ? "Summary docked left — ⇥ puts it back on top."
-            : "Summary back on top.";
+        if (!_chatOpen)
+            OpenChatPanel();
+        await LoadSummaryAsync(_content, asked: true, _cts?.Token ?? CancellationToken.None);
     }
 
     private async void TextEditButton_Click(object sender, RoutedEventArgs e)
@@ -8829,34 +8513,54 @@ public partial class PreviewWindow : Window
 
     // Window_Closing moved next to CloseButton_Click
 
-    private async Task LoadSummaryAsync(PreviewContent content, CancellationToken ct)
+    private const string SummaryHead = "**Summary**\n\n";
+
+    /// <summary>
+    /// A summary goes into the chat panel, where it can be asked about. <paramref name="asked"/> false is the
+    /// "Auto summary" setting: it opens the panel too, but never writes a second summary into the same thread.
+    /// </summary>
+    private async Task LoadSummaryAsync(PreviewContent content, bool asked, CancellationToken ct)
     {
-        if (!_summaryBarEnabled)
+        if (!_chatOpen)
+            OpenChatPanel();
+        if (!asked && ChatPanel.GetHistory().Any(m => m.Content.StartsWith(SummaryHead, StringComparison.Ordinal)))
             return;
-        var local = LocalSummaryService.Build(content);
-        SummaryText.Text = local;
+
+        var text = LocalSummaryService.Build(content);
         // A clip or a sound file has no document to send: no cloud call.
-        if (content.Kind is PreviewKind.Video or PreviewKind.Audio)
-            return;
-
-        if (!EnsureCloudPathAcked())
+        if (content.Kind is not (PreviewKind.Video or PreviewKind.Audio))
         {
-            ConvertStatusText.Text = "Summary is local-only until you Allow cloud AI (tray).";
-            return;
+            ChatPanel.SetBusy(true);
+            try
+            {
+                if (!_ai.IsConfigured)
+                {
+                    if (asked && await AskAirGptAsync(content, Services.SummaryPolicy.DefaultPrompt, ct) is { } viaAirGpt)
+                        text = viaAirGpt;
+                }
+                else if (EnsureCloudPathAcked())
+                {
+                    // SummarizeAsync already falls back to local on provider failure — never dump JSON here
+                    var summary = await _ai.SummarizeAsync(content, ct);
+                    if (!string.IsNullOrWhiteSpace(summary))
+                        text = summary;
+                    PaintCloudPathChip();
+                }
+            }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex)
+            {
+                Say(LocalSummaryService.SanitizeError(ex.Message));
+            }
+            finally
+            {
+                ChatPanel.SetBusy(false);
+            }
         }
-
-        try
-        {
-            var summary = await _ai.SummarizeAsync(content, ct);
-            // SummarizeAsync already falls back to local on provider failure — never dump JSON here
-            SummaryText.Text = string.IsNullOrWhiteSpace(summary) ? local : summary;
-            PaintCloudPathChip();
-        }
-        catch (Exception ex)
-        {
-            SummaryText.Text = local;
-            ConvertStatusText.Text = LocalSummaryService.SanitizeError(ex.Message);
-        }
+        if (!ReferenceEquals(content, _content))
+            return; // another file is open by now: its thread must not get this text
+        _summary = text;
+        ChatPanel.AddAssistantMessage(SummaryHead + text);
     }
 
     private async void OnChatSendRequested(string message)
@@ -8873,8 +8577,15 @@ public partial class PreviewWindow : Window
 
         if (!_ai.IsConfigured)
         {
-            ChatPanel.AddAssistantMessage(
-                "No AI key yet — unseal OpenVault (keys sync into Space), or Setup → API Keys. Pin note still works offline.");
+            var asked = _content;
+            ChatPanel.SetBusy(true);
+            string? viaAirGpt;
+            try { viaAirGpt = await AskAirGptAsync(asked, message ?? "", _cts?.Token ?? CancellationToken.None); }
+            catch (OperationCanceledException) { return; }
+            finally { ChatPanel.SetBusy(false); }
+            if (ReferenceEquals(asked, _content))
+                ChatPanel.AddAssistantMessage(viaAirGpt ??
+                    "No AI is set up yet. Start AirGPT on this PC and ask again, or add a key in Settings. Pin note works without either.");
             return;
         }
 
@@ -9281,12 +8992,6 @@ public partial class PreviewWindow : Window
             DeleteNobgTemp(_nobgTempPath);
     }
 
-    private void SummaryText_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (!_ai.IsConfigured)
-            _openApiSetup?.Invoke();
-    }
-
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 2)
@@ -9409,15 +9114,7 @@ public partial class PreviewWindow : Window
             PostViewer(new { type = "scrollKey", key = name });
             return true;
         }
-        var js = k switch
-        {
-            Key.Up => "window.scrollBy({top:-70,behavior:'smooth'})",
-            Key.Down => "window.scrollBy({top:70,behavior:'smooth'})",
-            Key.PageUp => "window.scrollBy({top:-innerHeight*0.9,behavior:'smooth'})",
-            Key.PageDown => "window.scrollBy({top:innerHeight*0.9,behavior:'smooth'})",
-            Key.Home => "window.scrollTo({top:0,behavior:'smooth'})",
-            _ => "window.scrollTo({top:document.documentElement.scrollHeight,behavior:'smooth'})",
-        };
+        var js = PeekScripts.ScrollByKey(name);
         try { _ = PreviewWebView.CoreWebView2?.ExecuteScriptAsync(js); } catch { /* page tearing down */ }
         return true;
     }
@@ -9628,13 +9325,16 @@ public partial class PreviewWindow : Window
         FocusContentForKeys(afterFind: true);
     }
 
+    /// <summary>The reader has its own bar; a second row for four zoom controls would cost it a line of text (Ctrl + / - / 0 zoom).</summary>
+    private bool WantsZoomRow(PreviewKind kind, bool zoomable) =>
+        zoomable && !(kind == PreviewKind.Markdown && !_textEditMode);
+
     private void UpdatePeekToolbar()
     {
         var kind = _content?.Kind ?? PreviewKind.Unknown;
-        var zoomable = ZoomStrip?.Visibility == Visibility.Visible;
+        var zoom = WantsZoomRow(kind, ZoomStrip?.Visibility == Visibility.Visible);
         var page = PeekPageText?.Visibility == Visibility.Visible;
-        PeekToolbar.Visibility = zoomable || page || _findOpen ? Visibility.Visible : Visibility.Collapsed;
-        _ = kind;
+        PeekToolbar.Visibility = zoom || page || _findOpen ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void PeekFindBox_TextChanged(object sender, TextChangedEventArgs e)

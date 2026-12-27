@@ -12,9 +12,6 @@ public static class PeekChromeRules
     public const double MaxFitZoom = 1.0;
     public const double MinFitZoom = 0.05;
 
-    /// <summary>Summary strip height in lines for documents.</summary>
-    public const int SummaryLines = 2;
-
     public static double FitZoom(double viewportW, double viewportH, double contentW, double contentH)
     {
         if (contentW < 1 || contentH < 1)
@@ -23,7 +20,7 @@ public static class PeekChromeRules
         return Math.Clamp(fit, MinFitZoom, MaxFitZoom);
     }
 
-    /// <summary>Pictures, clips, and audio have no words to summarize: the strip stays hidden until asked.</summary>
+    /// <summary>Pictures, clips, and audio have no words to summarize: "Auto summary" leaves them alone.</summary>
     public static bool SummaryByDefault(PreviewKind kind) =>
         kind is not (PreviewKind.Image or PreviewKind.Video or PreviewKind.Audio);
 

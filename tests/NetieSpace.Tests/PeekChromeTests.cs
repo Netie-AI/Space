@@ -6,7 +6,7 @@ namespace NetieSpace.Tests;
 
 /// <summary>
 /// S50 wave 5 peek chrome: one header row, secondary actions in More, Fit never enlarges,
-/// no summary strip on pictures and clips unless asked.
+/// the summary goes to the chat panel and only when asked.
 /// </summary>
 public class PeekChromeTests
 {
@@ -33,7 +33,7 @@ public class PeekChromeTests
         {
             "SummaryToggleButton", "ContinueChatButton", "ProviderButton", "RemoveBgButton", "OcrImageButton",
             "CopyImageButton", "CompressImageButton", "RotateImageButton", "SendToComfyButton",
-            "WindowsAiButton", "EditInAppButton",
+            "WindowsAiButton", "EditInAppButton", "PeekSendAirGptButton", "PeekSendNetieButton",
         })
         {
             var b = Named(doc, name);
@@ -50,7 +50,7 @@ public class PeekChromeTests
         Assert.Equal("StackPanel", row.Name.LocalName);
         Assert.DoesNotContain(row.Descendants(), e => e.Name.LocalName == "WrapPanel");
 
-        foreach (var name in new[] { "LookupClipButton", "ShareButton", "SetupHelpButton", "MoreButton", "CloseChromeButton" })
+        foreach (var name in new[] { "PeekToMarkdownButton", "LookupClipButton", "ShareButton", "SetupHelpButton", "MoreButton", "CloseChromeButton" })
             Assert.True(Inside(Named(doc, name), "PeekHeaderRow"), name);
         foreach (var name in new[] { "OpenInAppButton", "EditModeButton", "TextEditButton" })
             Assert.True(Inside(Named(doc, name), "PeekPrimarySlot"), name);
@@ -120,19 +120,42 @@ public class PeekChromeTests
     [InlineData(PreviewKind.Office, true)]
     [InlineData(PreviewKind.Markdown, true)]
     [InlineData(PreviewKind.Text, true)]
-    public void Summary_strip_is_off_by_default_for_pictures_and_clips(PreviewKind kind, bool expected) =>
+    public void Auto_summary_leaves_pictures_and_clips_alone(PreviewKind kind, bool expected) =>
         Assert.Equal(expected, PeekChromeRules.SummaryByDefault(kind));
 
     [Fact]
-    public void Summary_strip_is_two_lines()
+    public void No_summary_strip_or_docked_summary_panel_is_left()
     {
-        Assert.Equal(2, PeekChromeRules.SummaryLines);
+        // Founder, 25 Dec 2026: the summary on top is useless and the second panel means nothing.
+        var names = PreviewXaml().Descendants().Select(e => e.Attribute(X + "Name")?.Value ?? "").ToList();
+        foreach (var gone in new[] { "PreviewSummaryHost", "SummaryText", "SummaryRail", "SummaryRailColumn", "SummaryRailText", "SummaryFloatChip", "SummaryDockButton" })
+            Assert.DoesNotContain(gone, names);
+    }
+
+    [Fact]
+    public void News_line_is_outside_the_strip_that_is_never_shown()
+    {
+        // "Converting..." and "Sent to AirGPT" were written into PeekActionStrip, which is always collapsed.
         var doc = PreviewXaml();
-        var text = Named(doc, "SummaryText");
-        // 2 lines x LineHeight 19 = 38.
-        Assert.Equal("19", text.Attribute("LineHeight")?.Value);
-        Assert.Equal("38", text.Attribute("MaxHeight")?.Value);
-        Assert.Equal("CharacterEllipsis", text.Attribute("TextTrimming")?.Value);
+        foreach (var name in new[] { "PeekSayText", "PeekSayButton" })
+        {
+            var e = Named(doc, name);
+            Assert.True(Inside(e, "PeekSayRow"), name);
+            Assert.False(Inside(e, "PeekActionStrip"), name);
+        }
+    }
+
+    [Fact]
+    public void Body_columns_match_what_sits_in_them()
+    {
+        var doc = PreviewXaml();
+        var body = Named(doc, "ContentWellBorder").Parent!;
+        var columns = body.Elements().First(e => e.Name.LocalName == "Grid.ColumnDefinitions").Elements().Select(e => e.Attribute(X + "Name")?.Value).ToList();
+        int At(string name) => int.Parse(Named(doc, name).Attribute("Grid.Column")!.Value);
+        Assert.Equal(columns.IndexOf("DocLeftNavColumn"), At("DocLeftNav"));
+        Assert.Null(columns[At("ContentWellBorder")]); // the one star column
+        Assert.Equal(columns.IndexOf("PdfSpaceRailColumn"), At("PdfSpaceRail"));
+        Assert.Equal(columns.IndexOf("ChatColumn"), At("ChatPanel"));
     }
 
     // ---- 4. Fit ----

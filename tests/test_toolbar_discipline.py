@@ -27,7 +27,7 @@ def test_pdf_and_video_more_menus():
     assert "+ Clip" in xaml
     assert "Order..." in xaml
     # Presets / LUT / range live in More, not as always-visible chips.
-    ribbon = xaml[xaml.index("VideoEditorRibbon") : xaml.index("SummaryRailColumn")]
+    ribbon = xaml[xaml.index("VideoEditorRibbon") : xaml.index("DocLeftNavColumn")]
     assert "VideoPresetMatchMenu" in ribbon
     assert "Preset: 1080p" in ribbon
     assert "LUT..." in ribbon

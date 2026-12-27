@@ -1,0 +1,362 @@
+<!doctype html>
+<!-- Netie Space reader. Filled by Apps/Md/ReaderPage.cs. Layout and dc-* names are DropConvert's
+     (viewer.css, copied as it is from Netie-AI/DropConvert; contract in its docs/VIEWER-LAYOUT.md).
+     What Space adds uses the sp- prefix, so a new viewer.css can be dropped in without edits. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+__VIEWER_CSS__
+</style>
+<style>
+html { height: 100%; }
+body.dc-viewer { height: 100%; overflow: hidden; display: flex; flex-direction: column; --dc-gap: 0px; }
+.dc-viewer button, .dc-viewer input { font-family: inherit; }
+.dc-viewer :focus-visible { outline: 2px solid var(--dc-accent); outline-offset: 1px; }
+.dc-viewer .dc-bar { position: static; flex: none; padding: 6px 12px; flex-wrap: nowrap; gap: 10px; min-height: 44px; }
+.sp-facts { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--dc-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-facts b { color: var(--dc-ink); font-weight: 600; }
+.sp-warn { color: var(--dc-warn); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }
+.dc-viewer .dc-tools { flex: none; flex-wrap: nowrap; }
+.dc-viewer .dc-tools input { width: 170px; }
+.dc-viewer .dc-btn { min-height: 30px; white-space: nowrap; }
+#sp-side-btn { flex: none; display: flex; align-items: center; padding: 0 8px; }
+.dc-viewer .dc-btn[aria-pressed="true"] { border-color: var(--dc-accent); color: var(--dc-accent); }
+.dc-viewer .dc-btn[aria-pressed="false"] { opacity: 1; }
+.sp-step { padding-left: 8px !important; padding-right: 8px !important; }
+.dc-viewer .dc-issues { flex: none; margin: 8px 12px 0; max-height: 30vh; overflow: auto; }
+
+/* three columns, each scrolls by itself */
+.dc-viewer .dc-layout { flex: 1 1 auto; min-height: 0; padding: 0; gap: 0; align-items: stretch;
+  grid-template-columns: var(--sp-side, 236px) minmax(0, 1fr) minmax(300px, 42%); }
+.dc-viewer .dc-layout.dc-no-source { grid-template-columns: var(--sp-side, 236px) minmax(0, 1fr); }
+.dc-viewer .dc-layout.sp-no-side { grid-template-columns: minmax(0, 1fr) minmax(300px, 42%); }
+.dc-viewer .dc-layout.sp-no-side.dc-no-source { grid-template-columns: minmax(0, 1fr); }
+.sp-no-side .sp-side { display: none !important; }
+.sp-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--dc-line); position: relative; }
+.sp-tabs { flex: none; display: flex; padding: 8px 8px 0; gap: 2px; border-bottom: 1px solid var(--dc-line); }
+.sp-tabs button { flex: 1 1 0; min-width: 0; font-size: 13px; padding: 6px 2px 8px; background: none; border: 0; border-bottom: 2px solid transparent;
+  color: var(--dc-mute); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-tabs button[aria-selected="true"] { color: var(--dc-ink); border-bottom-color: var(--dc-accent); font-weight: 600; }
+.sp-tabs button:disabled { opacity: .4; cursor: default; }
+.sp-pane { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 6px; }
+.dc-viewer .sp-pane[hidden] { display: none !important; }
+.dc-viewer .dc-toc { position: static; max-height: none; }
+.dc-viewer .dc-toc a { padding-top: 4px; padding-bottom: 4px; }
+.dc-viewer .dc-toc a.sp-on { background: var(--dc-card); color: var(--dc-accent); font-weight: 600; }
+.dc-viewer .dc-toc a { display: flex; gap: 8px; }
+.dc-toc a span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sp-num { flex: none; font-style: normal; color: var(--dc-mute); font-weight: 400; font-variant-numeric: tabular-nums; }
+.dc-toc-table a::before { content: "\25A6\00a0"; }
+.sp-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sp-pics a { display: block; color: var(--dc-mute); text-decoration: none; font-size: 12px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 96px; }
+.sp-pics img { display: block; width: 100%; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--dc-line); border-radius: 6px; }
+.sp-pics span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-filter { width: 100%; font: inherit; font-size: 13px; padding: 5px 10px; margin-bottom: 6px; border: 1px solid var(--dc-line);
+  border-radius: var(--dc-radius); background: var(--dc-card); color: var(--dc-ink); }
+.sp-files button { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; padding: 6px 8px; font-size: 13px; background: none; border: 0;
+  border-radius: 4px; color: var(--dc-ink); cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 32px; }
+.sp-files button:hover { background: var(--dc-card); }
+.sp-files button.sp-on { background: var(--dc-card); color: var(--dc-accent); font-weight: 600; }
+.sp-files span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.sp-files i { flex: none; font-style: normal; font-size: 11px; color: var(--dc-mute); }
+.sp-none { color: var(--dc-mute); font-size: 13px; padding: 8px; }
+.sp-send { flex: none; border-top: 1px solid var(--dc-line); padding: 8px; display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--dc-mute); }
+.sp-send button { flex: 1 1 0; min-width: 0; }
+.sp-grip { position: absolute; top: 0; right: -4px; width: 8px; height: 100%; cursor: col-resize; z-index: 2; touch-action: none; }
+.sp-grip:hover, .sp-grip.sp-drag { background: var(--dc-accent); opacity: .35; }
+
+.dc-viewer .dc-doc { overflow: auto; min-height: 0; border: 0; border-radius: 0; padding: 14px 32px 60px; overflow-wrap: anywhere; }
+.dc-doc > *, .dc-page > *, .sp-chunk > * { max-width: 860px; }
+.dc-doc > .dc-page, .dc-doc > .sp-chunk, .dc-page > .dc-table-wrap, .sp-chunk > .dc-table-wrap, .dc-doc > .dc-table-wrap { max-width: none; }
+.dc-doc .dc-page, .dc-doc .sp-chunk { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.dc-viewer .dc-doc h1, .dc-viewer .dc-doc h2, .dc-viewer .dc-doc h3, .dc-viewer .dc-doc h4, .dc-viewer .dc-page, .dc-viewer .dc-fig, .dc-viewer .dc-table-wrap { scroll-margin-top: 12px; }
+.dc-doc > h1:first-child, .dc-page > h1:first-child { margin-top: .2em; }
+.dc-doc a { color: var(--dc-accent); text-underline-offset: 2px; }
+.dc-doc a.md-blocked-link { color: var(--dc-mute); text-decoration: none; cursor: default; }
+.dc-doc .md-anchor { display: none; }
+.dc-viewer .dc-table th, .dc-viewer .dc-table td { overflow-wrap: break-word; }
+.dc-viewer .dc-table th { word-break: keep-all; }
+.dc-viewer .dc-page-label { min-height: 24px; }
+.dc-doc blockquote { margin: 10px 0; padding: 6px 14px; border-left: 3px solid var(--dc-accent); color: var(--dc-mute); background: var(--dc-bg); border-radius: 0 6px 6px 0; }
+.dc-doc blockquote > :last-child { margin-bottom: 0; }
+.dc-doc :not(pre) > code { background: var(--dc-bg); border: 1px solid var(--dc-line); border-radius: 4px; padding: 1px 5px; }
+.dc-doc pre { overflow-x: auto; border: 1px solid var(--dc-line); }
+.dc-doc ul, .dc-doc ol { padding-left: 1.7em; } .dc-doc li + li { margin-top: .2em; }
+.dc-doc ul.contains-task-list { list-style: none; padding-left: .3em; }
+.dc-doc hr { border: 0; border-top: 1px solid var(--dc-line); margin: 1.6em 0; }
+.md-code { margin: 12px 0; } .md-code pre { margin: 0; }
+.md-code-bar { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dc-mute); padding-bottom: 4px; }
+.md-code-bar .md-copy { margin-left: auto; font-size: 12px; background: none; color: var(--dc-mute); border: 1px solid var(--dc-line); border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+.md-pic { display: inline-block; border: 1px dashed var(--dc-line); border-radius: 4px; padding: 2px 8px; color: var(--dc-mute); font-size: 13px; }
+.md-tag { font-size: 12px; color: var(--dc-bad); }
+.dc-viewer .dc-source { position: static; height: auto; min-height: 0; border: 0; border-left: 1px solid var(--dc-line); border-radius: 0; }
+.dc-src-step { float: right; display: flex; gap: 4px; }
+
+/* narrower than three columns: the original takes the place of the contents, never of the document */
+@media (max-width: 1100px) {
+  .dc-viewer .dc-layout:not(.dc-no-source) { grid-template-columns: minmax(0, 1fr) minmax(280px, 46%); }
+  .dc-viewer .dc-layout:not(.dc-no-source) .sp-side { display: none; }
+  .dc-viewer .dc-toc { display: block; }
+}
+@media (max-width: 760px) {
+  .dc-viewer .dc-tools input { width: 110px; }
+  .dc-viewer .dc-doc { padding: 10px 18px 40px; }
+}
+/* a phone or a very small window: the panel lies over the page and closes after a choice */
+@media (max-width: 620px) {
+  .dc-viewer .dc-layout, .dc-viewer .dc-layout.dc-no-source { grid-template-columns: minmax(0, 1fr); position: relative; }
+  .dc-viewer .dc-layout .sp-side { position: absolute; z-index: 6; top: 0; bottom: 0; left: 0; width: min(280px, 86vw); background: var(--dc-bg); box-shadow: 0 0 24px rgba(0,0,0,.35); }
+  .dc-viewer .dc-layout:not(.dc-no-source) .dc-doc { display: none; }
+  .dc-viewer .dc-source { height: auto; border-left: 0; }
+  .sp-facts { display: none; } .dc-viewer .dc-tools { flex: 1; } .dc-viewer .dc-tools input { flex: 1; min-width: 60px; }
+}
+@media print { body.dc-viewer { display: block; height: auto; overflow: visible; } .sp-side { display: none !important; }
+  .dc-viewer .dc-doc { overflow: visible; } .dc-doc .dc-page, .dc-doc .sp-chunk { content-visibility: visible; } }
+</style>
+</head>
+<body class="dc-viewer">
+<header class="dc-bar">
+  <button type="button" class="dc-btn" id="sp-side-btn" aria-pressed="true" aria-controls="sp-side" aria-label="Contents, pictures and files" title="Contents, pictures and files (Ctrl+B)"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.7" y="2.7" width="12.6" height="10.6" rx="2"/><path d="M6.3 2.7v10.6"/></svg></button>
+  <div class="sp-facts" id="sp-facts">__FACTS__</div>
+  <div class="dc-tools">
+    <input type="search" id="dc-q" placeholder="Find" aria-label="Find in this document" autocomplete="off" spellcheck="false">
+    <span id="dc-count" class="dc-mute" aria-live="polite"></span>
+    <button type="button" class="dc-btn sp-step" id="dc-prev" aria-label="Previous match" hidden>&#8593;</button>
+    <button type="button" class="dc-btn sp-step" id="dc-next" aria-label="Next match" hidden>&#8595;</button>
+    <button type="button" class="dc-btn" id="dc-toggle-src" aria-pressed="false" hidden>Original</button>
+    <button type="button" class="dc-btn dc-primary" id="sp-ask">Ask</button>
+  </div>
+</header>
+__ISSUES__
+<div class="dc-layout dc-no-source" id="dc-layout">
+  <aside class="sp-side" id="sp-side" aria-label="Contents, pictures and files">
+    <div class="sp-tabs" role="tablist">
+      <button type="button" role="tab" id="sp-t-toc" data-pane="toc" aria-selected="true">Contents</button>
+      <button type="button" role="tab" id="sp-t-pics" data-pane="pics" aria-selected="false">Pictures</button>
+      <button type="button" role="tab" id="sp-t-files" data-pane="files" aria-selected="false">Files</button>
+    </div>
+    <nav class="sp-pane dc-toc" id="sp-p-toc" aria-label="Contents"><ul>__TOC__</ul></nav>
+    <div class="sp-pane" id="sp-p-pics" hidden><div class="sp-pics"></div></div>
+    <div class="sp-pane sp-files" id="sp-p-files" hidden></div>
+    <div class="sp-send"><span>Send to</span><button type="button" class="dc-btn" data-send="airgpt" title="Send this file to AirGPT on this PC">AirGPT</button><button type="button" class="dc-btn" data-send="netie" title="Put this file in your Netie">Netie</button></div>
+    <div class="sp-grip" id="sp-grip" aria-hidden="true"></div>
+  </aside>
+  <main class="dc-doc" id="dc-doc" tabindex="-1">
+__DOC__
+  </main>
+  <aside class="dc-source" id="dc-source" aria-label="Original page">
+    <div class="dc-source-head"><span class="dc-src-step"><button type="button" class="dc-btn sp-step" id="sp-src-prev" aria-label="Previous page">&#8592;</button><button type="button" class="dc-btn sp-step" id="sp-src-next" aria-label="Next page">&#8594;</button></span><span id="dc-src-label">Original</span></div>
+    <div class="dc-source-body" id="dc-src-body"></div>
+  </aside>
+</div>
+<script id="dc-config" type="application/json">__CONFIG__</script>
+<script nonce="__NONCE__">
+"use strict";
+(function () {
+  const C = JSON.parse(document.getElementById("dc-config").textContent);
+  const $ = id => document.getElementById(id), host = window.chrome && window.chrome.webview;
+  const post = m => { if (host) host.postMessage(JSON.stringify(m)); };
+  const doc = $("dc-doc"), lay = $("dc-layout"), srcBody = $("dc-src-body");
+  const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem("sp-" + k); localStorage.setItem("sp-" + k, v); } catch (e) { return null; } };
+  const small = () => matchMedia("(max-width: 620px)").matches;
+
+  // ---- moving inside the document
+  function jump(id) {
+    try { id = decodeURIComponent(id); } catch (e) { /* as it is */ }
+    const t = document.getElementById(id) || document.getElementById(id.toLowerCase());
+    if (!t) return;
+    for (let d = t.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+    t.scrollIntoView({ block: "start" });
+    // Sections off screen are only estimated until drawn, so settle once they are.
+    requestAnimationFrame(() => requestAnimationFrame(() => t.scrollIntoView({ block: "start" })));
+    const pg = t.closest(".dc-page"); if (pg) showPage(+pg.dataset.page);
+    if (small()) side(false, false);
+  }
+
+  // ---- left panel
+  const tabs = [...document.querySelectorAll(".sp-tabs button")];
+  function tab(name, save) {
+    for (const b of tabs) { const on = b.dataset.pane === name; b.setAttribute("aria-selected", String(on)); $("sp-p-" + b.dataset.pane).hidden = !on; }
+    if (name === "pics") pictures(); if (name === "files") files();
+    if (save) keep("tab", name);
+  }
+  function side(on, save) {
+    lay.classList.toggle("sp-no-side", !on); $("sp-side-btn").setAttribute("aria-pressed", String(on));
+    if (on && !lay.classList.contains("dc-no-source") && innerWidth <= 1100) source(false, false);
+    if (save) keep("side", on ? "1" : "0");
+  }
+  $("sp-side-btn").onclick = () => side(getComputedStyle($("sp-side")).display === "none", true);
+  tabs.forEach(b => { b.onclick = () => tab(b.dataset.pane, true); });
+  $("sp-p-toc").parentElement.addEventListener("keydown", e => {
+    if (!e.target.closest(".sp-tabs") || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    const live = tabs.filter(b => !b.disabled), i = live.indexOf(e.target), n = live[(i + (e.key === "ArrowRight" ? 1 : -1) + live.length) % live.length];
+    e.preventDefault(); e.stopPropagation(); n.focus(); tab(n.dataset.pane, true);
+  });
+
+  let picsDone = false;
+  function pictures() {
+    if (picsDone) return; picsDone = true;
+    const box = document.querySelector(".sp-pics"), frag = document.createDocumentFragment();
+    for (const f of doc.querySelectorAll("figure.dc-fig")) {
+      const im = f.querySelector("img"); if (!im) continue;
+      const a = document.createElement("a"), t = new Image(), s = document.createElement("span");
+      a.href = "#" + f.id; t.loading = "lazy"; t.decoding = "async"; t.src = im.getAttribute("src"); t.alt = "";
+      s.textContent = (f.dataset.page ? f.dataset.page + " \u00b7 " : "") + (f.dataset.name || "Picture"); a.title = f.dataset.name || "";
+      a.append(t, s); frag.append(a);
+    }
+    box.append(frag);
+  }
+
+  let filesDone = false;
+  function files() {
+    if (filesDone) return; filesDone = true;
+    const box = $("sp-p-files"), q = document.createElement("input"), list = document.createElement("div");
+    q.type = "search"; q.className = "sp-filter"; q.placeholder = C.library ? "Search the library" : "Search this folder"; q.setAttribute("aria-label", q.placeholder);
+    if (C.files.length > 8) box.append(q);
+    const rows = C.files.map((f, i) => {
+      const b = document.createElement("button"), s = document.createElement("span"), k = document.createElement("i");
+      b.type = "button"; b.title = f.n; s.textContent = f.n; k.textContent = f.k; b.append(s, k); b._t = f.n.toLowerCase();
+      if (f.on) { b.className = "sp-on"; b.setAttribute("aria-current", "true"); } else b.onclick = () => post({ type: "readerFile", index: i });
+      list.append(b); return b;
+    });
+    const none = document.createElement("p"); none.className = "sp-none"; none.textContent = "Nothing by that name."; none.hidden = true;
+    q.oninput = () => { const t = q.value.trim().toLowerCase(); let n = 0; for (const b of rows) { const on = b._t.includes(t); b.hidden = !on; b.style.display = on ? "" : "none"; if (on) n++; } none.hidden = n > 0; };
+    box.append(list, none);
+    if (C.filesMore) { const m = document.createElement("p"); m.className = "sp-none"; m.textContent = C.filesMore + " more not listed."; box.append(m); }
+    const on = box.querySelector(".sp-on"); if (on) on.scrollIntoView({ block: "center" });
+  }
+
+  // drag the edge of the panel
+  const grip = $("sp-grip"), wide = w => document.body.style.setProperty("--sp-side", Math.round(Math.max(180, Math.min(w, innerWidth * 0.45, 460))) + "px");
+  grip.onpointerdown = e => { grip.setPointerCapture(e.pointerId); grip.classList.add("sp-drag"); e.preventDefault(); };
+  grip.onpointermove = e => { if (grip.classList.contains("sp-drag")) wide(e.clientX); };
+  grip.onpointerup = () => { grip.classList.remove("sp-drag"); keep("w", getComputedStyle(document.body).getPropertyValue("--sp-side")); };
+  grip.ondblclick = () => { document.body.style.removeProperty("--sp-side"); keep("w", ""); };
+
+  // ---- where the reader is
+  const links = new Map(); document.querySelectorAll("#sp-p-toc a").forEach(a => links.set(decodeURIComponent(a.getAttribute("href").slice(1)), a));
+  const marks = [...links.keys()].map(id => document.getElementById(id)).filter(Boolean);
+  // Parts off screen are not laid out, so only their own boxes can be measured: find the part first, then the mark in it.
+  const parts = [...doc.children], inPart = new Map(); let before = null;
+  for (const m of marks) { let p = m; while (p.parentElement !== doc) p = p.parentElement; if (!inPart.has(p)) inPart.set(p, { before, own: [] }); inPart.get(p).own.push(m); before = m; }
+  let cur = null, queued = false;
+  function where() {
+    queued = false; if (!marks.length) return;
+    const top = doc.getBoundingClientRect().top + 40; let lo = 0, hi = parts.length - 1, at = 0;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (parts[m].getBoundingClientRect().top <= top) { at = m; lo = m + 1; } else hi = m - 1; }
+    while (at > 0 && !inPart.has(parts[at])) at--;
+    const here = inPart.get(parts[at]) || { before: null, own: marks.slice(0, 1) }; let mark = here.before || here.own[0];
+    for (const m of here.own) { if (m.getBoundingClientRect().top <= top) mark = m; else break; }
+    const id = mark.id; if (id === cur) return;
+    if (cur !== null) links.get(cur).classList.remove("sp-on"); cur = id;
+    const a = links.get(id); a.classList.add("sp-on");
+    const p = $("sp-p-toc"); if (!p.hidden && p.offsetParent) { const r = a.getBoundingClientRect(), b = p.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) p.scrollTop += r.top - b.top - b.height / 3; }
+    const pg = mark.closest(".dc-page"); if (pg) showPage(+pg.dataset.page);
+  }
+  doc.addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(where); } }, { passive: true });
+
+  // ---- the original beside it
+  let page = 1, shown = 0; const got = new Map();
+  const isOpen = () => !lay.classList.contains("dc-no-source");
+  function source(on, save) {
+    lay.classList.toggle("dc-no-source", !on); $("dc-toggle-src").setAttribute("aria-pressed", String(on));
+    if (on) draw(); if (save) keep("src", on ? "1" : "0");
+  }
+  function showPage(n) { if (!n || (n === page && shown)) return; page = n; if (isOpen()) draw(); }
+  function put(url, n) { const im = new Image(); im.className = "dc-src-img"; im.alt = "Original page " + n; im.src = url; srcBody.replaceChildren(im); }
+  function say(t) { const p = document.createElement("p"); p.className = "dc-mute"; p.textContent = t; srcBody.replaceChildren(p); }
+  function draw() {
+    if (C.src === "image") { $("dc-src-label").textContent = C.srcName; if (!shown) { shown = 1; put(C.srcUrl, 1); } return; }
+    if (C.src !== "pdf") return;
+    $("dc-src-label").textContent = "Page " + page; $("sp-src-prev").disabled = page <= 1;
+    if (shown === page) return; shown = page;
+    if (got.has(page)) return put(got.get(page), page);
+    if (!srcBody.firstChild) say("Opening page " + page + "...");
+    clearTimeout(draw.t); draw.t = setTimeout(() => post({ type: "readerPage", page: page }), 60);   // fast scrolling asks once
+  }
+  if (host) host.addEventListener("message", e => {
+    const m = e.data; if (!m || m.type !== "readerPage") return;
+    if (m.pages) $("sp-src-next").disabled = m.page >= m.pages;
+    if (m.url) { got.set(m.page, m.url); if (got.size > 12) got.delete(got.keys().next().value); }
+    if (m.page === page) { if (m.url) put(m.url, m.page); else say(m.error || "This page could not be shown."); }
+  });
+  $("sp-src-prev").onclick = () => { page = Math.max(1, page - 1); draw(); };
+  $("sp-src-next").onclick = () => { page++; draw(); };
+  const tog = $("dc-toggle-src");
+  if (C.src === "pdf" || C.src === "image") { tog.hidden = false; tog.onclick = () => source(!isOpen(), true); if (C.src === "image") document.querySelector(".dc-src-step").hidden = true; }
+  else if (C.src === "other") { tog.hidden = false; tog.removeAttribute("aria-pressed"); tog.title = C.srcName; tog.onclick = () => post({ type: "readerOriginal" }); }
+
+  // ---- find
+  const MAX = 2000; let hits = [], at = -1, timer;
+  function clear() { for (const m of doc.querySelectorAll("mark.dc-hit")) { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); } hits = []; at = -1; }
+  function find(q) {
+    clear(); $("dc-prev").hidden = $("dc-next").hidden = !q; $("dc-count").textContent = "";
+    if (!q) return;
+    const need = q.toLowerCase(), w = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT), nodes = [];
+    while (w.nextNode()) { const n = w.currentNode; if (n.nodeValue.toLowerCase().includes(need) && !n.parentElement.closest(".md-code-bar,.md-anchor")) nodes.push(n); }
+    out: for (const node of nodes) {
+      const text = node.nodeValue, low = text.toLowerCase(); if (low.length !== text.length) continue;
+      const frag = document.createDocumentFragment(); let from = 0, k;
+      while ((k = low.indexOf(need, from)) >= 0) {
+        frag.append(text.slice(from, k)); const m = document.createElement("mark"); m.className = "dc-hit"; m.textContent = text.slice(k, k + q.length);
+        frag.append(m); hits.push(m); from = k + q.length;
+        if (hits.length >= MAX) { frag.append(text.slice(from)); node.replaceWith(frag); break out; }
+      }
+      frag.append(text.slice(from)); node.replaceWith(frag);
+    }
+    go(0);
+  }
+  function go(i) {
+    if (!hits.length) { $("dc-count").textContent = "None"; return; }
+    if (at >= 0) hits[at].classList.remove("dc-hit-on"); at = (i + hits.length) % hits.length;
+    const m = hits[at]; m.classList.add("dc-hit-on"); const d = m.closest("details"); if (d) d.open = true;
+    m.scrollIntoView({ block: "center" }); requestAnimationFrame(() => requestAnimationFrame(() => m.scrollIntoView({ block: "center" })));
+    $("dc-count").textContent = (at + 1) + " of " + hits.length + (hits.length >= MAX ? "+" : "");
+  }
+  $("dc-q").addEventListener("input", e => { clearTimeout(timer); timer = setTimeout(() => find(e.target.value.trim()), 200); });
+  $("dc-q").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); clearTimeout(timer); if (at < 0) find(e.target.value.trim()); else go(at + (e.shiftKey ? -1 : 1)); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); e.target.value = ""; find(""); e.target.blur(); doc.focus(); }
+  });
+  $("dc-next").onclick = () => go(at + 1); $("dc-prev").onclick = () => go(at - 1);
+
+  // ---- presses
+  $("sp-ask").onclick = () => post({ type: "readerAsk" });
+  const warn = $("sp-issues"); if (warn) warn.onclick = () => { const d = document.querySelector(".dc-issues"); d.hidden = !d.hidden; d.open = !d.hidden; };
+  document.addEventListener("click", e => {
+    const s = e.target.closest("[data-send]"); if (s) return post({ type: "readerSend", to: s.dataset.send });
+    const c = e.target.closest("button.md-copy"); if (c) { const code = c.closest(".md-code").querySelector("code"); post({ type: "readerCopy", text: code ? code.textContent : "" }); c.textContent = "Copied"; setTimeout(() => { c.textContent = "Copy"; }, 1500); return; }
+    const p = e.target.closest(".dc-page-label"); if (p) { showPage(+p.dataset.page); if (C.src === "pdf" && !isOpen()) source(true, true); return; }
+    const a = e.target.closest("a"); if (!a) return;
+    e.preventDefault(); const h = a.getAttribute("href"); if (!h) return;
+    if (h[0] === "#") jump(h.slice(1)); else post({ type: "readerLink", href: h });
+  });
+  document.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase(); if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (k === "f") { e.preventDefault(); $("dc-q").focus(); $("dc-q").select(); }
+    if (k === "b") { e.preventDefault(); $("sp-side-btn").click(); }
+    if (k === "=" || k === "+") { e.preventDefault(); post({ type: "readerZoom", by: 1 }); }
+    if (k === "-" || k === "_") { e.preventDefault(); post({ type: "readerZoom", by: -1 }); }
+    if (k === "0") { e.preventDefault(); post({ type: "readerZoom", by: 0 }); }
+  });
+
+  // ---- start
+  const nPics = doc.querySelectorAll("figure.dc-fig img").length, w0 = parseInt(keep("w") || "", 10); if (w0) wide(w0);
+  $("sp-t-pics").disabled = !nPics; $("sp-t-files").disabled = C.files.length < 2; $("sp-t-toc").disabled = !links.size;
+  const empty = $("sp-t-toc").disabled && $("sp-t-files").disabled && !nPics;
+  let first = keep("tab") || "toc"; if (!$("sp-t-" + first) || $("sp-t-" + first).disabled) first = links.size ? "toc" : C.files.length > 1 ? "files" : "pics";
+  if (!empty) tab(first, false);
+  const wantSrc = C.src === "pdf" || C.src === "image" ? (keep("src") === null ? innerWidth >= 1280 : keep("src") === "1" && innerWidth > 760) : false;
+  side(!empty && !small() && keep("side") !== "0" && !(wantSrc && innerWidth <= 1100), false); source(wantSrc, false);
+  const p1 = doc.querySelector(".dc-page"); if (p1) page = +p1.dataset.page || 1;
+  where();
+  window.netieReader = { find: q => { $("dc-q").value = q; find(q); }, jump: jump, tab: n => tab(n, false), source: on => source(on, false), side: on => side(on, false),
+    state: () => ({ section: cur, page: page, hits: hits.length, side: getComputedStyle($("sp-side")).display !== "none", source: isOpen() }) };
+})();
+</script>
+</body>
+</html>
