@@ -74,6 +74,7 @@
     <Compile Include="..\..\src\NetieSpace\Services\FileSniffer.cs" Link="Linked\FileSniffer.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ArchivePreview.cs" Link="Linked\ArchivePreview.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\DropConvertClient.cs" Link="Linked\DropConvertClient.cs" />
+    <Compile Include="..\..\src\NetieSpace\Services\LocalAppPresence.cs" Link="Linked\LocalAppPresence.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\AiService.cs" Link="Linked\AiService.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\SummaryCache.cs" Link="Linked\SummaryCache.cs" />
     <Compile Include="..\..\src\NetieSpace\Services\ConversationMemoryCache.cs" Link="Linked\ConversationMemoryCache.cs" />

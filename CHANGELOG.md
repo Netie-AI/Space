@@ -2,6 +2,11 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- peek-kind CLI plus honest DropConvert/AirGPT states (#359, tickets 6-7)
+
+- Windows `check-app-shell` (`scripts/checks.d/peek-file-matrix.ps1`, `NetieSpace.exe --peek-kind`) classifies every claimed type plus corrupt, large and non-ASCII names; a blank pane fails the job. xunit `PeekFileMatrixTests` covers the same cases without WPF.
+- DropConvert and AirGPT say "not installed" when no exe is on this PC, and "not running" when the exe is present but the port is down. `--ecosystem-status` prints both; `--dropconvert-convert` runs one loopback round trip on the Windows runner.
+
 ## 2026-12-27 -- peek status messages are visible
 
 - Messages written to the peek's status text (progress, errors, "still frame") sat in a strip that is always collapsed. They now show on the line under the title.

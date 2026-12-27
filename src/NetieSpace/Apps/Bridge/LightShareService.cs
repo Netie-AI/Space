@@ -94,7 +94,7 @@ public static class LightShareService
         {
             DropStatus.Sent => "Sent to AirGPT",
             DropStatus.Duplicate => "Already in AirGPT",
-            DropStatus.NotRunning => "AirGPT is not running on this PC",
+            DropStatus.NotRunning => LocalAppPresence.AirGptDown(drop.Port),
             DropStatus.TooLarge => "File is too large for AirGPT",
             DropStatus.FileMissing => "File is not on disk.",
             DropStatus.Refused => string.IsNullOrWhiteSpace(result.Message)
