@@ -40,7 +40,14 @@ public static class AppEntry
 
             case AppLaunchKind.ToolCli:
                 // W6-4 video flow hook: --tool vid-flow is the quick edit (not a catalog row), same grammar as every tool.
-                app.Shutdown(VideoFlowCli.Wants(args) ? RunFlowCli(args) : RunToolCli(args));
+                if (VideoFlowCli.Wants(args))
+                    app.Shutdown(RunFlowCli(args));
+                else if (NetieSpace.Apps.Tools.PeekKindCli.Wants(args))
+                    app.Shutdown(RunPeekKindCli(args));
+                else if (NetieSpace.Apps.Bridge.EcosystemCli.Wants(args))
+                    app.Shutdown(RunEcosystemCli(args));
+                else
+                    app.Shutdown(RunToolCli(args));
                 return true;
 
             case AppLaunchKind.Bridge:
@@ -146,6 +153,20 @@ public static class AppEntry
             Console.Error.WriteLine($"BRIDGE_CLI_FAILED {ex.GetType().Name}: {ex.Message}");
             return NetieSpace.Apps.Bridge.BridgeCli.ExitFailed;
         }
+    }
+
+    /// <summary>Epic 359 ticket 6: classify files the peek would show, then exit.</summary>
+    private static int RunPeekKindCli(string[] args)
+    {
+        try { Win32Api.AttachConsole(Win32Api.AttachParentProcess); } catch { /* no parent console */ }
+        return Task.Run(() => NetieSpace.Apps.Tools.PeekKindCli.Run(args)).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Epic 359 ticket 7: DropConvert / AirGPT installed-vs-running, plus one convert.</summary>
+    private static int RunEcosystemCli(string[] args)
+    {
+        try { Win32Api.AttachConsole(Win32Api.AttachParentProcess); } catch { /* no parent console */ }
+        return Task.Run(() => NetieSpace.Apps.Bridge.EcosystemCli.Run(args)).GetAwaiter().GetResult();
     }
 
     /// <summary>W6-4: the quick edit's headless run, off the dispatcher thread like the tool CLI.</summary>

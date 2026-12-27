@@ -33,7 +33,7 @@
 9. **Install** -- per-user Inno Setup (`installer/NetieSpace.iss`, package.yml): silent
    install, tools, shortcuts, uninstall green on CI. Clean machine and upgrade unverified.
 10. **Ecosystem & Light Share** -- `DropConvertClient` (`127.0.0.1:8790`, `wait=1`, sibling pics),
-   Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336).
+   Result Card + Peek More `Copy` / `Send to AirGPT` (Space#3 confirm) / `To Markdown`, FreeRoute (#336). #359 t6-7: `--peek-kind` Windows CI matrix; DropConvert/AirGPT say not-installed vs not-running.
 11. **No AGPL** -- PyMuPDF/pymupdf4llm removed (pypdfium2, pikepdf, reportlab, svglib LGPL).
    CI python job installs them and fails on any SKIP line. Dev stress scripts still import it.
    **Bundled Python (DR-0003):** `publish.ps1` ships python.org 3.14 + `requirements-ship.lock` in `python\`;

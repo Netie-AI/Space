@@ -42,7 +42,7 @@ public class DropConvertClientTests
         var kind = await client.ProbeKindAsync();
         Assert.Equal("down", kind);
         var prompt = await client.ReadPromptAsync();
-        Assert.Contains("127.0.0.1:1", prompt);
+        Assert.Contains("Start AirGPT or DropConvert", prompt);
         var missing = await client.ConvertFileAsync(Path.Combine(Path.GetTempPath(), "no-such-netie-file.txt"));
         Assert.Contains("not on disk", missing);
     }

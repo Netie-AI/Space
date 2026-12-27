@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Text;
 using System.Text.Json;
+using NetieSpace.Services;
 
 namespace NetieSpace.Apps.Bridge;
 
@@ -98,7 +99,7 @@ public static class BridgeCli
                 stdout.WriteLine("AirGPT already has this file (same content). Nothing new was stored.");
                 break;
             case DropStatus.NotRunning:
-                stderr.WriteLine($"AirGPT is not running on this PC at port {port}. Nothing was sent.");
+                stderr.WriteLine(LocalAppPresence.AirGptDown(port) + " Nothing was sent.");
                 break;
             case DropStatus.TooLarge:
                 stderr.WriteLine($"File is too large for AirGPT (limit 100 MB){detail}. Nothing was sent.");

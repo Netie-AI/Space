@@ -25,12 +25,20 @@ public sealed class DropConvertClient
 
     public string BaseUrl { get; }
     readonly string? _tokenFile;
+    readonly Func<string, bool> _fileExists;
+    readonly Func<string, string?> _getEnv;
 
-    public DropConvertClient(string? baseUrl = null, string? tokenFile = null)
+    public DropConvertClient(
+        string? baseUrl = null,
+        string? tokenFile = null,
+        Func<string, bool>? fileExists = null,
+        Func<string, string?>? getEnv = null)
     {
+        _getEnv = getEnv ?? Environment.GetEnvironmentVariable;
+        _fileExists = fileExists ?? IoFile.Exists;
         var raw = baseUrl;
         if (string.IsNullOrWhiteSpace(raw))
-            raw = Environment.GetEnvironmentVariable(UrlEnvName);
+            raw = _getEnv(UrlEnvName);
         if (string.IsNullOrWhiteSpace(raw))
             raw = DefaultBaseUrl;
         raw = raw.Trim().TrimEnd('/');
@@ -39,6 +47,8 @@ public sealed class DropConvertClient
         BaseUrl = raw;
         _tokenFile = tokenFile;
     }
+
+    string DownMessage() => LocalAppPresence.DropConvertDown(BaseUrl, _getEnv, _fileExists);
 
     public static bool IsLoopback(string url)
     {
@@ -114,7 +124,7 @@ public sealed class DropConvertClient
     {
         var kind = await ProbeKindAsync(ct).ConfigureAwait(false);
         if (kind == "down")
-            return $"Nothing is answering at {BaseUrl}. Start AirGPT or DropConvert, then try again.";
+            return DownMessage() + " Start AirGPT or DropConvert, then try again.";
         try
         {
             using var http = NewHttp(TimeSpan.FromSeconds(8));
@@ -154,7 +164,7 @@ public sealed class DropConvertClient
         var kind = await ProbeKindAsync(ct).ConfigureAwait(false);
         if (kind == "down")
             return await DropToWatchFolderAsync(filePath, watchDir: null, ct).ConfigureAwait(false)
-                   ?? $"DropConvert is not running at {BaseUrl}.";
+                   ?? DownMessage();
         if (kind == "airgpt")
             return await DropToWatchFolderAsync(filePath, watchDir: null, ct).ConfigureAwait(false)
                    ?? $"{BaseUrl} is AirGPT, so this PC's DropConvert API is on another port.";
@@ -212,7 +222,7 @@ public sealed class DropConvertClient
             if (dropped is not null)
                 return dropped;
             return kind == "down"
-                ? $"DropConvert is not running at {BaseUrl}."
+                ? DownMessage()
                 : $"{BaseUrl} is AirGPT, so this PC's DropConvert API is on another port.";
         }
         if (kind != "dropconvert")

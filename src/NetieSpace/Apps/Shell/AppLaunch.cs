@@ -6,7 +6,7 @@ public enum AppLaunchKind
     Space,
     /// <summary>--app pdf|image|video|md, optional file.</summary>
     App,
-    /// <summary>--tool ... / --list-tools / --doctor: headless tool CLI (S50-E2-a).</summary>
+    /// <summary>--tool / --list-tools / --doctor / --peek-kind / --ecosystem-status: headless CLI.</summary>
     ToolCli,
     /// <summary>--send-to-phone FILE [--yes] [--json FILE]: copy one file to AirGPT on this PC (Space #3: --yes is the consent).</summary>
     Bridge,
@@ -29,6 +29,9 @@ public sealed record AppLaunch(AppLaunchKind Kind, AppIdentity? Identity = null,
             if (NetieSpace.Apps.Bridge.BridgeCli.Handles(args))
                 return new AppLaunch(AppLaunchKind.Bridge);
             return IndexOf(args, "--tool") >= 0 || IndexOf(args, "--list-tools") >= 0 || IndexOf(args, "--doctor") >= 0
+                   || IndexOf(args, "--peek-kind") >= 0
+                   || IndexOf(args, "--ecosystem-status") >= 0
+                   || IndexOf(args, "--dropconvert-convert") >= 0
                 ? new AppLaunch(AppLaunchKind.ToolCli)
                 : new AppLaunch(AppLaunchKind.Space);
         }

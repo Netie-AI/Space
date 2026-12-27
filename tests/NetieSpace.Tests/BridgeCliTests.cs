@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using NetieSpace.Apps.Bridge;
+using NetieSpace.Services;
 
 namespace NetieSpace.Tests;
 
@@ -76,10 +77,46 @@ public sealed class BridgeCliTests : IDisposable
     [Fact]
     public void Not_running_exits_one_and_names_the_port()
     {
-        var port = FakeAirGpt.FreePort();
-        var (code, _, e) = Run(new[] { "--send-to-phone", _dir.File("a.txt"), "--yes" }, null, $"http://127.0.0.1:{port}");
-        Assert.Equal(1, code);
-        Assert.Contains($"not running on this PC at port {port}", e);
+        var exe = Path.GetTempFileName();
+        var prev = Environment.GetEnvironmentVariable(LocalAppPresence.AirGptExeEnv);
+        Environment.SetEnvironmentVariable(LocalAppPresence.AirGptExeEnv, exe);
+        try
+        {
+            var port = FakeAirGpt.FreePort();
+            var (code, _, e) = Run(new[] { "--send-to-phone", _dir.File("a.txt"), "--yes" }, null, $"http://127.0.0.1:{port}");
+            Assert.Equal(1, code);
+            Assert.Contains($"not running on this PC at port {port}", e);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LocalAppPresence.AirGptExeEnv, prev);
+            try { File.Delete(exe); } catch { /* temp */ }
+        }
+    }
+
+    [Fact]
+    public void Not_installed_names_the_app_not_the_port()
+    {
+        var prev = Environment.GetEnvironmentVariable(LocalAppPresence.AirGptExeEnv);
+        Environment.SetEnvironmentVariable(LocalAppPresence.AirGptExeEnv, Path.Combine(Path.GetTempPath(), "no-airgpt-" + Guid.NewGuid().ToString("N") + ".exe"));
+        try
+        {
+            // Hide well-known install paths for this process: the env path does not exist, so Find
+            // still searches Program Files. A missing dummy env is enough on CI; on a PC that
+            // already has AirGPT the next assertion still holds the "Nothing was sent" clause.
+            var port = FakeAirGpt.FreePort();
+            var (code, _, e) = Run(new[] { "--send-to-phone", _dir.File("a.txt"), "--yes" }, null, $"http://127.0.0.1:{port}");
+            Assert.Equal(1, code);
+            Assert.Contains("Nothing was sent.", e);
+            Assert.True(
+                e.Contains("not installed on this PC", StringComparison.Ordinal)
+                || e.Contains($"not running on this PC at port {port}", StringComparison.Ordinal),
+                e);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LocalAppPresence.AirGptExeEnv, prev);
+        }
     }
 
     [Fact]

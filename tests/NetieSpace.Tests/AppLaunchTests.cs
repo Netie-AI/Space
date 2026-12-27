@@ -68,6 +68,9 @@ public class AppLaunchTests
     [InlineData("--list-tools")]
     [InlineData("--doctor")]
     [InlineData("--tool")]
+    [InlineData("--peek-kind")]
+    [InlineData("--ecosystem-status")]
+    [InlineData("--dropconvert-convert")]
     public void Tool_flags_route_to_the_tool_cli(string flag)
     {
         Assert.Equal(AppLaunchKind.ToolCli, AppLaunch.Parse(new[] { flag, "pdf-extract-text" }).Kind);
