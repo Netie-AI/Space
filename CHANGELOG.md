@@ -2,6 +2,12 @@
 
 Append-only. Never edited, only added to. Newest first.
 
+## 2026-12-27 -- the installer offers Netie Space in "Open with" (epic #359)
+
+- Setup registers `HKCU\Software\Classes\Applications\NetieSpace.exe` (command `--preview "%1"`, SupportedTypes for documents, PDF, Markdown, text and code, images, video, audio, `.skill`, `.zip`). No HKLM, no UserChoice, no default app changed. Uninstall removes the key.
+- `register-open-with.ps1` lists the same types; `.exe`, `.dll`, `.msi` and `.7z` left that list (Space only shows file facts for them).
+- `check-installer.ps1` asserts the keys, that the command runs the installed exe, that UserChoice is unchanged and that uninstall removed the key.
+
 ## 2026-12-27 -- four branches in one
 
 - Merged, newest first where they met: the reader (PR #355), the dependency fix (PR #357), the laptop UI work (PR #346) and the 2026-12-02 laptop commits. Entries below that describe something listed here were not taken.
