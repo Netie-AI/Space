@@ -610,6 +610,11 @@ public partial class PreviewWindow : Window
         Deactivated += (_, _) => ResetTooltipGuard();
         // A peek that becomes active with nothing focused inside it would drop every key (Page Down, Ctrl+F, Esc).
         Activated += (_, _) => FocusContentForKeys();
+        // ConvertStatusText sits in the action strip, which stays collapsed: nothing written there was ever seen.
+        // Every message goes to the one visible line under the title.
+        System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(TextBlock.TextProperty, typeof(TextBlock))
+            .AddValueChanged(ConvertStatusText, (_, _) => ShowStatusLine(ConvertStatusText.Text));
     }
 
     /// <summary>Called when the view changes: close what shows and wait for the pointer to move.</summary>
